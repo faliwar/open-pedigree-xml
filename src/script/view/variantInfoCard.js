@@ -204,7 +204,8 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     }
   };
 
-  lookupVariant({ gene: gene, variant: variant, protein: protein }).then(function(res) {
+  var comment = (test.comment || '').trim();
+  lookupVariant({ gene: gene, variant: variant, protein: protein, comment: comment }).then(function(res) {
     if (seq !== _requestSeq || _activeCard !== card) return;
     body.update('');
     renderLinks(res.links);
@@ -229,11 +230,12 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     }
 
     // Classification banner
+    var notInClinVar = !rec.variationId && !rec.classificationRaw;
     var tone = _badgeTone(rec.classificationCode, rec.classificationRaw);
     var banner = new Element('div', { 'class': 'variant-card-banner is-' + tone });
     var topRow = new Element('div', { 'class': 'variant-card-banner-top' });
     topRow.insert(new Element('span', { 'class': 'variant-card-class' }).update(
-      (rec.classificationRaw || translate('Unclassified')).escapeHTML()
+      (rec.classificationRaw || translate(notInClinVar ? 'Not found in ClinVar' : 'Unclassified')).escapeHTML()
     ));
     if (rec.reviewStatus || rec.stars > 0) {
       topRow.insert(new Element('span', {
@@ -306,7 +308,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
       var applyBtn = new Element('button', {
         'type': 'button',
         'class': 'variant-card-apply'
-      }).update(translate('Apply ClinVar data to test'));
+      }).update(translate(notInClinVar ? 'Apply HGVS data to test' : 'Apply ClinVar data to test'));
       applyBtn.observe('click', function(e) {
         e.stop();
         options.onApply(rec);

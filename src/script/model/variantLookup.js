@@ -66,11 +66,11 @@ var _extractFromTitle = function(title) {
   var transcript = '';
   var hgvsC = '';
   var hgvsP = '';
-  var mTx = t.match(/\b((?:NM|NR|ENST)_[0-9]+(?:\.[0-9]+)?)/);
+  var mTx = t.match(/\b((?:NM_|NR_|ENST)[0-9]+(?:\.[0-9]+)?)/i);
   if (mTx) transcript = mTx[1];
-  var mC = t.match(/(c\.[^\s()]+)/);
+  var mC = t.match(/([cnmg]\.[^\s();,]+)/i);
   if (mC) hgvsC = mC[1];
-  var mP = t.match(/\((p\.[^)]+)\)/) || t.match(/\b(p\.[A-Za-z0-9_*=]+)/);
+  var mP = t.match(/\((p\.[^)]+)\)/i) || t.match(/\b(p\.[A-Za-z0-9_*=()]+)/i);
   if (mP) hgvsP = mP[1];
   return { transcript: transcript, hgvsC: hgvsC, hgvsP: hgvsP };
 };
@@ -82,6 +82,46 @@ var _normVar = function(v) {
 // Modern HGVS omits deleted/duplicated bases after del/dup (e.g. c.32delG -> c.32del, c.68_69delAG -> c.68_69del)
 var _stripDelDupBases = function(v) {
   return str(v).replace(/((?:del|dup))[ACGTNacgtn]+$/i, '$1');
+};
+
+// Strips HGVS predicted-consequence parentheses from protein notation: "p.(Cys61Gly)" -> "p.Cys61Gly"
+var _cleanProteinHgvs = function(p) {
+  var s = str(p).replace(/\s+/g, '');
+  if (!s) return '';
+  if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') {
+    s = s.slice(1, -1);
+  }
+  s = s.replace(/^p\.\(([^)]+)\)$/i, 'p.$1');
+  if (!/^p\./i.test(s) && /^(?:[A-Z][a-z]{2}\d+(?:[A-Z][a-z]{2}|Ter|fs|\*|=)|[A-Z]\d+(?:[A-Z*]|fs|=))/.test(s)) {
+    s = 'p.' + s;
+  } else if (/^p\./i.test(s)) {
+    s = 'p.' + s.slice(2);
+  }
+  return s;
+};
+
+var _parseQueryHgvs = function(gene, variant, protein, comment) {
+  var rawV = str(variant);
+  var rawP = str(protein);
+  var rawCmt = str(comment);
+  var parsedV = _extractFromTitle(rawV);
+  var parsedCmt = _extractFromTitle(rawCmt);
+
+  var tx = parsedV.transcript || parsedCmt.transcript || '';
+  var hgvsC = '';
+  if (parsedV.hgvsC) {
+    hgvsC = parsedV.hgvsC;
+  } else if (/^[cnmg]\./i.test(rawV)) {
+    hgvsC = rawV.replace(/\s*\(p\.[^)]*\)\s*$/i, '').replace(/\s+/g, '');
+  }
+
+  var hgvsP = _cleanProteinHgvs(rawP || parsedV.hgvsP || (/^p\./i.test(rawV) ? rawV : ''));
+  return {
+    gene: str(gene).toUpperCase(),
+    transcript: tx,
+    hgvsC: hgvsC,
+    hgvsP: hgvsP
+  };
 };
 
 var _scoreSummaryMatch = function(summary, gene, variant, protein) {
@@ -501,6 +541,9 @@ var buildExternalLinks = function(record, query) {
   var ucscDb = (record && record.vcf && record.vcf.assembly === 'GRCh37') ? 'hg19' : 'hg38';
   var ucscBase = 'https://genome.ucsc.edu/cgi-bin/hgTracks?db=' + ucscDb + '&position=';
   var ucscUrl;
+  var parsedQuery = _parseQueryHgvs(gene, query && query.variant, query && query.protein, query && (query.comment || query.transcript));
+  var txForUcsc = (record && record.transcript) || parsedQuery.transcript;
+  var cForUcsc = (record && record.hgvsC) || parsedQuery.hgvsC;
   if (record && record.vcf && /^\d+$/.test(String(record.vcf.pos))) {
     var chr = 'chr' + record.vcf.chr;
     var start = parseInt(record.vcf.pos, 10);
@@ -513,8 +556,8 @@ var buildExternalLinks = function(record, query) {
     var rStop = /^\d+$/.test(String(record.grch38.stop)) ? parseInt(record.grch38.stop, 10) : rStart;
     ucscUrl = ucscBase + encodeURIComponent(rChr + ':' + Math.max(1, rStart - 25) + '-' + (rStop + 25)) +
       '&highlight=' + encodeURIComponent('hg38.' + rChr + ':' + rStart + '-' + rStop + '#FFCC00');
-  } else if (record && record.transcript && record.hgvsC) {
-    ucscUrl = ucscBase + encodeURIComponent(record.transcript + ':' + record.hgvsC);
+  } else if (txForUcsc && cForUcsc) {
+    ucscUrl = ucscBase + encodeURIComponent(txForUcsc + ':' + cForUcsc);
   } else if (gene) {
     ucscUrl = ucscBase + encodeURIComponent(gene);
   } else {
@@ -555,27 +598,35 @@ var _fetchJson = function(fetchImpl, url, timeoutMs) {
 
 var _searchClinVar = function(fetchImpl, gene, variant, protein) {
   var terms = [];
-  var v = str(variant);
-  var p = str(protein);
+  var parsed = _parseQueryHgvs(gene, variant, protein, '');
+  var v = parsed.hgvsC || str(variant);
+  var p = parsed.hgvsP || _cleanProteinHgvs(protein);
   var g = str(gene).toUpperCase();
 
-  if (/^rs\d+$/i.test(v)) {
-    terms.push(v + '[variant name]');
+  var pushUnique = function(t) {
+    if (t && terms.indexOf(t) === -1) terms.push(t);
+  };
+
+  if (/^rs\d+$/i.test(str(variant))) {
+    pushUnique(str(variant) + '[variant name]');
   } else {
     var vStripped = _stripDelDupBases(v);
     if (g && v) {
-      terms.push(g + '[gene] AND "' + v.replace(/"/g, '') + '"');
+      pushUnique(g + '[gene] AND "' + v.replace(/"/g, '') + '"');
       if (vStripped && vStripped !== v) {
-        terms.push(g + '[gene] AND "' + vStripped.replace(/"/g, '') + '"');
+        pushUnique(g + '[gene] AND "' + vStripped.replace(/"/g, '') + '"');
       }
     }
     if (g && p && p !== v) {
-      terms.push(g + '[gene] AND "' + p.replace(/"/g, '') + '"');
+      pushUnique(g + '[gene] AND "' + p.replace(/"/g, '') + '"');
+      if (str(protein) && _cleanProteinHgvs(protein) !== str(protein)) {
+        pushUnique(g + '[gene] AND "' + str(protein).replace(/"/g, '') + '"');
+      }
     }
     if (!g && v) {
-      terms.push('"' + v.replace(/"/g, '') + '"');
+      pushUnique('"' + v.replace(/"/g, '') + '"');
       if (vStripped && vStripped !== v) {
-        terms.push('"' + vStripped.replace(/"/g, '') + '"');
+        pushUnique('"' + vStripped.replace(/"/g, '') + '"');
       }
     }
   }
@@ -612,6 +663,8 @@ var _searchClinVar = function(fetchImpl, gene, variant, protein) {
   return tryTerm(0);
 };
 
+var _MYVARIANT_FIELDS = 'chrom,vcf,hg19,hg38,clinvar,gnomad_exome.af.af,gnomad_genome.af.af,dbsnp.rsid,cadd.phred,dbnsfp.revel,dbnsfp.alphamissense';
+
 var _queryMyVariant = function(fetchImpl, record, gene, variant) {
   var q = '';
   if (record && record.variationId) {
@@ -619,15 +672,15 @@ var _queryMyVariant = function(fetchImpl, record, gene, variant) {
   } else if (/^rs\d+$/i.test(str(variant))) {
     q = 'dbsnp.rsid:' + encodeURIComponent(str(variant).toLowerCase());
   } else if (str(gene) && str(variant)) {
-    var cleanV = str(variant).replace(/[^\w.>+-]/g, '');
+    var parsed = _parseQueryHgvs(gene, variant, '', '');
+    var cleanV = str(parsed.hgvsC || variant).replace(/[^\w.>+-]/g, '');
     if (!cleanV) return Promise.resolve(null);
     q = encodeURIComponent('clinvar.gene.symbol:' + str(gene).toUpperCase() + ' AND clinvar.hgvs.coding:*' + cleanV + '*');
   } else {
     return Promise.resolve(null);
   }
 
-  var fields = 'chrom,vcf,hg19,hg38,clinvar,gnomad_exome.af.af,gnomad_genome.af.af,dbsnp.rsid,cadd.phred,dbnsfp.revel,dbnsfp.alphamissense';
-  var url = 'https://myvariant.info/v1/query?size=5&fields=' + fields + '&q=' + q;
+  var url = 'https://myvariant.info/v1/query?size=5&fields=' + _MYVARIANT_FIELDS + '&q=' + q;
   return _fetchJson(fetchImpl, url, 8000).then(function(data) {
     var hits = (data && Array.isArray(data.hits)) ? data.hits : [];
     return hits.length ? hits[0] : null;
@@ -635,10 +688,261 @@ var _queryMyVariant = function(fetchImpl, record, gene, variant) {
 };
 
 /**
- * Looks up a genetic variant in ClinVar + MyVariant.info.
+ * Parses an Ensembl VEP REST `/vep/human/hgvs/...` JSON array into a normalized record with
+ * GRCh38 VCF coordinates (`chr`, `pos`, `ref`, `alt`), MANE Select transcript, HGVS c./p., and
+ * molecular consequence — working even for completely novel variants absent from ClinVar/gnomAD.
+ */
+var parseEnsemblVepResult = function(items, fallbackGene, fallbackC, fallbackP) {
+  if (!Array.isArray(items) || !items.length || !items[0] || typeof items[0] !== 'object') {
+    return null;
+  }
+  var item = items[0];
+  var vcf = null;
+  var rawVcfStr = Array.isArray(item.vcf_string) ? item.vcf_string[0] : item.vcf_string;
+  if (str(rawVcfStr)) {
+    var vParts = str(rawVcfStr).split('-');
+    if (vParts.length === 4) {
+      var vChr = vParts[0].replace(/^chr/i, '');
+      if (vChr.toUpperCase() === 'MT') vChr = 'M';
+      var vPos = vParts[1];
+      var vRef = vParts[2].toUpperCase();
+      var vAlt = vParts[3].toUpperCase();
+      if (vChr && /^\d+$/.test(vPos) && /^[ACGTN]+$/.test(vRef) && /^[ACGTN]+$/.test(vAlt)) {
+        vcf = {
+          chr: vChr,
+          pos: vPos,
+          ref: vRef,
+          alt: vAlt,
+          assembly: 'GRCh38'
+        };
+      }
+    }
+  }
+
+  var grch38 = null;
+  if (item.seq_region_name && item.start) {
+    var gChr = String(item.seq_region_name).replace(/^chr/i, '');
+    if (gChr.toUpperCase() === 'MT') gChr = 'M';
+    var sNum = parseInt(item.start, 10);
+    var eNum = parseInt(item.end || item.start, 10);
+    var startStr = String(isFinite(sNum) && isFinite(eNum) ? Math.min(sNum, eNum) : item.start);
+    var stopStr = String(isFinite(sNum) && isFinite(eNum) ? Math.max(sNum, eNum) : (item.end || item.start));
+    grch38 = {
+      chr: gChr,
+      start: startStr,
+      stop: stopStr,
+      label: 'chr' + gChr + ':' + startStr
+    };
+  } else if (vcf) {
+    var vStop = String(parseInt(vcf.pos, 10) + Math.max(1, vcf.ref.length) - 1);
+    grch38 = {
+      chr: vcf.chr,
+      start: vcf.pos,
+      stop: vStop,
+      label: 'chr' + vcf.chr + ':' + vcf.pos
+    };
+  }
+
+  if (!vcf && !grch38) return null;
+
+  var gUpper = str(fallbackGene).toUpperCase();
+  var tcs = Array.isArray(item.transcript_consequences) ? item.transcript_consequences : [];
+  var bestTc = null;
+  for (var i = 0; i < tcs.length; i++) {
+    var tc = tcs[i];
+    if (!tc) continue;
+    var sym = str(tc.gene_symbol).toUpperCase();
+    var sameGene = !gUpper || sym === gUpper;
+    if (sameGene && tc.mane_select) {
+      bestTc = tc;
+      break;
+    }
+    if (!bestTc && tc.mane_select) {
+      bestTc = tc;
+    } else if ((!bestTc || !bestTc.mane_select) && sameGene && tc.canonical) {
+      bestTc = tc;
+    } else if (!bestTc && sameGene) {
+      bestTc = tc;
+    }
+  }
+  if (!bestTc && tcs.length) bestTc = tcs[0];
+
+  var gene = (bestTc && str(bestTc.gene_symbol).toUpperCase()) || gUpper;
+  var transcript = (bestTc && (str(bestTc.mane_select) || str(bestTc.transcript_id))) || '';
+  var hgvsC = str(fallbackC);
+  var hgvsP = _cleanProteinHgvs(fallbackP);
+  var consequence = '';
+
+  if (bestTc) {
+    if (bestTc.hgvsc) {
+      var pc = _extractFromTitle(decodeURIComponent(String(bestTc.hgvsc)));
+      if (pc.hgvsC) hgvsC = pc.hgvsC;
+    }
+    if (bestTc.hgvsp) {
+      var decodedP = String(bestTc.hgvsp).replace(/%3D/gi, '=');
+      var pp = _extractFromTitle(decodedP);
+      if (pp.hgvsP) hgvsP = pp.hgvsP;
+    }
+    if (Array.isArray(bestTc.consequence_terms) && bestTc.consequence_terms.length) {
+      consequence = bestTc.consequence_terms.slice(0, 2).map(function(c) {
+        return String(c).replace(/_/g, ' ');
+      }).join(', ');
+    }
+  }
+
+  var rsid = '';
+  var colocated = Array.isArray(item.colocated_variants) ? item.colocated_variants : [];
+  for (var j = 0; j < colocated.length; j++) {
+    var cv = colocated[j];
+    if (cv && /^rs\d+$/i.test(str(cv.id))) {
+      rsid = str(cv.id).toLowerCase();
+      break;
+    }
+  }
+
+  return {
+    source: 'Ensembl VEP',
+    variationId: '',
+    accession: '',
+    title: [transcript && gene ? (transcript + '(' + gene + ')') : (transcript || gene), hgvsC].filter(Boolean).join(':'),
+    gene: gene,
+    transcript: transcript,
+    hgvsC: hgvsC,
+    hgvsP: hgvsP,
+    classificationRaw: '',
+    classificationCode: '',
+    reviewStatus: '',
+    stars: 0,
+    lastEvaluated: '',
+    conditions: [],
+    consequence: consequence,
+    grch38: grch38,
+    grch37: null,
+    rsid: rsid,
+    gnomadAf: null,
+    gnomadSource: '',
+    caddPhred: bestTc ? _firstNum(bestTc.cadd_phred) : null,
+    revelScore: null,
+    alphaMissenseScore: null,
+    alphaMissenseClass: '',
+    vcf: vcf
+  };
+};
+
+var _buildEnsemblHgvsCandidates = function(gene, variant, protein, comment, existingTranscript) {
+  var parsed = _parseQueryHgvs(gene, variant, protein, comment);
+  var g = parsed.gene;
+  var tx = existingTranscript || parsed.transcript;
+  var c = parsed.hgvsC;
+  var p = parsed.hgvsP;
+  var candidates = [];
+
+  var add = function(s) {
+    if (s && candidates.indexOf(s) === -1) candidates.push(s);
+  };
+
+  var rawV = str(variant).replace(/\s+/g, '');
+  if (/^(?:(?:NM_|NR_|ENST|NC_|NG_)[0-9.]+|chr[0-9XYM]+):[cgmnrp]\./i.test(rawV)) {
+    var baseV = rawV.replace(/\(p\.[^)]*\)$/i, '');
+    add(baseV);
+    add(_stripDelDupBases(baseV));
+  }
+
+  if (c) {
+    var cStripped = _stripDelDupBases(c);
+    if (tx) {
+      add(tx + ':' + c);
+      if (cStripped !== c) add(tx + ':' + cStripped);
+    }
+    if (g) {
+      add(g + ':' + c);
+      if (cStripped !== c) add(g + ':' + cStripped);
+    }
+  }
+
+  if (p && /^p\./i.test(p)) {
+    if (g) {
+      add(g + ':' + p);
+      if (/\*$/.test(p)) add(g + ':' + p.replace(/\*$/, 'Ter'));
+    }
+  }
+
+  return { candidates: candidates, parsed: parsed };
+};
+
+var _resolveViaEnsemblVep = function(fetchImpl, gene, variant, protein, comment, existingRecord) {
+  var built = _buildEnsemblHgvsCandidates(
+    gene,
+    variant,
+    protein,
+    comment,
+    existingRecord && existingRecord.transcript
+  );
+  var candidates = built.candidates;
+  if (!candidates.length) return Promise.resolve(null);
+
+  var tryIdx = function(idx) {
+    if (idx >= candidates.length) return Promise.resolve(null);
+    var url = 'https://rest.ensembl.org/vep/human/hgvs/' + encodeURIComponent(candidates[idx]) +
+      '?content-type=application/json&vcf_string=1&mane=1&hgvs=1';
+    return _fetchJson(fetchImpl, url, 12000).then(function(data) {
+      var rec = parseEnsemblVepResult(data, gene, built.parsed.hgvsC, built.parsed.hgvsP);
+      return rec || tryIdx(idx + 1);
+    }, function() {
+      return tryIdx(idx + 1);
+    });
+  };
+
+  return tryIdx(0);
+};
+
+var _queryMyVariantByVcf38 = function(fetchImpl, vcf) {
+  if (!vcf || vcf.assembly !== 'GRCh38' || !vcf.chr || !vcf.pos || !vcf.ref || !vcf.alt) {
+    return Promise.resolve(null);
+  }
+  if (vcf.ref.length === 1 && vcf.alt.length === 1) {
+    var hgvsG = 'chr' + vcf.chr + ':g.' + vcf.pos + vcf.ref + '>' + vcf.alt;
+    var directUrl = 'https://myvariant.info/v1/variant/' + encodeURIComponent(hgvsG) +
+      '?assembly=hg38&fields=' + _MYVARIANT_FIELDS;
+    return _fetchJson(fetchImpl, directUrl, 6000).then(function(doc) {
+      return (doc && typeof doc === 'object' && !doc.notfound) ? doc : null;
+    }, function() {
+      return null;
+    });
+  }
+  var q = encodeURIComponent(
+    'chrom:' + vcf.chr + ' AND vcf.position:' + vcf.pos + ' AND vcf.ref:' + vcf.ref + ' AND vcf.alt:' + vcf.alt
+  );
+  var queryUrl = 'https://myvariant.info/v1/query?assembly=hg38&size=1&fields=' + _MYVARIANT_FIELDS + '&q=' + q;
+  return _fetchJson(fetchImpl, queryUrl, 6000).then(function(data) {
+    var hits = (data && Array.isArray(data.hits)) ? data.hits : [];
+    return hits.length ? hits[0] : null;
+  }, function() {
+    return null;
+  });
+};
+
+var _mergeVepIntoRecord = function(existing, vepRec) {
+  if (!vepRec) return existing;
+  if (!existing) return vepRec;
+  var out = Object.assign({}, existing);
+  if (!out.vcf && vepRec.vcf) out.vcf = vepRec.vcf;
+  if (!out.grch38 && vepRec.grch38) out.grch38 = vepRec.grch38;
+  if (!out.transcript && vepRec.transcript) out.transcript = vepRec.transcript;
+  if (!out.hgvsC && vepRec.hgvsC) out.hgvsC = vepRec.hgvsC;
+  if (!out.hgvsP && vepRec.hgvsP) out.hgvsP = vepRec.hgvsP;
+  if (!out.consequence && vepRec.consequence) out.consequence = vepRec.consequence;
+  if (!out.rsid && vepRec.rsid) out.rsid = vepRec.rsid;
+  return out;
+};
+
+/**
+ * Looks up a genetic variant in ClinVar + MyVariant.info, falling back to Ensembl VEP HGVS
+ * resolution (+ MyVariant hg38 coordinate enrichment) when the variant is absent from ClinVar
+ * so full variant-level links to Franklin, UCSC, and gnomAD are still produced.
  * Never rejects; resolves to { found: Boolean, record: Object|null, links: Object, error: String }.
  *
- * @param {Object} query { gene, variant, protein }
+ * @param {Object} query { gene, variant, protein, comment }
  * @param {Function} [fetchImpl] optional custom fetch for testing
  */
 var lookupVariant = function(query, fetchImpl) {
@@ -646,13 +950,14 @@ var lookupVariant = function(query, fetchImpl) {
   var gene = str(q.gene).toUpperCase();
   var variant = str(q.variant);
   var protein = str(q.protein);
+  var comment = str(q.comment || q.transcript);
   var links = buildExternalLinks(null, q);
 
   if (!variant && !protein) {
     return Promise.resolve({ found: false, record: null, links: links, error: '' });
   }
 
-  var cacheKey = [gene, _normVar(variant), _normVar(protein)].join('|');
+  var cacheKey = [gene, _normVar(variant), _normVar(protein), _normVar(comment)].join('|');
   if (!fetchImpl && _cache[cacheKey]) {
     return Promise.resolve(_cache[cacheKey]);
   }
@@ -672,11 +977,25 @@ var lookupVariant = function(query, fetchImpl) {
       return null;
     }).then(function(mvHit) {
       var merged = mvHit ? mergeMyVariantData(cvRecord, mvHit, gene) : cvRecord;
+      if (merged && merged.vcf) {
+        return merged;
+      }
+      return _resolveViaEnsemblVep(fn, gene, variant, protein, comment, merged).then(function(vepRec) {
+        if (!vepRec) return merged;
+        var combined = _mergeVepIntoRecord(merged, vepRec);
+        if (!merged && combined && combined.vcf) {
+          return _queryMyVariantByVcf38(fn, combined.vcf).then(function(mv38Hit) {
+            return mv38Hit ? mergeMyVariantData(combined, mv38Hit, gene) : combined;
+          });
+        }
+        return combined;
+      });
+    }).then(function(finalRecord) {
       var result = {
-        found: !!merged,
-        record: merged,
-        links: buildExternalLinks(merged, q),
-        error: (!merged && hadError) ? 'network' : ''
+        found: !!finalRecord,
+        record: finalRecord,
+        links: buildExternalLinks(finalRecord, q),
+        error: (!finalRecord && hadError) ? 'network' : ''
       };
       if (!fetchImpl && (result.found || !result.error)) {
         _cache[cacheKey] = result;
@@ -696,6 +1015,7 @@ export {
   reviewStatusToStars,
   formatAlleleFrequency,
   parseClinVarSummary,
+  parseEnsemblVepResult,
   mergeMyVariantData,
   buildExternalLinks,
   spdiToVcf38,

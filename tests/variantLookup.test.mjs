@@ -282,3 +282,115 @@ test('lookupVariant falls back to modern HGVS without trailing del/dup bases (e.
   assert.equal(seenTerms.length, 2);
 });
 
+test('lookupVariant resolves full Franklin, UCSC, and gnomAD links via Ensembl VEP when variant is not in ClinVar', async () => {
+  clearVariantLookupCache();
+
+  // 1) Novel deletion absent from ClinVar and MyVariant -> Ensembl VEP resolves GRCh38 VCF + MANE transcript
+  const novelIndelFetch = async (url) => {
+    if (url.includes('esearch.fcgi')) {
+      return { ok: true, json: async () => ({ esearchresult: { idlist: [] } }) };
+    }
+    if (url.includes('myvariant.info')) {
+      return { ok: true, json: async () => ({ hits: [] }) };
+    }
+    if (url.includes('rest.ensembl.org/vep/human/hgvs/')) {
+      assert.ok(decodeURIComponent(url).includes('GLA:c.50_53del'), 'queries Ensembl VEP with GLA:c.50_53del');
+      return {
+        ok: true,
+        json: async () => ([{
+          vcf_string: 'X-101407850-GAAGC-G',
+          seq_region_name: 'X',
+          start: 101407851,
+          end: 101407854,
+          transcript_consequences: [{
+            gene_symbol: 'GLA',
+            mane_select: 'NM_000169.3',
+            hgvsc: 'ENST00000218516.4:c.50_53del',
+            hgvsp: 'ENSP00000218516.4:p.Arg17ProfsTer103',
+            consequence_terms: ['frameshift_variant']
+          }]
+        }])
+      };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  };
+
+  const novel = await lookupVariant({
+    gene: 'GLA',
+    variant: 'c.50_53del',
+    protein: 'p.(Arg17Profs*103)'
+  }, novelIndelFetch);
+
+  assert.equal(novel.found, true);
+  assert.equal(novel.record.variationId, '');
+  assert.equal(novel.record.transcript, 'NM_000169.3');
+  assert.equal(novel.record.hgvsC, 'c.50_53del');
+  assert.equal(novel.record.hgvsP, 'p.Arg17ProfsTer103');
+  assert.equal(novel.links.franklin, 'https://franklin.genoox.com/clinical-db/variant/snp/chrX-101407850-GAAGC-G-hg38');
+  assert.equal(novel.links.gnomad, 'https://gnomad.broadinstitute.org/variant/X-101407850-GAAGC-G?dataset=gnomad_r4');
+  assert.equal(
+    novel.links.ucsc,
+    'https://genome.ucsc.edu/cgi-bin/hgTracks?db=hg38&position=chrX%3A101407825-101407879' +
+      '&highlight=hg38.chrX%3A101407850-101407854%23FFCC00'
+  );
+
+  // 2) Non-ClinVar missense with p.(Cys61Gly) -> strips parentheses for VEP and enriches scores from MyVariant hg38
+  const seenVepUrls = [];
+  const missenseFetch = async (url) => {
+    if (url.includes('esearch.fcgi')) {
+      return { ok: true, json: async () => ({ esearchresult: { idlist: [] } }) };
+    }
+    if (url.includes('rest.ensembl.org/vep/human/hgvs/')) {
+      seenVepUrls.push(decodeURIComponent(url));
+      return {
+        ok: true,
+        json: async () => ([{
+          vcf_string: '17-43106487-A-C',
+          seq_region_name: '17',
+          start: 43106487,
+          end: 43106487,
+          transcript_consequences: [{
+            gene_symbol: 'BRCA1',
+            mane_select: 'NM_007294.4',
+            hgvsc: 'ENST00000357654.9:c.181T>G',
+            hgvsp: 'ENSP00000350283.3:p.Cys61Gly',
+            consequence_terms: ['missense_variant']
+          }]
+        }])
+      };
+    }
+    if (url.includes('myvariant.info/v1/variant/')) {
+      assert.ok(decodeURIComponent(url).includes('chr17:g.43106487A>C'), 'queries MyVariant hg38 by exact g. coordinate');
+      return {
+        ok: true,
+        json: async () => ({
+          chrom: '17',
+          hg38: { start: 43106487, end: 43106487 },
+          vcf: { position: '43106487', ref: 'A', alt: 'C' },
+          gnomad_exome: { af: { af: 0.0000319 } },
+          dbnsfp: {
+            revel: { score: [0.948] },
+            alphamissense: { score: [0.99], am_class: ['P'] }
+          }
+        })
+      };
+    }
+    return { ok: true, json: async () => ({ hits: [] }) };
+  };
+
+  const missense = await lookupVariant({
+    gene: 'BRCA1',
+    variant: '',
+    protein: 'p.(Cys61Gly)'
+  }, missenseFetch);
+
+  assert.equal(missense.found, true);
+  assert.ok(seenVepUrls[0].includes('BRCA1:p.Cys61Gly'), 'strips p.(...) parentheses before querying Ensembl VEP');
+  assert.equal(missense.record.revelScore, 0.948);
+  assert.equal(missense.record.alphaMissenseScore, 0.99);
+  assert.equal(missense.links.franklin, 'https://franklin.genoox.com/clinical-db/variant/snp/chr17-43106487-A-C-hg38');
+  assert.equal(missense.links.gnomad, 'https://gnomad.broadinstitute.org/variant/17-43106487-A-C?dataset=gnomad_r4');
+  assert.match(missense.links.ucsc, /position=chr17%3A43106462-43106512/);
+});
+
+

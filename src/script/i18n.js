@@ -651,6 +651,8 @@ const translations = {
   , 'person hidden': 'pessoa oculta'
   , 'people hidden': 'pessoas ocultas'
   , 'all visible': 'todos visíveis'
+  , 'Not found in ClinVar': 'Não encontrada no ClinVar'
+  , 'Apply HGVS data to test': 'Aplicar dados HGVS ao teste'
 };
 
 export function getLanguage() {
