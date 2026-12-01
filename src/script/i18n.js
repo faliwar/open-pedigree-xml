@@ -653,6 +653,11 @@ const translations = {
   , 'all visible': 'todos visíveis'
   , 'Not found in ClinVar': 'Não encontrada no ClinVar'
   , 'Apply HGVS data to test': 'Aplicar dados HGVS ao teste'
+  , 'Damaging': 'Deletério'
+  , 'Tolerated': 'Tolerado'
+  , 'Prob. damaging': 'Prov. deletério'
+  , 'Poss. damaging': 'Poss. deletério'
+  , 'SNV-only predictors (indel)': 'Preditores apenas para SNVs (indel)'
 };
 
 export function getLanguage() {

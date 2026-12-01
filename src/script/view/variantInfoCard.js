@@ -288,6 +288,17 @@ var showVariantInfoCard = function(test, anchorEl, options) {
       var amCls = rec.alphaMissenseScore >= 0.564 ? 'is-high' : (rec.alphaMissenseScore <= 0.34 ? 'is-low' : 'is-mid');
       scores.push('<span class="variant-score ' + amCls + '">AlphaMissense ' + rec.alphaMissenseScore.toFixed(2) + '</span>');
     }
+    if (rec.siftPred) {
+      var siftCls = rec.siftPred === 'Damaging' ? 'is-high' : 'is-low';
+      scores.push('<span class="variant-score ' + siftCls + '">SIFT ' + translate(rec.siftPred).escapeHTML() + '</span>');
+    }
+    if (rec.polyphenPred) {
+      var ppCls = rec.polyphenPred === 'Prob. damaging' ? 'is-high' : (rec.polyphenPred === 'Benign' ? 'is-low' : 'is-mid');
+      scores.push('<span class="variant-score ' + ppCls + '">PolyPhen-2 ' + translate(rec.polyphenPred).escapeHTML() + '</span>');
+    }
+    if (!scores.length && rec.vcf && rec.vcf.ref && rec.vcf.alt && rec.vcf.ref.length !== rec.vcf.alt.length) {
+      scores.push('<span class="variant-score is-neutral">' + translate('SNV-only predictors (indel)').escapeHTML() + '</span>');
+    }
     if (scores.length) {
       addRow('In silico', scores.join(' '));
     }

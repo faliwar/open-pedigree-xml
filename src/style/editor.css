@@ -4548,6 +4548,12 @@ div.suggestItems .hide-button-wrapper {
   color: #15803D;
 }
 
+.variant-score.is-neutral {
+  background: #F1F5F9;
+  color: #475569;
+  font-weight: 500;
+}
+
 .variant-card-actions {
   display: flex;
   justify-content: flex-end;

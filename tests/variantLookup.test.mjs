@@ -394,3 +394,203 @@ test('lookupVariant resolves full Franklin, UCSC, and gnomAD links via Ensembl V
 });
 
 
+test('lookupVariant resolves novel non-ClinVar SNVs fast via MyVariant hg38 with in-silico scores (no Ensembl VEP)', async () => {
+  clearVariantLookupCache();
+  const seen = [];
+  const fetchMock = async (url) => {
+    seen.push(url);
+    if (url.includes('esearch.fcgi')) {
+      return { ok: true, json: async () => ({ esearchresult: { idlist: [] } }) };
+    }
+    if (url.includes('rest.ensembl.org')) {
+      throw new Error('Ensembl VEP must not be called when MyVariant hg38 resolves the variant');
+    }
+    if (url.includes('myvariant.info/v1/query') && url.includes('assembly=hg38')) {
+      const q = decodeURIComponent(new URL(url).searchParams.get('q'));
+      assert.ok(q.includes('dbnsfp.hgvsc:"c.53T>A"'), 'uses exact quoted dbNSFP HGVS');
+      return {
+        ok: true,
+        json: async () => ({
+          hits: [
+            {
+              // spurious hit from the wildcard ClinVar clause (c.5053T>A): must be ignored
+              chrom: 'X',
+              vcf: { position: '101400000', ref: 'T', alt: 'A' },
+              clinvar: { variant_id: 1, gene: { symbol: 'GLA' }, hgvs: { coding: ['NM_000169.3:c.5053T>A'] } }
+            },
+            {
+              chrom: 'X',
+              hg38: { start: 101407851, end: 101407851 },
+              vcf: { position: '101407851', ref: 'A', alt: 'T' },
+              dbnsfp: {
+                genename: ['GLA', 'GLA'],
+                hgvsc: 'c.53T>A',
+                hgvsp: ['p.Phe18Tyr', 'p.F18Y'],
+                cadd: { phred: 11.8 },
+                revel: { score: 0.36 },
+                alphamissense: { score: [0.1212, 0.1768], pred: ['B', 'B'] },
+                sift: { pred: 'T' },
+                polyphen2: { hdiv: { pred: 'B' } }
+              },
+              snpeff: {
+                ann: [
+                  { genename: 'GLA', feature_id: 'NM_000169.2', hgvs_c: 'c.53T>A', hgvs_p: 'p.Phe18Tyr', effect: 'missense_variant' },
+                  { genename: 'RPL36A-HNRNPH2', feature_id: 'NM_001199973.1', effect: 'upstream_gene_variant' }
+                ]
+              }
+            }
+          ]
+        })
+      };
+    }
+    return { ok: true, json: async () => ({ hits: [] }) };
+  };
+
+  const res = await lookupVariant({ gene: 'GLA', variant: 'c.53T>A' }, fetchMock);
+  assert.equal(res.found, true);
+  assert.equal(res.record.variationId, '');
+  assert.equal(res.record.caddPhred, 11.8);
+  assert.equal(res.record.revelScore, 0.36);
+  assert.equal(res.record.alphaMissenseScore, 0.1768);
+  assert.equal(res.record.alphaMissenseClass, 'likely_benign');
+  assert.equal(res.record.siftPred, 'Tolerated');
+  assert.equal(res.record.polyphenPred, 'Benign');
+  assert.equal(res.record.transcript, 'NM_000169.2');
+  assert.equal(res.record.hgvsP, 'p.Phe18Tyr');
+  assert.equal(res.record.consequence, 'missense variant');
+  assert.equal(res.links.franklin, 'https://franklin.genoox.com/clinical-db/variant/snp/chrX-101407851-A-T-hg38');
+  assert.equal(res.links.gnomad, 'https://gnomad.broadinstitute.org/variant/X-101407851-A-T?dataset=gnomad_r4');
+  assert.match(res.links.ucsc, /db=hg38&position=chrX%3A101407826-101407876/);
+  assert.ok(!seen.some((u) => u.includes('rest.ensembl.org')));
+});
+
+test('lookupVariant picks the RefSeq isoform matching c. and p. among multiple MyVariant hits', async () => {
+  clearVariantLookupCache();
+  const fetchMock = async (url) => {
+    if (url.includes('esearch.fcgi')) {
+      return { ok: true, json: async () => ({ esearchresult: { idlist: [] } }) };
+    }
+    if (url.includes('myvariant.info/v1/query') && url.includes('assembly=hg38')) {
+      return {
+        ok: true,
+        json: async () => ({
+          hits: [
+            {
+              chrom: '17',
+              vcf: { position: '43000001', ref: 'C', alt: 'A' },
+              dbnsfp: { genename: 'BRCA1', hgvsc: 'c.181T>G', hgvsp: 'p.Ser61Arg', revel: { score: 0.1 } },
+              snpeff: { ann: [{ genename: 'BRCA1', feature_id: 'ENST00000999999', hgvs_c: 'c.181T>G', hgvs_p: 'p.Ser61Arg' }] }
+            },
+            {
+              chrom: '17',
+              vcf: { position: '43106487', ref: 'A', alt: 'C' },
+              dbnsfp: { genename: 'BRCA1', hgvsc: 'c.181T>G', hgvsp: 'p.Cys61Gly', revel: { score: 0.948 } },
+              snpeff: { ann: [{ genename: 'BRCA1', feature_id: 'NM_007294.4', hgvs_c: 'c.181T>G', hgvs_p: 'p.Cys61Gly' }] }
+            }
+          ]
+        })
+      };
+    }
+    return { ok: true, json: async () => ({ hits: [] }) };
+  };
+  const res = await lookupVariant({ gene: 'BRCA1', variant: 'c.181T>G', protein: 'p.(Cys61Gly)' }, fetchMock);
+  assert.equal(res.record.vcf.pos, '43106487');
+  assert.equal(res.record.vcf.assembly, 'GRCh38');
+  assert.equal(res.record.revelScore, 0.948);
+  assert.equal(res.record.transcript, 'NM_007294.4');
+});
+
+test('lookupVariant fills CADD from the hg19 index for non-ClinVar synonymous SNVs', async () => {
+  clearVariantLookupCache();
+  const fetchMock = async (url) => {
+    if (url.includes('esearch.fcgi')) {
+      return { ok: true, json: async () => ({ esearchresult: { idlist: [] } }) };
+    }
+    if (url.includes('myvariant.info/v1/query') && url.includes('assembly=hg38')) {
+      return {
+        ok: true,
+        json: async () => ({
+          hits: [{
+            chrom: 'X',
+            hg38: { start: 101407850, end: 101407850 },
+            vcf: { position: '101407850', ref: 'G', alt: 'A' },
+            snpeff: { ann: [{ genename: 'GLA', feature_id: 'NM_000169.2', hgvs_c: 'c.54C>T', hgvs_p: 'p.Phe18Phe', effect: 'synonymous_variant' }] }
+          }]
+        })
+      };
+    }
+    if (url.includes('myvariant.info/v1/query') && url.includes('fields=cadd.phred')) {
+      return { ok: true, json: async () => ({ hits: [{ cadd: { phred: 8.4 } }] }) };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  };
+  const res = await lookupVariant({ gene: 'GLA', variant: 'c.54C>T' }, fetchMock);
+  assert.equal(res.record.caddPhred, 8.4);
+  assert.equal(res.record.consequence, 'synonymous variant');
+  assert.equal(res.links.franklin, 'https://franklin.genoox.com/clinical-db/variant/snp/chrX-101407850-G-A-hg38');
+});
+
+test('lookupVariant ignores ClinVar search hits that share the gene but not the queried variant/protein', async () => {
+  clearVariantLookupCache();
+  const fetchMock = async (url) => {
+    if (url.includes('esearch.fcgi')) {
+      return { ok: true, json: async () => ({ esearchresult: { idlist: ['54364'] } }) };
+    }
+    if (url.includes('esummary.fcgi')) {
+      return {
+        ok: true,
+        json: async () => ({
+          result: {
+            '54364': {
+              uid: '54364',
+              accession: 'VCV000054364',
+              title: 'NM_007294.4(BRCA1):c.182G>A (p.Cys61Tyr)',
+              genes: [{ symbol: 'BRCA1' }],
+              germline_classification: {
+                description: 'Pathogenic',
+                review_status: 'reviewed by expert panel'
+              }
+            }
+          }
+        })
+      };
+    }
+    if (url.includes('myvariant.info/v1/query') && url.includes('assembly=hg38')) {
+      return {
+        ok: true,
+        json: async () => ({
+          hits: [{
+            chrom: '17',
+            hg38: { start: 43106486, end: 43106486 },
+            vcf: { position: '43106486', ref: 'C', alt: 'G' },
+            dbnsfp: {
+              genename: 'BRCA1',
+              hgvsc: 'c.182G>C',
+              hgvsp: 'p.Cys61Ser',
+              cadd: { phred: 26.1 },
+              revel: { score: 0.92 },
+              alphamissense: { score: 0.97, pred: 'P' },
+              sift: { pred: 'D' },
+              polyphen2: { hdiv: { pred: 'D' } }
+            },
+            snpeff: {
+              ann: [{ genename: 'BRCA1', feature_id: 'NM_007294.4', hgvs_c: 'c.182G>C', hgvs_p: 'p.Cys61Ser', effect: 'missense_variant' }]
+            }
+          }]
+        })
+      };
+    }
+    return { ok: true, json: async () => ({ hits: [] }) };
+  };
+
+  const res = await lookupVariant({ gene: 'BRCA1', variant: 'c.182G>C', protein: 'p.(Cys61Ser)' }, fetchMock);
+  assert.equal(res.found, true);
+  assert.equal(res.record.variationId, '');
+  assert.equal(res.record.classificationCode, '');
+  assert.equal(res.record.hgvsC, 'c.182G>C');
+  assert.equal(res.record.hgvsP, 'p.Cys61Ser');
+  assert.equal(res.record.caddPhred, 26.1);
+  assert.equal(res.record.revelScore, 0.92);
+  assert.equal(res.record.siftPred, 'Damaging');
+  assert.equal(res.record.polyphenPred, 'Prob. damaging');
+});
