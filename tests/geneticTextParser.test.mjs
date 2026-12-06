@@ -31,7 +31,7 @@ test('what is written before the first variant applies to all', () => {
   assert.equal(r.length, 2);
   r.forEach((t) => {
     assert.equal(t.gene, 'CFTR');
-    assert.equal(t.zygosity, 'compound');
+    assert.equal(t.zygosity, 'het');
     assert.equal(t.classification, 'P');
   });
 });

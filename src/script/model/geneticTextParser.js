@@ -168,10 +168,9 @@ var CLASS_PATTERNS = [
 ];
 
 var ZYG_PATTERNS = [
-  ['compound', /heteroz[iy]g\w*\s+compost|compound\s+het|het\w*\s+compuest|\bem\s+trans\b|\bin\s+trans\b/i],
   ['hemi', /hemiz[iy]g|hemic[iy]g|\bhemi\b/i],
   ['hom', /homoz[iy]g|homoc[iy]g|\bhom\b/i],
-  ['het', /heteroz[iy]g|heteroc[iy]g|\bhet\b/i]
+  ['het', /heteroz[iy]g|heteroc[iy]g|compound\s+het|\bem\s+trans\b|\bin\s+trans\b|\bhet\b/i]
 ];
 
 var TARGETED = /segrega|variante\s+familiar|familial\s+variant|known\s+variant|teste\s+(?:direcionado|alvo)|targeted|site[- ]specific|single[- ]site|pesquisa\s+(?:da|de)\s+variante|cascata|cascade/i;
