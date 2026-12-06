@@ -189,10 +189,12 @@ var describeTest = function(t, w) {
   var variant = str(t.variant), protein = str(t.protein), zyg = str(t.zygosity), gene = str(t.gene);
   var cls = function() { return info.code === 'NEG' ? w.normalWord : (w.classes[info.code] || w.pending); };
   if (tt === 'cytogenetics') {
-    var head = variant || protein || w.karyotypeWord;
+    var method = str(t.method);
+    var head = variant || method || w.karyotypeWord;
     if (info.code === 'DECLINED') return w.declined.replace('{g}', head);
     var meta = [];
-    if (variant && protein) meta.push(protein);
+    if (protein) meta.push(protein);
+    if (method && method !== head) meta.push(method);
     if (zyg) meta.push(zyg);
     var suffix = meta.length ? ' [' + meta.join(', ') + ']' : '';
     if (info.code === 'BAL') return head + suffix + ' (' + w.classes.BAL + ')';

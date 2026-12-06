@@ -1399,8 +1399,8 @@ var NodeMenu = Class.create({
         var headText = t.gene || '';
         var detailParts = [];
         if (tt === 'cytogenetics') {
-          headText = t.variant || t.protein || 'ISCN';
-          if (t.variant && t.protein) detailParts.push(t.protein);
+          headText = t.variant || t.method || 'ISCN';
+          if (t.protein) detailParts.push(t.protein);
           if (t.zygosity) detailParts.push(t.zygosity);
         } else {
           if (cInfo.code !== 'NEG' && cInfo.code !== 'DECLINED') {
@@ -1412,7 +1412,7 @@ var NodeMenu = Class.create({
             detailParts.push(t.zygosity);
           }
         }
-        if (t.method) detailParts.push(t.method);
+        if (t.method && t.method !== headText) detailParts.push(t.method);
         var tipParts = [headText].concat(detailParts);
         if (t.lab) tipParts.push(t.lab);
         if (t.date) tipParts.push(t.date);

@@ -362,8 +362,8 @@ var ClinicalDetailsDialog = Class.create({
         genePlaceholder: '',
         variantLabel: 'ISCN Result',
         variantPlaceholder: 'e.g. 46,XX or arr[GRCh38] 22q11.21(...)x1',
-        proteinLabel: 'Technique / Platform',
-        proteinPlaceholder: 'e.g. G-banding, SNP-array, FISH',
+        proteinLabel: 'Size / Resolution (optional)',
+        proteinPlaceholder: 'e.g., 2.5 Mb, 550 bphs, GRCh38',
         zygosityMode: 'cytogenetics',
         zygosityLabel: 'Metaphases / State',
         zygosityPlaceholder: 'e.g. 20 metaphases, Non-mosaic, Mosaic',
@@ -464,13 +464,13 @@ var ClinicalDetailsDialog = Class.create({
           'arr[GRCh38] 22q11.21(18912231_21465672)x1'].forEach(function(k) {
           iscnList.insert(new Element('option', { 'value': k }));
         });
-        var techList = new Element('datalist', { 'id': 'clinical-tech-' + seqId });
-        ['G-banding', 'SNP-array', 'CGH-array', 'FISH', 'QF-PCR'].forEach(function(b) {
-          techList.insert(new Element('option', { 'value': b }));
+        var resList = new Element('datalist', { 'id': 'clinical-res-' + seqId });
+        ['400 bphs', '550 bphs', '700 bphs', 'GRCh38', 'GRCh37'].forEach(function(b) {
+          resList.insert(new Element('option', { 'value': b }));
         });
         var stateList = new Element('datalist', { 'id': 'clinical-cyto-state-' + seqId });
         CYTOGENETICS_STATE_SUGGESTIONS.forEach(function(c) { stateList.insert(new Element('option', { 'value': translate(c) })); });
-        row.insert(iscnList).insert(techList).insert(stateList);
+        row.insert(iscnList).insert(resList).insert(stateList);
       }
       var hetList = new Element('datalist', { 'id': 'clinical-het-' + seqId });
       HETEROPLASMY_SUGGESTIONS.forEach(function(h) { hetList.insert(new Element('option', { 'value': translate(h) })); });
@@ -505,7 +505,7 @@ var ClinicalDetailsDialog = Class.create({
       var variantInput = text('variant', spec.variantPlaceholder, 'clinical-variant-input', varListId);
 
       // 5. Protein (HGVS p.) or Technique / Platform
-      var protListId = tt === 'cytogenetics' ? ('clinical-tech-' + seqId) : '';
+      var protListId = tt === 'cytogenetics' ? ('clinical-res-' + seqId) : '';
       var proteinInput = text('protein', spec.proteinPlaceholder, 'clinical-protein-input', protListId);
 
       // 6. Zygosity / Heteroplasmy / Metaphases & State

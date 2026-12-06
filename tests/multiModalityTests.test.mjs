@@ -144,7 +144,7 @@ test('clinicalData: exposes 3 Test types and formats molecular, mtDNA, and cytog
   assert.deepEqual(TEST_TYPES.map((t) => t.code), ['', 'targeted', 'cytogenetics']);
 
   // 1) Cytogenetics / Microarray (ISCN): gene is omitted, ISCN in variant, technique in protein, metaphases/state in zygosity
-  const normalKar = normalizeTest({ testType: 'cytogenetics', gene: 'IGNORED', variant: '46,XX', protein: 'G-banding', zygosity: '20 metaphases', classification: 'NEG' });
+  const normalKar = normalizeTest({ testType: 'cytogenetics', gene: 'IGNORED', variant: '46,XX', protein: '550 bphs', method: 'G-banding', zygosity: '20 metaphases', classification: 'NEG' });
   assert.equal(normalKar.testType, 'cytogenetics');
   assert.equal(normalKar.gene, '');
   assert.equal(normalKar.zygosity, '20 metaphases');
@@ -153,9 +153,9 @@ test('clinicalData: exposes 3 Test types and formats molecular, mtDNA, and cytog
   assert.equal(testLabel(normalizeTest({ testType: 'cytogenetics', variant: '46,XX,t(11;22)(q23;q11.2)', zygosity: 'Balanced carrier', classification: 'BAL' })), '46,XX,t(11;22)(q23;q11.2) bal');
 
   // Microarray ISCN compacts nicely on chart
-  const digeorge = normalizeTest({ testType: 'cytogenetics', variant: 'arr[GRCh38] 22q11.21(18912231_21465672)x1', protein: 'SNP-array', zygosity: 'Non-mosaic', classification: 'P' });
+  const digeorge = normalizeTest({ testType: 'cytogenetics', variant: 'arr[GRCh38] 22q11.21(18912231_21465672)x1', protein: '2.5 Mb', method: 'SNP-array', zygosity: 'Non-mosaic', classification: 'P' });
   assert.equal(testLabel(digeorge), 'arr 22q11.21x1 P');
-  assert.equal(testLabel(normalizeTest({ testType: 'cytogenetics', protein: 'SNP-array', classification: 'NEG' })), 'SNP-array −');
+  assert.equal(testLabel(normalizeTest({ testType: 'cytogenetics', method: 'SNP-array', classification: 'NEG' })), 'SNP-array −');
 
   // 2) Molecular / Sequencing covers SNVs, single-gene CNVs, and repeat expansions in HGVS
   // Smart auto-split on transcript-prefixed HGVS (RefSeq & Ensembl) while keeping pedigree label clean
@@ -237,7 +237,7 @@ test('parseGeneticText extracts cytogenetics/ISCN, single-gene CNV/repeats, and 
   assert.equal(kar1[0].testType, 'cytogenetics');
   assert.equal(kar1[0].gene, '');
   assert.equal(kar1[0].variant, '47,XY,+21');
-  assert.equal(kar1[0].protein, 'G-banding');
+  assert.equal(kar1[0].method, 'G-banding');
   assert.equal(kar1[0].zygosity, '20 metaphases');
   assert.equal(kar1[0].classification, 'P');
 

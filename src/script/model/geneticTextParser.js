@@ -283,12 +283,12 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     var cls = earliest(text, CLASS_PATTERNS);
     var gList = findGenes(text);
     var arrPlat = /snp[- ]?array/i.test(text) ? 'SNP-array' : 'CMA';
-    var arrSz = findSize(text);
     special.push(make({
       testType: 'cytogenetics',
       gene: '',
       variant: m[0].replace(/\s+/g, ' ').trim(),
-      protein: [arrPlat, arrSz].filter(Boolean).join(', '),
+      protein: findSize(text),
+      method: arrPlat,
       zygosity: '',
       classification: cls ? cls.code : (isLossOrGain ? 'P' : 'NEG')
     }));
@@ -321,7 +321,7 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
       (/\bnormal\b|sem\s+(?:altera|cnv)|no\s+(?:clinically\s+significant\s+|pathogenic\s+)?(?:cnv|copy\s+number|alteration|imbalance)/i.test(text) || NEGATIVE.test(text))) {
     special.push(make({
       testType: 'cytogenetics',
-      protein: /snp[- ]?array/i.test(text) ? 'SNP-array' : 'CMA',
+      method: /snp[- ]?array/i.test(text) ? 'SNP-array' : 'CMA',
       classification: 'NEG'
     }));
   }
@@ -345,10 +345,12 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     }
     // mosaic counts written in the formula ("mos 45,X[15]/46,XX[15]") are the cell count
     var mosCells = compactK.match(/\[\d+\]/g);
+    var bphsM = /(\d{3,4})\s*(?:bphs|bandas|bands)/i.exec(text);
     special.push(make({
       testType: 'cytogenetics',
       variant: compactK,
-      protein: /banda\s*g|g[- ]?band/i.test(text) ? 'G-banding' : (/\bfish\b/i.test(text) ? 'FISH' : ''),
+      protein: bphsM ? (bphsM[1] + ' bphs') : '',
+      method: /banda\s*g|g[- ]?band/i.test(text) ? 'G-banding' : (/\bfish\b/i.test(text) ? 'FISH' : ''),
       zygosity: findCellCount(text) || (mosCells && mosCells.length > 1 ? 'Mosaic (' + mosCells.join('/') + ')' : (kClass === 'BAL' ? 'Balanced carrier' : '')),
       classification: kClass
     }));

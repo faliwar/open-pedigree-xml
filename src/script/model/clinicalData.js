@@ -311,7 +311,6 @@ var normalizeTest = function(t) {
     if (!variant && str(t.region)) {
       variant = (str(t.cnvType) ? str(t.cnvType) + ' ' : '') + str(t.region);
     }
-    if (!protein && str(t.method)) protein = str(t.method);
     if (!protein && str(t.size)) protein = str(t.size);
     if (!zygosity && str(t.copyNumber)) zygosity = 'x' + str(t.copyNumber).replace(/^x/i, '');
   } else {
@@ -346,7 +345,7 @@ var isNonEmptyTest = function(t) {
   if (!t) return false;
   var tt = str(t.testType).toLowerCase();
   if (tt === 'cytogenetics') {
-    return !!(str(t.variant) || str(t.protein) || str(t.classification));
+    return !!(str(t.variant) || str(t.method) || str(t.protein) || str(t.classification));
   }
   return !!(str(t.gene) || (isMitochondrialTest(t) && str(t.variant)));
 };
@@ -463,7 +462,7 @@ var testLabel = function(test) {
   var zyg = str(test.zygosity);
 
   if (tt === 'cytogenetics') {
-    var fallback = secondary || 'ISCN';
+    var fallback = str(test.method) || secondary || 'ISCN';
     if (info.code === 'DECLINED') return (variant || fallback) + ' ' + shortTag;
     if (variant) {
       if (/^arr\b/i.test(variant)) {
