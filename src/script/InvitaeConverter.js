@@ -957,8 +957,22 @@ InvitaeConverter._parseIndividual = function (indiEl) {
   for (var ti = 0; ti < testEls.length; ti++) {
     var tEl = testEls[ti];
     var tName = tEl.getAttribute('name') || '';
-    var gene = tEl.getAttribute('title') || tName;
-    if (!gene) {
+    var tTitle = tEl.getAttribute('title') || '';
+    var tType = (tEl.getAttribute('testType') || tEl.getAttribute('category') || '').toLowerCase();
+    var geneAttr = tEl.getAttribute('gene');
+    var gene = '';
+    if (geneAttr !== null) {
+      gene = geneAttr;
+    } else if (!tType || tType === 'targeted' || tType === 'gene') {
+      gene = tTitle || tName;
+    } else if ((tType === 'repeat' || tType === 'southern') && tTitle.toUpperCase() !== tType.toUpperCase()) {
+      gene = tTitle;
+    }
+    var variantVal = tEl.getAttribute('variant') || '';
+    if (!variantVal && tType === 'karyotype' && tTitle && tTitle.toLowerCase() !== 'karyotype') {
+      variantVal = tTitle;
+    }
+    if (!tType && !gene && !variantVal) {
       continue;
     }
     var tValue = tEl.getAttribute('value') || '';
@@ -967,10 +981,10 @@ InvitaeConverter._parseIndividual = function (indiEl) {
     }
     properties.geneticTests.push({
       gene: gene,
-      variant: tEl.getAttribute('variant') || '',
+      variant: variantVal,
       protein: tEl.getAttribute('protein') || '',
       zygosity: tEl.getAttribute('zygosity') || '',
-      testType: tEl.getAttribute('testType') || '',
+      testType: tType,
       classification: tEl.getAttribute('classification') || fromInvitaeValue(tValue),
       lab: tEl.getAttribute('company') || '',
       date: tEl.getAttribute('date') || '',
@@ -1479,13 +1493,18 @@ InvitaeConverter._buildIndiElement = function (nodeId, props, pedigree, privacyS
       var attr = function(name, value) {
         return ' ' + name + '="' + InvitaeConverter._escapeXml(value || '') + '"';
       };
-      xml += '<test' + attr('name', test.invitaeName || test.gene.toLowerCase()) + attr('value', toInvitaeValue(test)) +
-        attr('title', test.gene) + attr('company', test.lab);
+      var tt = test.testType || '';
+      var xmlTitle = test.gene || test.variant || (tt ? tt.toUpperCase() : 'TEST');
+      var defaultName = (test.gene || tt || 'test').toLowerCase();
+      xml += '<test' + attr('name', test.invitaeName || defaultName) + attr('value', toInvitaeValue(test)) +
+        attr('title', xmlTitle) + attr('company', test.lab);
       // details Progeny does not define: written only when filled in, read back by this editor
+      // gene-less tests, and cytogenetic / CNV / repeat tests (whose title is not a gene), say the gene explicitly
+      if (!test.gene || (tt && tt !== 'targeted')) xml += attr('gene', test.gene);
       if (test.variant) xml += attr('variant', test.variant);
       if (test.protein) xml += attr('protein', test.protein);
       if (test.zygosity) xml += attr('zygosity', test.zygosity);
-      if (test.testType) xml += attr('testType', test.testType);
+      if (tt) xml += attr('testType', tt);
       if (needsClassificationAttribute(test)) xml += attr('classification', test.classification);
       if (test.date) xml += attr('date', test.date);
       if (test.comment && privacySetting !== 'minimal') xml += attr('comment', test.comment);

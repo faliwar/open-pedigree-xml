@@ -24,7 +24,9 @@ var NOT_GENES = ('DNA RNA CDNA MRNA VUS VSI CNV CNVS SNV SNVS INDEL MLPA PCR QPC
   'RESULT NEGATIVO NEGATIVE POSITIVO POSITIVE HET HOM HEMI AD AR XL XLR XLD MT YL LP LB VS NA ND NR ' +
   'DR DRA PROF MAE PAI AVO TIA TIO IRMA FILHA FILHO SIM NAO NO YES HIGH LOW II III IV VI VII VIII IX XI XII ' +
   'XIII XIV XV CLASSE CLASS ART REF OBS NOTA NOTE ATT ANO ANOS DIA DIAS MES MESES HPV HIV HCV HBV COVID ' +
-  'MRI RNM TC CT ECG ECO EEG IMC BMI IARC NCCN ESMO ASCO UNK DEL DUP INS INV FS TER EXON EXONS').split(' ');
+  'MRI RNM TC CT ECG ECO EEG IMC BMI IARC NCCN ESMO ASCO UNK DEL DUP INS INV FS TER EXON EXONS ' +
+  'CMA CGH FISH ISCN ROH UPD AOH LOH STR CGG CAG CTG CCG GCN CCTG AAGGG GGGGCC ' +
+  'GRCH37 GRCH38 HG18 HG19 HG38 T2T MB KB BP').split(' ');
 
 var STOP = {};
 NOT_GENES.forEach(function(w) { STOP[w] = true; });
@@ -98,12 +100,12 @@ var trimNotation = function(s) {
 var findVariants = function(text) {
   var out = [];
   var m;
-  // HGVS c. (also n. and g. when no c. is written)
-  var reC = /(^|[^A-Za-z0-9_])(c\.\s?[-*+(?0-9][^\s,;]*)/gi;
+  // HGVS c. (nuclear) and m. (mitochondrial: m.3243A>G)
+  var reC = /(^|[^A-Za-z0-9_])([cm]\.\s?[-*+(?0-9][^\s,;]*)/gi;
   while ((m = reC.exec(text))) {
     var start = m.index + m[1].length;
     var v = trimNotation(m[2]);
-    v = 'c.' + v.slice(2);
+    v = v.charAt(0).toLowerCase() + '.' + v.slice(2);
     if (/\d/.test(v)) out.push({ variant: v, index: start, end: start + m[2].length, kind: 'c' });
   }
   // exon deletions / duplications: "deleção dos éxons 1 a 3", "exon 13 duplication", "del ex 8-9"
@@ -218,30 +220,205 @@ var emptyTest = function() {
   return { gene: '', classification: '', variant: '', protein: '', zygosity: '', testType: '', lab: '', date: '', comment: '' };
 };
 
+var REPEAT_CLASS_PATTERNS = [
+  ['PRE', /pr[eé][- ]?muta[cç][aã]o|premutation|penetr[aâ]ncia\s+reduzida|reduced\s+penetrance/i],
+  ['INT', /intermedi[aá]ri[oa]|intermediate|zona\s+cinzenta|gr[ae]y\s+zone/i],
+  ['P',   /muta[cç][aã]o\s+completa|full\s+mutation|expans[aã]o\s+patog[eê]nic|pathogenic\s+expansion|(?:^|[^a-zà-ú])(?:patog[eê]nic|pathogenic|patog[eé]nic)/i],
+  ['NEG', /\b(?:faixa\s+)?normal\b|sem\s+expans[aã]o|no\s+expansion|negativ/i]
+];
+
+var DEFAULT_MOTIF_BY_GENE = {
+  FMR1: 'CGG', AFF2: 'CCG', HTT: 'CAG', DMPK: 'CTG', CNBP: 'CCTG', C9orf72: 'GGGGCC', C9ORF72: 'GGGGCC',
+  FXN: 'GAA', ATXN1: 'CAG', ATXN2: 'CAG', ATXN3: 'CAG', CACNA1A: 'CAG', ATXN7: 'CAG', TBP: 'CAG',
+  ATN1: 'CAG', AR: 'CAG', PABPN1: 'GCN', RFC1: 'AAGGG'
+};
+
+var findSize = function(text) {
+  var m = /(\d+(?:[.,]\d+)?)\s*(Mb|Kb|kb|mb)\b/.exec(text);
+  return m ? (m[1].replace(',', '.') + ' ' + (m[2].toLowerCase() === 'kb' ? 'kb' : 'Mb')) : '';
+};
+
+/** Heteroplasmy of a mitochondrial variant: "65%", "Homoplasmy (100%)", "Heteroplasmy" or '' */
+var findHeteroplasmy = function(text) {
+  if (/homoplasm/i.test(text)) return 'Homoplasmy (100%)';
+  var pct = /(\d{1,3}(?:[.,]\d+)?)\s*%/.exec(text);
+  if (pct) return pct[1].replace(',', '.') + '%';
+  if (/heteroplasm/i.test(text)) return 'Heteroplasmy';
+  return '';
+};
+
+/** Number of cells analysed in a karyotype: "20 metaphases", "100 nuclei" or '' */
+var findCellCount = function(text) {
+  var m = /(\d{1,4})\s*(?:met[aá]fases|metaphases|metafases|c[eé]lulas|cells)/i.exec(text);
+  if (m) return m[1] + ' metaphases';
+  m = /(\d{1,4})\s*(?:n[uú]cleos|nuclei)/i.exec(text);
+  return m ? m[1] + ' interphase nuclei (FISH)' : '';
+};
+
+/**
+ * Cytogenetic, CNV and repeat-expansion results, in the same shape as sequencing results:
+ * { gene, testType, variant, protein, zygosity, classification, lab, date, comment }
+ */
+var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
+  var special = [];
+  var consumed = [];
+  var mark = function(s, e) { consumed.push([s, e]); };
+  var overlaps = function(s, e) {
+    return consumed.some(function(c) { return s < c[1] && e > c[0]; });
+  };
+  var make = function(fields) {
+    var t = emptyTest();
+    Object.keys(fields).forEach(function(k) { t[k] = fields[k]; });
+    t.lab = labAll;
+    t.date = dateAll;
+    return t;
+  };
+
+  // 1) ISCN microarray CNVs: e.g. "arr[GRCh38] 22q11.21(18912231_21465672)x1"
+  var reArr = /\barr(?:\[[^\]]+\])?\s*([0-9XYM]+[pq][0-9.]+(?:-[0-9XYM]*[pq][0-9.]+|[pq][0-9.]+)?)\s*\(([\d_,\s]+)\)\s*[x×]\s*(\d+)/gi;
+  var m;
+  while ((m = reArr.exec(text))) {
+    var cn = m[3];
+    var isLossOrGain = cn !== '2';
+    var cls = earliest(text, CLASS_PATTERNS);
+    var gList = findGenes(text);
+    special.push(make({
+      testType: 'array',
+      gene: gList.length ? gList[0].symbol : '',
+      variant: m[0].replace(/\s+/g, ' ').trim(),
+      protein: findSize(text),
+      zygosity: parseInt(cn, 10) >= 4 ? 'x4+' : 'x' + cn,
+      classification: cls ? cls.code : (isLossOrGain ? 'P' : 'NEG')
+    }));
+    mark(m.index, m.index + m[0].length);
+  }
+
+  // 2) Prose cytoband CNVs: e.g. "microdeleção em 22q11.21 (2,5 Mb), patogênica"
+  var reBandCnv = /\b(?:micro)?(dele[cç][aã]o|deletion|perda|loss|duplica[cç][aã]o|duplication|ganho|gain|triplica[cç][aã]o|triplication)\b[^.;\n]{0,45}?\b((?:1\d|2[0-2]|[1-9]|[XY])[pq]\d+(?:\.\d+)?(?:-[pq]?\d+(?:\.\d+)?)?)\b/gi;
+  while ((m = reBandCnv.exec(text))) {
+    if (overlaps(m.index, m.index + m[0].length)) continue;
+    var kindWord = m[1].toLowerCase();
+    var cType = /^tri/.test(kindWord) ? 'tri' : (/^dup|^ganh|^gain/.test(kindWord) ? 'dup' : 'del');
+    var cls2 = earliest(text, CLASS_PATTERNS);
+    var gList2 = findGenes(text);
+    var isArray = /\b(?:cgh|snp)[- ]?array|microarray|\bcma\b/i.test(text);
+    var method = /\bmlpa\b/i.test(text) ? 'MLPA' : (/\bfish\b/i.test(text) ? 'FISH' : (/\bqpcr\b/i.test(text) ? 'qPCR' : ''));
+    special.push(make({
+      testType: targetedAll ? 'targeted' : (isArray ? 'array' : 'cnv'),
+      gene: gList2.length ? gList2[0].symbol : '',
+      variant: cType + ' ' + m[2],
+      protein: [findSize(text), method].filter(Boolean).join(', '),
+      zygosity: cType === 'del' ? 'x1' : (cType === 'dup' ? 'x3' : 'x4+'),
+      classification: cls2 ? cls2.code : ''
+    }));
+    mark(m.index, m.index + m[0].length);
+  }
+
+  // 3) Negative microarray sentence ("CGH-array normal", "CMA sem alterações")
+  if (!special.length && /\b(?:cgh[- ]?array|snp[- ]?array|microarray|\bcma\b)/i.test(text) &&
+      (/\bnormal\b|sem\s+(?:altera|cnv)|no\s+(?:clinically\s+significant\s+|pathogenic\s+)?(?:cnv|copy\s+number|alteration|imbalance)/i.test(text) || NEGATIVE.test(text))) {
+    special.push(make({
+      testType: 'array',
+      protein: /snp[- ]?array/i.test(text) ? 'SNP-array' : '',
+      classification: 'NEG'
+    }));
+  }
+
+  // 4) Karyotypes (ISCN): "46,XX", "47,XY,+21", "46,XX,t(11;22)(q23;q11.2)", "mos 45,X[15]/46,XX[15]"
+  var reKar = /\b((?:mos\s+)?4[5-9]\s*,\s*(?:XXY|XYY|XXX|XXXX|XX|XY|X)(?:[,\s\[][^\n.;]*?)?)(?=\s*(?:[.;\n]|$|\s[-–—]\s|\b(?:normal|alterad|anormal|abnormal|equilibrad|balancead|balanced|portador|carrier|laborat|lab\b|em\s+\d|on\s+\d|\d{1,4}\s*(?:met[aá]fases|metaphases|c[eé]lulas|cells)|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})))/gi;
+  while ((m = reKar.exec(text))) {
+    if (overlaps(m.index, m.index + m[0].length)) continue;
+    var rawK = m[1].trim().replace(/[,;:\s(]+$/, '');
+    var compactK = rawK.replace(/\s*,\s*/g, ',');
+    var kClass = '';
+    if (/polimorf|heteromorf|inv\(9\)\(p1[12]q13\)/i.test(text + ' ' + compactK)) {
+      kClass = 'B';
+    } else if (/^46,(?:XX|XY)$/i.test(compactK)) {
+      kClass = 'NEG';
+    } else if (/(?:^|,)(?:t|rob|inv)\(/i.test(compactK) && !/(?:^|,)(?:[+-]|del|dup|der|add|r|i|dic|mar)\b/i.test(compactK) && /^46,/i.test(compactK)) {
+      kClass = 'BAL';
+    } else {
+      var explicitCls = earliest(text, CLASS_PATTERNS);
+      kClass = explicitCls ? explicitCls.code : 'P';
+    }
+    // mosaic counts written in the formula ("mos 45,X[15]/46,XX[15]") are the cell count
+    var mosCells = compactK.match(/\[\d+\]/g);
+    special.push(make({
+      testType: 'karyotype',
+      variant: compactK,
+      protein: /banda\s*g|g[- ]?band/i.test(text) ? 'G-banding' : (/\bfish\b/i.test(text) ? 'FISH' : ''),
+      zygosity: findCellCount(text) || (mosCells && mosCells.length > 1 ? 'mos ' + mosCells.join('/') : ''),
+      classification: kClass
+    }));
+    mark(m.index, m.index + m[0].length);
+  }
+
+  // 5) Tandem repeat expansions / Southern blot: "FMR1: 29 / 85 repetições CGG (pré-mutação)", "HTT 18 e 44 CAG"
+  var hasRepeatCue = /\b(?:repeti[cç][oõ]es|repeats?|repeticiones|expans[aã]o|expansion|x\s*fr[aá]gil|fragile\s*x|pré[- ]?muta[cç][aã]o|premutation|southern|CGG|GGGGCC|AAGGG|CCTG)\b/i.test(text) ||
+    (/\b(?:FMR1|HTT|DMPK|C9orf72|FXN|ATXN\d+|CACNA1A|RFC1|CNBP|PABPN1)\b/i.test(text) && /\b(?:CAG|CTG|GAA|CGG|GGGGCC|\d+\s*[\/e]\s*[><]?\d+)\b/i.test(text));
+  if (hasRepeatCue) {
+    var motifM = /\b(GGGGCC|GGCCTG|AAGGG|CCTG|CGG|CAG|CTG|GAA|CCG|GCN)\b/i.exec(text);
+    var rawMotif = motifM ? motifM[1].toUpperCase() : '';
+    var rGenes = findGenes(text).filter(function(g) { return g.symbol !== rawMotif; });
+    var rGene = rGenes.length ? rGenes[0].symbol : (/x\s*fr[aá]gil|fragile\s*x/i.test(text) ? 'FMR1' : '');
+    var motif = rawMotif || (DEFAULT_MOTIF_BY_GENE[rGene] || '');
+    var cleanForAlleles = text
+      .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, ' ')
+      .replace(/\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b/g, ' ')
+      .replace(/\b[A-Z][A-Z0-9]*\d\b/g, ' '); // gene symbols with digits (FMR1, ATXN3)
+    var pairM = /([><≥≤]?\s*\d{1,4})\s*(?:\/|\be\b|\band\b|\by\b|,)\s*([><≥≤]?\s*\d{1,4})\s*(?:repeti|repeat|alel|cgg|cag|ctg|gaa|ggggcc)?/i.exec(cleanForAlleles);
+    var singleM = !pairM ? /([><≥≤]\s*\d{2,4}|\d{2,4})\s*(?:repeti[cç][oõ]es|repeats?|repeticiones|cgg|cag|ctg|gaa|ggggcc)\b/i.exec(cleanForAlleles) : null;
+    if (rGene || pairM || singleM) {
+      var rCls = earliest(text, REPEAT_CLASS_PATTERNS) || earliest(text, CLASS_PATTERNS);
+      var alleles = pairM ? pairM[1].replace(/\s+/g, '') + ' / ' + pairM[2].replace(/\s+/g, '') :
+        (singleM ? singleM[1].replace(/\s+/g, '') : '');
+      var methyl = '';
+      if (/desmetil|unmethyl|n[aã]o\s+metilad/i.test(text)) methyl = 'Unmethylated';
+      else if (/parcialmente\s+metilad|partially\s+methyl/i.test(text)) methyl = 'Partially methylated';
+      else if (/metilad|methylated/i.test(text)) methyl = 'Methylated';
+      special.push(make({
+        testType: /southern/i.test(text) ? 'southern' : (targetedAll ? 'targeted' : 'repeat'),
+        gene: rGene,
+        variant: alleles,
+        protein: motif,
+        zygosity: methyl || (/mosaic/i.test(text) ? 'Mosaic' : ''),
+        classification: rCls ? rCls.code : ''
+      }));
+    }
+  }
+
+  return special;
+};
+
 /**
  * @param {String} text
- * @return {Array} test results ({ gene, variant, protein, zygosity, classification, testType, lab,
- *   date, comment }), possibly empty
+ * @return {Array} test results ({ gene, testType, variant, protein, zygosity, classification, ... }),
+ *   possibly empty
  */
 var parseGeneticText = function(text) {
   text = String(text || '').replace(/\r/g, '').replace(/[‐-‒−]/g, '-').replace(/ /g, ' ');
   if (!text.trim()) return [];
+
+  var labAll = findLab(text), dateAll = findDate(text), targetedAll = TARGETED.test(text);
   var variants = findVariants(text);
+  var specialResults = parseSpecialTests(text, labAll, dateAll, targetedAll);
+  if (!variants.length && specialResults.length) {
+    return specialResults;
+  }
+
   // words inside the notation (p.(Ser1982Argfs*22)) are not genes
   var notation = [];
-  var reNotation = /(^|[^A-Za-z0-9_])([cpgnr]\.\s?[^\s,;]+)/gi;
+  var reNotation = /(^|[^A-Za-z0-9_])([cpgnrm]\.\s?[^\s,;]+)/gi;
   var nm;
   while ((nm = reNotation.exec(text))) notation.push([nm.index + nm[1].length, nm.index + nm[0].length]);
   var genes = findGenes(text).filter(function(g) {
     return !notation.some(function(s) { return g.index >= s[0] && g.index < s[1]; });
   });
-  var results = [];
-
-  var labAll = findLab(text), dateAll = findDate(text), targetedAll = TARGETED.test(text);
+  var results = specialResults.slice(0);
 
   if (!variants.length) {
     // negative report: one negative result per gene named in the sentences that say so
-    if (!NEGATIVE.test(text)) return [];
+    if (!NEGATIVE.test(text)) return results;
     var seen = {};
     text.split(/\n|;|\.\s+(?=[A-ZÀ-Ú])/).forEach(function(sentence) {
       if (!NEGATIVE.test(sentence)) return;
@@ -302,17 +479,23 @@ var parseGeneticText = function(text) {
     }
     var cls = earliest(scope, CLASS_PATTERNS) || earliest(prefix, CLASS_PATTERNS) || earliest(shared, CLASS_PATTERNS);
     t.classification = cls ? cls.code : '';
-    var zyg = earliest(scope, ZYG_PATTERNS) || earliest(prefix, ZYG_PATTERNS) || earliest(shared, ZYG_PATTERNS);
-    t.zygosity = zyg ? zyg.code : '';
+    if (/^m\./.test(t.variant) || /^MT-/.test(t.gene)) {
+      // mitochondrial: heteroplasmy level instead of zygosity
+      t.zygosity = findHeteroplasmy(scope);
+    } else {
+      var zyg = earliest(scope, ZYG_PATTERNS) || earliest(prefix, ZYG_PATTERNS) || earliest(shared, ZYG_PATTERNS);
+      t.zygosity = zyg ? zyg.code : '';
+    }
     t.testType = (TARGETED.test(scope) || TARGETED.test(prefix) || targetedAll) ? 'targeted' : '';
     t.lab = findLab(scope) || labAll;
     t.date = findDate(scope) || dateAll;
     t.comment = findTranscript(region) || (single ? findTranscript(text) : '');
     if (!t.gene && !t.variant && !t.protein) return;
-    var dup = results.some(function(r) { return r.gene === t.gene && r.variant === t.variant && r.protein === t.protein; });
+    var dup = results.some(function(r) { return (!r.testType || r.testType === 'targeted') && r.gene === t.gene && r.variant === t.variant && r.protein === t.protein; });
     if (!dup) results.push(t);
   });
   return results;
 };
 
 export { parseGeneticText, findDate, findLab };
+

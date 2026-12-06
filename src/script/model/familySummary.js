@@ -1,6 +1,6 @@
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { findBloodRelatives, relationshipName, isRealPerson, getBiologicalParents, inbreedingOf, formatCoefficient, coupleIsConsanguineous } from 'pedigree/model/kinship';
-import { classificationInfo, compactAge, normalizeAncestry } from 'pedigree/model/clinicalData';
+import { classificationInfo, compactAge, normalizeAncestry, isMitochondrialTest } from 'pedigree/model/clinicalData';
 import getAge from 'pedigree/view/ageCalc';
 import { toPortuguese } from 'pedigree/i18n';
 
@@ -53,8 +53,9 @@ var W = {
     carrier: 'carrier', presymptomatic: 'pre-symptomatic', features: 'features', absent: 'no',
     unspecified: 'affected (condition not specified)', adopted: 'adopted',
     declined: 'declined {g} testing', pending: 'result pending', causeOfDeath: 'Cause of death:',
+    karyotypeWord: 'karyotype', normalWord: 'normal', repeatsWord: 'repeats',
     laterality: { Left: 'left', Right: 'right', Bilateral: 'bilateral' },
-    classes: { P: 'pathogenic', LP: 'likely pathogenic', POS: 'positive', VUS: 'VUS', LB: 'likely benign', B: 'benign', NEG: 'negative' }
+    classes: { P: 'pathogenic', LP: 'likely pathogenic', POS: 'positive', BAL: 'balanced rearrangement', PRE: 'premutation', INT: 'intermediate', VUS: 'VUS', LB: 'likely benign', B: 'benign', NEG: 'negative' }
   },
   'pt-BR': {
     and: 'e', dx: 'dx', onset: 'início', contralateral: 'contralateral',
@@ -95,8 +96,9 @@ var W = {
     carrier: 'portador(a)', presymptomatic: 'pré-sintomático(a)', features: 'achados', absent: 'sem',
     unspecified: 'afetado(a) (condição não especificada)', adopted: 'adotado(a)',
     declined: 'recusou teste de {g}', pending: 'resultado pendente', causeOfDeath: 'Causa do óbito:',
+    karyotypeWord: 'cariótipo', normalWord: 'normal', repeatsWord: 'repetições',
     laterality: { Left: 'esquerda', Right: 'direita', Bilateral: 'bilateral' },
-    classes: { P: 'patogênica', LP: 'provavelmente patogênica', POS: 'positivo', VUS: 'VUS', LB: 'provavelmente benigna', B: 'benigna', NEG: 'negativo' }
+    classes: { P: 'patogênica', LP: 'provavelmente patogênica', POS: 'positivo', BAL: 'rearranjo balanceado', PRE: 'pré-mutação', INT: 'intermediário', VUS: 'VUS', LB: 'provavelmente benigna', B: 'benigna', NEG: 'negativo' }
   }
 };
 
@@ -180,11 +182,42 @@ var hpoName = function(id) {
   }
 };
 
-/** "BRCA1 c.68_69del, patogênica", "declined MSH2 testing" */
+/** "BRCA1 c.68_69del, patogênica", "cariótipo 47,XY,+21", "CNV del 22q11.21 (2.5 Mb), patogênica", "FMR1 (CGG) 29/85 repetições, pré-mutação" */
 var describeTest = function(t, w) {
+  var tt = str(t.testType).toLowerCase();
   var info = classificationInfo(t.classification);
-  if (info.code === 'DECLINED') return w.declined.replace('{g}', t.gene);
-  return t.gene + (t.variant ? ' ' + t.variant : '') + ', ' + (w.classes[info.code] || w.pending);
+  var variant = str(t.variant), protein = str(t.protein), zyg = str(t.zygosity), gene = str(t.gene);
+  var cls = function() { return info.code === 'NEG' ? w.normalWord : (w.classes[info.code] || w.pending); };
+  if (tt === 'karyotype') {
+    if (info.code === 'DECLINED') return w.declined.replace('{g}', w.karyotypeWord);
+    if (variant) {
+      var cells = zyg ? ' [' + zyg + ']' : '';
+      if (info.code === 'BAL') return w.karyotypeWord + ' ' + variant + cells + ' (' + w.classes.BAL + ')';
+      if (info.code === 'NEG' && /^46\s*,\s*(?:XX|XY)$/i.test(variant)) return w.karyotypeWord + ' ' + variant + cells + ' (' + w.normalWord + ')';
+      return w.karyotypeWord + ' ' + variant + cells;
+    }
+    return w.karyotypeWord + ', ' + cls();
+  }
+  if (tt === 'array' || tt === 'cnv') {
+    var mName = tt === 'array' ? 'CMA' : 'CNV';
+    if (info.code === 'DECLINED') return w.declined.replace('{g}', mName);
+    if (info.code === 'NEG' && !variant) return mName + (gene ? ' ' + gene : '') + ' ' + w.normalWord;
+    var cnvHead = [gene, variant].filter(Boolean).join(' ') || mName;
+    if (zyg && /^x\d/i.test(zyg) && !/x\d/i.test(variant)) cnvHead += ' ' + zyg.split(' ')[0];
+    if (protein) cnvHead += ' (' + protein + ')';
+    return cnvHead + ', ' + cls();
+  }
+  if (tt === 'repeat' || tt === 'southern') {
+    var rg = gene || (tt === 'southern' ? 'Southern blot' : 'STR');
+    if (info.code === 'DECLINED') return w.declined.replace('{g}', rg);
+    var repHead = rg + (protein ? ' (' + protein + ')' : '') + (variant ? ' ' + variant.replace(/\s*\/\s*/g, '/') + ' ' + w.repeatsWord : '');
+    if (zyg) repHead += ', ' + zyg.toLowerCase();
+    return repHead + ', ' + cls();
+  }
+  if (info.code === 'DECLINED') return w.declined.replace('{g}', gene);
+  var head = gene + (variant ? ' ' + variant : '');
+  if (isMitochondrialTest(t) && zyg) head += ' (' + zyg + ')';
+  return head + ', ' + (w.classes[info.code] || w.pending);
 };
 
 /**

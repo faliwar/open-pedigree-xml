@@ -940,7 +940,7 @@ var Person = Class.create(AbstractPerson, {
   getLegendGenes: function () {
     var genes = this._candidateGenes.slice(0);
     this._geneticTests.forEach(function (t) {
-      if (testResult(t) === 'positive' && genes.indexOf(t.gene) === -1) {
+      if (t.gene && testResult(t) === 'positive' && genes.indexOf(t.gene) === -1) {
         genes.push(t.gene);
       }
     });

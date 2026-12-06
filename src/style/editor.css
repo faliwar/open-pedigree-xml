@@ -4312,6 +4312,37 @@ div.suggestItems .hide-button-wrapper {
   border: 1px solid #CBD5E1;
 }
 
+/* ===== Genetic tests: compact type tag in the Clinical tab, repeat hint and adaptive zygosity slot ===== */
+.menu-test-cat-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #EFF6FF;
+  color: #1E40AF;
+  border: 1px solid #BFDBFE;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.clinical-repeat-hint {
+  grid-column: 1 / -1;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  color: #1E3A8A;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* the Zygosity / Heteroplasmy / Cell count field is swapped in place; its wrapper is transparent to the grid */
+.clinical-zyg-slot {
+  display: contents;
+}
+
 .clinical-variant-info-btn {
   border: none;
   background: transparent;

@@ -4,8 +4,8 @@ import Helpers from 'pedigree/model/helpers';
 import GraphicHelpers from 'pedigree/view/graphicHelpers';
 import AgeCalc from 'pedigree/view/ageCalc';
 import { translate } from 'pedigree/i18n';
-import { testLabel as clinicalTestLabel, classificationInfo, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
-import { showVariantInfoCard, closeVariantInfoCard } from 'pedigree/view/variantInfoCard';
+import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
+import { showVariantInfoCard, closeVariantInfoCard, canShowTestInfoCard } from 'pedigree/view/variantInfoCard';
 
 /**
  * NodeMenu is a UI Element containing options for AbstractNode elements
@@ -64,6 +64,7 @@ var NodeMenu = Class.create({
         var _this = this;
         var switchTab = function(tabName) {
           return function() {
+            closeVariantInfoCard();
             for (var tab in _this.tabs) {
               if (_this.tabs.hasOwnProperty(tab)) {
                 if (tab != tabName) {
@@ -1372,31 +1373,66 @@ var NodeMenu = Class.create({
 
       tests.forEach(function(t) {
         hasContent = true;
+        var tt = (t.testType || '').toLowerCase();
+        var isMt = isMitochondrialTest(t);
         var cInfo = classificationInfo(t.classification);
         var tone = cInfo.result || 'neutral';
         var badgeText = cInfo.code === 'DECLINED' ? translate(cInfo.short) : cInfo.short;
-        var hasVariant = !!(t.variant || t.protein) && cInfo.code !== 'NEG' && cInfo.code !== 'DECLINED';
+        var showInfo = canShowTestInfoCard(t);
 
-        var item = new Element('div', { 'class': 'clinical-variant-item' + (hasVariant ? ' is-clickable' : '') });
+        var item = new Element('div', { 'class': 'clinical-variant-item' + (showInfo ? ' is-clickable' : '') });
         item.insert(new Element('span', {
           'class': 'variant-badge is-' + tone,
           'title': translate(cInfo.label)
         }).update(badgeText.escapeHTML()));
 
+        var typeTag = '';
+        if (tt && tt !== 'targeted') {
+          typeTag = translate(testTypeInfo(tt).short || tt);
+        } else if (isMt) {
+          typeTag = 'mtDNA';
+        }
+        if (typeTag) {
+          item.insert(new Element('span', { 'class': 'menu-test-cat-tag' }).update(typeTag.escapeHTML()));
+        }
+
+        var headText = t.gene || '';
+        var detailParts = [];
+        if (tt === 'karyotype') {
+          headText = t.variant || translate('Karyotype');
+          if (t.protein) detailParts.push(t.protein);
+          if (t.zygosity) detailParts.push(t.zygosity);
+        } else if (tt === 'array' || tt === 'cnv') {
+          headText = [t.gene, t.variant].filter(Boolean).join(' ') || (tt === 'array' ? 'CMA' : 'CNV');
+          if (t.protein) detailParts.push(t.protein);
+          if (t.zygosity) detailParts.push(t.zygosity);
+        } else if (tt === 'repeat' || tt === 'southern') {
+          headText = (t.gene || (tt === 'southern' ? 'Southern' : 'STR')) + (t.protein ? ' (' + t.protein + ')' : '');
+          if (t.variant && cInfo.code !== 'DECLINED') detailParts.push(t.variant);
+          if (t.zygosity) detailParts.push(t.zygosity);
+        } else {
+          if (cInfo.code !== 'NEG' && cInfo.code !== 'DECLINED') {
+            if (t.variant) detailParts.push(t.variant);
+            if (t.protein) detailParts.push(t.protein);
+          }
+          if (isMt && t.zygosity) {
+            detailParts.push(t.zygosity);
+          }
+        }
+
         var textWrap = new Element('span', { 'class': 'clinical-variant-text' });
-        textWrap.insert(new Element('strong').update((t.gene || '').escapeHTML()));
-        if (hasVariant) {
-          var vText = [t.variant, t.protein].filter(Boolean).join(' ');
-          textWrap.insert(new Element('span', { 'class': 'clinical-variant-hgvs' }).update(' ' + vText.escapeHTML()));
+        textWrap.insert(new Element('strong').update(headText.escapeHTML()));
+        if (detailParts.length) {
+          textWrap.insert(new Element('span', { 'class': 'clinical-variant-hgvs' }).update(' ' + detailParts.join(' · ').escapeHTML()));
         }
         item.insert(textWrap);
 
-        if (hasVariant) {
+        if (showInfo) {
           var infoTag = new Element('button', {
             'type': 'button',
             'class': 'clinical-variant-info-btn',
-            'title': translate('Look up variant classification in ClinVar / MyVariant.info'),
-            'aria-label': translate('Look up variant classification in ClinVar / MyVariant.info')
+            'title': translate('Open clinical reference & external databases'),
+            'aria-label': translate('Open clinical reference & external databases')
           }).update('&#9432;');
           var openCard = function(e) {
             e.stop();
