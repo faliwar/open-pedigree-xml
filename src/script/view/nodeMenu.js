@@ -1407,10 +1407,16 @@ var NodeMenu = Class.create({
             if (t.variant) detailParts.push(t.variant);
             if (t.protein) detailParts.push(t.protein);
           }
+          if (t.transcript) detailParts.push(t.transcript);
           if (isMt && t.zygosity) {
             detailParts.push(t.zygosity);
           }
         }
+        if (t.method) detailParts.push(t.method);
+        var tipParts = [headText].concat(detailParts);
+        if (t.lab) tipParts.push(t.lab);
+        if (t.date) tipParts.push(t.date);
+        item.writeAttribute('title', tipParts.filter(Boolean).join(' · '));
 
         var textWrap = new Element('span', { 'class': 'clinical-variant-text' });
         textWrap.insert(new Element('strong').update(headText.escapeHTML()));

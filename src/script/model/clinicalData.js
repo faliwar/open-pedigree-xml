@@ -24,7 +24,7 @@ import { translate } from 'pedigree/i18n';
 
 // Three test categories: Molecular/Sequencing (covers SNVs, single-gene CNVs & repeats in HGVS), Targeted, and Cytogenetics/Microarray (ISCN)
 var TEST_TYPES = [
-  { code: '',             label: 'Molecular / Sequencing (Full gene, Panel, Exome)', short: '' },
+  { code: '',             label: 'Molecular / Gene-level (HGVS)', short: '' },
   { code: 'targeted',     label: 'Targeted (Known familial variant)',               short: 'Targeted' },
   { code: 'cytogenetics', label: 'Cytogenetics / Microarray (ISCN)',                short: 'ISCN' }
 ];
@@ -166,6 +166,21 @@ var HETEROPLASMY_SUGGESTIONS = [
   '10%'
 ];
 
+var METHOD_SUGGESTIONS = [
+  'WGS',
+  'WES',
+  'Gene panel',
+  'Sanger sequencing',
+  'MLPA',
+  'qPCR',
+  'TP-PCR / RP-PCR',
+  'Southern blot',
+  'G-banding',
+  'SNP-array',
+  'CGH-array',
+  'FISH'
+];
+
 var CYTOGENETICS_STATE_SUGGESTIONS = [
   '20 metaphases',
   'Non-mosaic',
@@ -256,6 +271,19 @@ var _normGeneSymbol = function(g) {
   return s.replace(/^C(\d+)ORF/, 'C$1orf');
 };
 
+/**
+ * Splits a transcript-prefixed HGVS string (e.g. "NM_000492.4:c.1521_1523del" or
+ * "ENST00000003084.11:c.1521_1523del") into { transcript, variant }.
+ */
+var splitTranscriptVariant = function(raw) {
+  var v = str(raw);
+  var m = v.match(/^((?:NM|NR|XM|XR|NC|NG|ENST|ENSP|LRG)[A-Za-z0-9_.]*):([cmgnpr]\..+)$/i);
+  if (m) {
+    return { transcript: m[1], variant: m[2] };
+  }
+  return { transcript: '', variant: v };
+};
+
 var normalizeTest = function(t) {
   t = t || {};
   var rawType = str(t.testType || t.category).toLowerCase();
@@ -265,8 +293,17 @@ var normalizeTest = function(t) {
 
   var gene = isCyto ? '' : _normGeneSymbol(t.gene);
   var variant = str(t.variant);
+  var transcript = isCyto ? '' : str(t.transcript);
+  var method = str(t.method);
   var protein = str(t.protein);
   var zygosity = str(t.zygosity);
+  if (!isCyto && variant) {
+    var split = splitTranscriptVariant(variant);
+    if (split.transcript) {
+      if (!transcript) transcript = split.transcript;
+      variant = split.variant;
+    }
+  }
 
   // Migrate legacy category-specific fields smoothly if present
   if (isCyto) {
@@ -289,9 +326,11 @@ var normalizeTest = function(t) {
 
   var out = {
     gene: gene,
+    transcript: transcript,
     variant: variant,
     protein: protein,
     zygosity: zygosity,
+    method: method,
     testType: testType,
     classification: classificationInfo(t.classification).code,
     lab: str(t.lab),
@@ -482,7 +521,7 @@ var needsClassificationAttribute = function(test) {
 export {
   ANCESTRY_OPTIONS, normalizeAncestry, hasAshkenaziAncestry,
   CLASSIFICATIONS, ZYGOSITIES, CNV_COPY_STATES,
-  HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS,
+  HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS, METHOD_SUGGESTIONS, splitTranscriptVariant,
   TEST_TYPES, REPEAT_LOCI, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES, RECEPTOR_VALUES, LATERALITY_VALUES,
   testTypeInfo, classificationsForTestType, isMitochondrialTest,
   classificationInfo, testResult, normalizeTest, normalizeTests, isNonEmptyTest,

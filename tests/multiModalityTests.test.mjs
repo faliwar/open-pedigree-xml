@@ -127,6 +127,7 @@ globalThis.XMLSerializer = class {
 
 const {
   TEST_TYPES,
+  splitTranscriptVariant,
   normalizeTest,
   normalizeTests,
   testLabel,
@@ -157,6 +158,15 @@ test('clinicalData: exposes 3 Test types and formats molecular, mtDNA, and cytog
   assert.equal(testLabel(normalizeTest({ testType: 'cytogenetics', protein: 'SNP-array', classification: 'NEG' })), 'SNP-array −');
 
   // 2) Molecular / Sequencing covers SNVs, single-gene CNVs, and repeat expansions in HGVS
+  // Smart auto-split on transcript-prefixed HGVS (RefSeq & Ensembl) while keeping pedigree label clean
+  assert.deepEqual(splitTranscriptVariant('NM_000492.4:c.1521_1523del'), { transcript: 'NM_000492.4', variant: 'c.1521_1523del' });
+  assert.deepEqual(splitTranscriptVariant('ENST00000003084.11:c.1521_1523del'), { transcript: 'ENST00000003084.11', variant: 'c.1521_1523del' });
+  const cftr = normalizeTest({ gene: 'CFTR', variant: 'NM_000492.4:c.1521_1523del', method: 'Gene panel', classification: 'P' });
+  assert.equal(cftr.transcript, 'NM_000492.4');
+  assert.equal(cftr.variant, 'c.1521_1523del');
+  assert.equal(cftr.method, 'Gene panel');
+  assert.equal(testLabel(cftr), 'CFTR c.1521_1523del P');
+
   const brca = normalizeTest({ gene: 'brca1', variant: 'c.181T>G', protein: 'p.Cys61Gly', zygosity: 'het', classification: 'P' });
   assert.equal(brca.testType, '');
   assert.equal(testLabel(brca), 'BRCA1 c.181T>G P');
@@ -199,7 +209,7 @@ test('clinicalData: exposes 3 Test types and formats molecular, mtDNA, and cytog
 
 test('Invitae/Progeny XML round-trip preserves the 3 test types and adaptive fields', () => {
   const inputTests = [
-    { gene: 'BRCA2', variant: 'c.5946del', protein: 'p.Ser1982ArgfsTer22', zygosity: 'het', classification: 'P', lab: 'Fleury', date: '2024-01-15', comment: 'NM_000059.4' },
+    { gene: 'BRCA2', transcript: 'NM_000059.4', variant: 'c.5946del', protein: 'p.Ser1982ArgfsTer22', zygosity: 'het', method: 'WES', classification: 'P', lab: 'Fleury', date: '2024-01-15' },
     { testType: 'targeted', gene: 'HTT', variant: 'c.52CAG', zygosity: 'het', classification: 'P', lab: 'DASA' },
     { testType: 'cytogenetics', variant: '46,XX,t(11;22)(q23;q11.2)', protein: 'G-banding', zygosity: 'Balanced carrier', classification: 'BAL', lab: 'DASA', date: '2023-11-10' },
     { testType: 'cytogenetics', variant: 'arr[GRCh38] 22q11.21(18912231_21465672)x1', protein: 'SNP-array', zygosity: 'Non-mosaic', classification: 'P', lab: 'Mendelics' },
@@ -217,7 +227,7 @@ test('Invitae/Progeny XML round-trip preserves the 3 test types and adaptive fie
 
   const imported = normalizeTests(InvitaeConverter.initFromInvitaeXML(xml).properties[0].geneticTests);
   assert.equal(imported.length, 5);
-  const strip = (t) => ({ gene: t.gene, testType: t.testType, variant: t.variant, protein: t.protein, zygosity: t.zygosity, classification: t.classification });
+  const strip = (t) => ({ gene: t.gene, transcript: t.transcript, testType: t.testType, variant: t.variant, protein: t.protein, zygosity: t.zygosity, method: t.method, classification: t.classification });
   normalizeTests(inputTests).forEach((t, i) => assert.deepEqual(strip(imported[i]), strip(t), 'test ' + i));
 });
 

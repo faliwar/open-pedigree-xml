@@ -782,6 +782,13 @@ const translations = {
   , 'Balanced carrier': 'Portador balanceado'
   , 'Open ClinGen / DECIPHER for this region': 'Abrir ClinGen / DECIPHER para esta região'
   , 'Normal': 'Normal'
+  , 'Molecular / Gene-level (HGVS)': 'Molecular / Nível gênico (HGVS)'
+  , 'Method / Assay (optional)': 'Método / Ensaio (opcional)'
+  , 'e.g., WGS, WES, Panel, MLPA, TP-PCR, G-banding': 'ex.: WGS, WES, Painel, MLPA, TP-PCR, Banda G'
+  , 'Reference Transcript (optional)': 'Transcrito de referência (opcional)'
+  , 'e.g., NM_000492.4': 'ex.: NM_000492.4'
+  , 'Gene panel': 'Painel gênico'
+  , 'Sanger sequencing': 'Sequenciamento de Sanger'
 };
 
 export function getLanguage() {

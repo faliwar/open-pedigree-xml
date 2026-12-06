@@ -979,9 +979,11 @@ InvitaeConverter._parseIndividual = function (indiEl) {
     }
     properties.geneticTests.push({
       gene: gene,
+      transcript: tEl.getAttribute('transcript') || '',
       variant: variantVal,
       protein: tEl.getAttribute('protein') || '',
       zygosity: tEl.getAttribute('zygosity') || '',
+      method: tEl.getAttribute('method') || '',
       testType: tType,
       classification: tEl.getAttribute('classification') || fromInvitaeValue(tValue),
       lab: tEl.getAttribute('company') || '',
@@ -1499,9 +1501,11 @@ InvitaeConverter._buildIndiElement = function (nodeId, props, pedigree, privacyS
       // details Progeny does not define: written only when filled in, read back by this editor
       // gene-less tests, and cytogenetic / CNV / repeat tests (whose title is not a gene), say the gene explicitly
       if (!test.gene || (tt && tt !== 'targeted')) xml += attr('gene', test.gene);
+      if (test.transcript) xml += attr('transcript', test.transcript);
       if (test.variant) xml += attr('variant', test.variant);
       if (test.protein) xml += attr('protein', test.protein);
       if (test.zygosity) xml += attr('zygosity', test.zygosity);
+      if (test.method) xml += attr('method', test.method);
       if (tt) xml += attr('testType', tt);
       if (needsClassificationAttribute(test)) xml += attr('classification', test.classification);
       if (test.date) xml += attr('date', test.date);

@@ -11,7 +11,7 @@ test('one variant, Portuguese report sentence', () => {
   assert.deepEqual(pick(r[0]), { gene: 'BRCA2', variant: 'c.5946del', protein: 'p.(Ser1982Argfs*22)', zygosity: 'het', classification: 'P' });
   assert.equal(r[0].lab, 'Fleury');
   assert.equal(r[0].date, '2023-03-12');
-  assert.equal(r[0].comment, 'NM_000059.4');
+  assert.equal(r[0].transcript, 'NM_000059.4');
 });
 
 test('transcript with the gene in brackets, English', () => {

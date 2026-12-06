@@ -217,7 +217,7 @@ var findTranscript = function(text) {
 };
 
 var emptyTest = function() {
-  return { gene: '', classification: '', variant: '', protein: '', zygosity: '', testType: '', lab: '', date: '', comment: '' };
+  return { gene: '', transcript: '', classification: '', variant: '', protein: '', zygosity: '', method: '', testType: '', lab: '', date: '', comment: '' };
 };
 
 var REPEAT_CLASS_PATTERNS = [
@@ -491,7 +491,7 @@ var parseGeneticText = function(text) {
     t.testType = (TARGETED.test(scope) || TARGETED.test(prefix) || targetedAll) ? 'targeted' : '';
     t.lab = findLab(scope) || labAll;
     t.date = findDate(scope) || dateAll;
-    t.comment = findTranscript(region) || (single ? findTranscript(text) : '');
+    t.transcript = findTranscript(region) || (single ? findTranscript(text) : '');
     if (!t.gene && !t.variant && !t.protein) return;
     var dup = results.some(function(r) { return (!r.testType || r.testType === 'targeted') && r.gene === t.gene && r.variant === t.variant && r.protein === t.protein; });
     if (!dup) results.push(t);

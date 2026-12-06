@@ -3,7 +3,7 @@ import { translate, getLanguage } from 'pedigree/i18n';
 import { attachGeneSearch } from 'pedigree/view/geneSearch';
 import {
   CLASSIFICATIONS, ZYGOSITIES,
-  HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS,
+  HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS, METHOD_SUGGESTIONS, splitTranscriptVariant,
   TEST_TYPES, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES,
   classificationsForTestType, isMitochondrialTest, isNonEmptyTest,
   normalizeTest, normalizeTests, normalizeDetail, normalizeDetails,
@@ -474,13 +474,16 @@ var ClinicalDetailsDialog = Class.create({
       }
       var hetList = new Element('datalist', { 'id': 'clinical-het-' + seqId });
       HETEROPLASMY_SUGGESTIONS.forEach(function(h) { hetList.insert(new Element('option', { 'value': translate(h) })); });
-      row.insert(hetList);
+      var methodList = new Element('datalist', { 'id': 'clinical-method-' + seqId });
+      METHOD_SUGGESTIONS.forEach(function(m) { methodList.insert(new Element('option', { 'value': translate(m) })); });
+      row.insert(hetList).insert(methodList);
 
       // 1. Test type selector (3 options: Molecular/Sequencing, Targeted, Cytogenetics/Microarray)
       var typeSelect = select('testType', TEST_TYPES, function(nextType) {
         test.testType = nextType;
         if (nextType === 'cytogenetics') {
           test.gene = '';
+          test.transcript = '';
         }
         var allowed = classificationsForTestType(nextType).map(function(c) { return c.code; });
         if (test.classification && allowed.indexOf(test.classification) === -1) {
@@ -489,8 +492,10 @@ var ClinicalDetailsDialog = Class.create({
         buildRowContents();
       });
 
-      // 2. Gene (hidden for Cytogenetics / Microarray)
+      // 2. Gene & Reference Transcript (hidden for Cytogenetics / Microarray)
       var geneInput = text('gene', spec.genePlaceholder, 'clinical-gene', '');
+      var transcriptInput = text('transcript', 'e.g., NM_000492.4', 'clinical-transcript', '');
+      var methodInput = text('method', 'e.g., WGS, WES, Panel, MLPA, TP-PCR, G-banding', 'clinical-method', 'clinical-method-' + seqId);
 
       // 3. Result / Classification (options tailored to testType)
       var resultSelect = select('classification', classificationsForTestType(tt, test.classification));
@@ -565,7 +570,9 @@ var ClinicalDetailsDialog = Class.create({
       if (!spec.hideGene) {
         row.insert(geneWrap);
         attachGeneSearch(geneInput, function(symbol) { onGeneChanged(symbol); });
+        row.insert(field('Reference Transcript (optional)', transcriptInput, 'clinical-w-transcript'));
       }
+      row.insert(field('Method / Assay (optional)', methodInput, 'clinical-w-method'));
       row.insert(field('Result', resultSelect, 'clinical-w-result'));
       row.insert(varWrap);
       row.insert(protWrap);
@@ -591,11 +598,26 @@ var ClinicalDetailsDialog = Class.create({
         }
       };
       syncLookupVisibility();
-      variantInput.observe('input', function() {
-        test.variant = variantInput.value;
+      var handleVariantInput = function() {
+        var raw = variantInput.value;
+        if (tt !== 'cytogenetics') {
+          var split = splitTranscriptVariant(raw);
+          if (split.transcript) {
+            test.transcript = split.transcript;
+            transcriptInput.value = split.transcript;
+            test.variant = split.variant;
+            variantInput.value = split.variant;
+          } else {
+            test.variant = raw;
+          }
+        } else {
+          test.variant = raw;
+        }
         syncMitoDynamicLabels();
         syncLookupVisibility();
-      });
+      };
+      variantInput.observe('input', handleVariantInput);
+      variantInput.observe('change', handleVariantInput);
       if (tt === 'cytogenetics') {
         variantInput.observe('change', function() {
           var v = variantInput.value.trim();
@@ -630,6 +652,10 @@ var ClinicalDetailsDialog = Class.create({
             if (rec.hgvsP && !test.protein) {
               test.protein = rec.hgvsP;
               proteinInput.value = rec.hgvsP;
+            }
+            if (rec.transcript && !test.transcript && tt !== 'cytogenetics') {
+              test.transcript = rec.transcript;
+              transcriptInput.value = rec.transcript;
             }
           } : undefined
         });
