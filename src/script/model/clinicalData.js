@@ -265,8 +265,26 @@ var testResult = function(test) {
   return classificationInfo(test && test.classification).result;
 };
 
+// Maps retired clinical repeat locus aliases (e.g. SCA3, DRPLA) to their official HGNC gene symbols
+var STR_LOCUS_TO_GENE = {
+  SCA1: 'ATXN1',
+  SCA2: 'ATXN2',
+  SCA3: 'ATXN3',
+  SCA6: 'CACNA1A',
+  SCA7: 'ATXN7',
+  SCA8: 'ATXN8OS',
+  SCA10: 'ATXN10',
+  SCA12: 'PPP2R2B',
+  SCA17: 'TBP',
+  SCA27B: 'FGF14',
+  SCA31: 'BEAN1',
+  SCA36: 'NOP56',
+  DRPLA: 'ATN1'
+};
+
 var _normGeneSymbol = function(g) {
   var s = str(g).toUpperCase();
+  if (STR_LOCUS_TO_GENE[s]) return STR_LOCUS_TO_GENE[s];
   return s.replace(/^C(\d+)ORF/, 'C$1orf');
 };
 
@@ -453,24 +471,6 @@ var AA3_TO_1 = {
   Sec: 'U', Pyl: 'O', Asx: 'B', Glx: 'Z', Xaa: 'X'
 };
 
-// Classic clinical locus display names when rendering tandem repeat allele counts (e.g. ATXN3 + 60/35 -> "SCA3 60/35")
-var STR_DISPLAY_LOCUS = {
-  ATXN1: 'SCA1',
-  ATXN2: 'SCA2',
-  ATXN3: 'SCA3',
-  CACNA1A: 'SCA6',
-  ATXN7: 'SCA7',
-  ATXN8OS: 'SCA8',
-  ATXN8: 'SCA8',
-  ATXN10: 'SCA10',
-  PPP2R2B: 'SCA12',
-  TBP: 'SCA17',
-  FGF14: 'SCA27B',
-  BEAN1: 'SCA31',
-  NOP56: 'SCA36',
-  ATN1: 'DRPLA'
-};
-
 var _singleShortProtein = function(raw) {
   var s = str(raw).replace(/^p\.\s*/i, '').trim();
   if (!s) return '';
@@ -538,7 +538,7 @@ var _molecularChartDescriptor = function(test, options) {
   var shortProtein = !!(options && options.shortProtein);
   var info = classificationInfo(test.classification);
   var shortTag = info.code === 'DECLINED' ? translate(info.short) : info.short;
-  var gene = str(test.gene);
+  var gene = _normGeneSymbol(test.gene);
   var variant = str(test.variant);
   var secondary = str(test.protein);
   var zyg = str(test.zygosity);
@@ -549,14 +549,13 @@ var _molecularChartDescriptor = function(test, options) {
 
   var strAlleles = extractStrAlleles(variant);
   if (strAlleles) {
-    var strLocus = gene ? (STR_DISPLAY_LOCUS[gene.toUpperCase()] || gene) : '';
     var strTag = (['PRE', 'INT', 'VUS'].indexOf(info.code) !== -1) ? shortTag : '';
     return {
-      groupable: !!strLocus,
-      locus: strLocus,
+      groupable: !!gene,
+      locus: gene,
       allele: strAlleles,
       tag: strTag,
-      text: [strLocus, strAlleles, strTag].filter(Boolean).join(' ')
+      text: [gene, strAlleles, strTag].filter(Boolean).join(' ')
     };
   }
 
@@ -594,7 +593,7 @@ var _molecularChartDescriptor = function(test, options) {
  *   seq:       "BRCA1 c.68_69del P", "IDUA W402X P" (shortProtein), "MSH2 −", "MT-TL1 m.3243A>G (65%) P"
  *   karyotype: "46,XX", "47,XY,+21", "46,XX,t(11;22)(q23;q11.2) bal"
  *   array/cnv: "arr 22q11.21x1 P", "CMA −", "DMD del ex45-50 P"
- *   repeat:    "SCA3 60/35", "FMR1 29/85 premut", "HTT 18/44"
+ *   repeat:    "ATXN3 60/35", "FMR1 29/85 premut", "HTT 18/44"
  */
 var testLabel = function(test, options) {
   test = test || {};
@@ -705,7 +704,7 @@ export {
   ANCESTRY_OPTIONS, normalizeAncestry, hasAshkenaziAncestry,
   CLASSIFICATIONS, ZYGOSITIES, CNV_COPY_STATES,
   HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS, METHOD_SUGGESTIONS, splitTranscriptVariant,
-  TEST_TYPES, REPEAT_LOCI, STR_DISPLAY_LOCUS, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES, RECEPTOR_VALUES, LATERALITY_VALUES,
+  TEST_TYPES, REPEAT_LOCI, STR_LOCUS_TO_GENE, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES, RECEPTOR_VALUES, LATERALITY_VALUES,
   testTypeInfo, classificationsForTestType, isMitochondrialTest,
   classificationInfo, testResult, normalizeTest, normalizeTests, isNonEmptyTest,
   normalizeDetail, normalizeDetails, isEmptyDetail, clone, toInvitaeAge, compactAge,

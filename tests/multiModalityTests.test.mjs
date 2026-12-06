@@ -277,11 +277,16 @@ test('parseGeneticText extracts cytogenetics/ISCN, single-gene CNV/repeats, and 
   assert.equal(mt[0].variant, 'm.3243A>G');
   assert.equal(mt[0].zygosity, '65%');
 
-  const sca3 = parseGeneticText('SCA3 60/35');
+  const sca3 = parseGeneticText('ATXN3 60/35');
   assert.equal(sca3.length, 1);
-  assert.equal(sca3[0].gene, 'SCA3');
+  assert.equal(sca3[0].gene, 'ATXN3');
   assert.equal(sca3[0].variant, '60 / 35');
-  assert.equal(testLabel(normalizeTest(sca3[0])), 'SCA3 60/35');
+  assert.equal(testLabel(normalizeTest(sca3[0])), 'ATXN3 60/35');
+
+  const sca3Alias = parseGeneticText('SCA3 60/35');
+  assert.equal(sca3Alias.length, 1);
+  assert.equal(sca3Alias[0].gene, 'ATXN3');
+  assert.equal(testLabel(normalizeTest(sca3Alias[0])), 'ATXN3 60/35');
 });
 
 test('toShortProtein converts 3-letter HGVS protein changes to 1-letter notation (e.g. W402X) and ignores non-protein strings', () => {
@@ -309,19 +314,19 @@ test('toShortProtein converts 3-letter HGVS protein changes to 1-letter notation
   assert.equal(testLabel(splice, { shortProtein: true }), 'BRCA1 c.5152+1G>T P');
 });
 
-test('STR repeat allele counts render compactly as e.g. SCA3 60/35 while point mutations keep HGNC gene symbol', () => {
+test('STR repeat allele counts render compactly with HGNC gene symbol as e.g. ATXN3 60/35', () => {
   assert.equal(extractStrAlleles('60/35'), '60/35');
   assert.equal(extractStrAlleles('60 / 35'), '60/35');
   assert.equal(extractStrAlleles('(CAG) 60/35'), '60/35');
   assert.equal(extractStrAlleles('c.276CAG[60];[35]'), '60/35');
   assert.equal(extractStrAlleles('c.52CAG'), '');
 
-  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: '60 / 35', classification: 'P' })), 'SCA3 60/35');
-  assert.equal(testLabel(normalizeTest({ gene: 'SCA3', variant: '60/35', classification: 'P' })), 'SCA3 60/35');
-  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: 'c.276CAG[60];[35]', classification: 'P' })), 'SCA3 60/35');
-  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: '23/14', classification: 'NEG' })), 'SCA3 23/14');
+  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: '60 / 35', classification: 'P' })), 'ATXN3 60/35');
+  assert.equal(testLabel(normalizeTest({ gene: 'SCA3', variant: '60/35', classification: 'P' })), 'ATXN3 60/35');
+  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: 'c.276CAG[60];[35]', classification: 'P' })), 'ATXN3 60/35');
+  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: '23/14', classification: 'NEG' })), 'ATXN3 23/14');
   assert.equal(testLabel(normalizeTest({ gene: 'FMR1', variant: '29 / 85', classification: 'PRE' })), 'FMR1 29/85 premut');
-  assert.equal(testLabel(normalizeTest({ gene: 'CACNA1A', variant: '22/13', classification: 'P' })), 'SCA6 22/13');
+  assert.equal(testLabel(normalizeTest({ gene: 'CACNA1A', variant: '22/13', classification: 'P' })), 'CACNA1A 22/13');
   assert.equal(testLabel(normalizeTest({ gene: 'CACNA1A', variant: 'c.1997C>T', classification: 'P' })), 'CACNA1A c.1997C>T P');
 });
 

@@ -4,7 +4,7 @@ import { attachGeneSearch } from 'pedigree/view/geneSearch';
 import {
   CLASSIFICATIONS, ZYGOSITIES,
   HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS, METHOD_SUGGESTIONS, splitTranscriptVariant,
-  TEST_TYPES, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES,
+  TEST_TYPES, STR_LOCUS_TO_GENE, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES,
   classificationsForTestType, isMitochondrialTest, isNonEmptyTest,
   normalizeTest, normalizeTests, normalizeDetail, normalizeDetails,
   suggestedFields, isCancer, clone, classificationInfo, extractStrAlleles
@@ -553,6 +553,7 @@ var ClinicalDetailsDialog = Class.create({
 
       var onGeneChanged = function(rawVal) {
         var norm = String(rawVal || '').trim().toUpperCase().replace(/^C(\d+)ORF/, 'C$1orf');
+        if (STR_LOCUS_TO_GENE[norm]) norm = STR_LOCUS_TO_GENE[norm];
         test.gene = norm;
         geneInput.value = norm;
         syncMitoDynamicLabels();

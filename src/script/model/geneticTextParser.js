@@ -226,12 +226,16 @@ var REPEAT_CLASS_PATTERNS = [
   ['NEG', /\b(?:faixa\s+)?normal\b|sem\s+expans[aã]o|no\s+expansion|negativ/i]
 ];
 
+var LOCUS_TO_GENE = {
+  SCA1: 'ATXN1', SCA2: 'ATXN2', SCA3: 'ATXN3', SCA6: 'CACNA1A', SCA7: 'ATXN7', SCA8: 'ATXN8OS',
+  SCA10: 'ATXN10', SCA12: 'PPP2R2B', SCA17: 'TBP', SCA27B: 'FGF14', SCA31: 'BEAN1', SCA36: 'NOP56', DRPLA: 'ATN1'
+};
+
 var DEFAULT_MOTIF_BY_GENE = {
   FMR1: 'CGG', AFF2: 'CCG', HTT: 'CAG', DMPK: 'CTG', CNBP: 'CCTG', C9orf72: 'GGGGCC', C9ORF72: 'GGGGCC',
-  FXN: 'GAA', ATXN1: 'CAG', ATXN2: 'CAG', ATXN3: 'CAG', CACNA1A: 'CAG', ATXN7: 'CAG', TBP: 'CAG',
-  ATN1: 'CAG', AR: 'CAG', PABPN1: 'GCN', RFC1: 'AAGGG',
-  SCA1: 'CAG', SCA2: 'CAG', SCA3: 'CAG', SCA6: 'CAG', SCA7: 'CAG', SCA8: 'CTG', SCA10: 'ATTCT',
-  SCA12: 'CAG', SCA17: 'CAG', SCA27B: 'GAA', SCA36: 'GGCCTG', DRPLA: 'CAG'
+  FXN: 'GAA', ATXN1: 'CAG', ATXN2: 'CAG', ATXN3: 'CAG', ATXN8OS: 'CTG', ATXN10: 'ATTCT', CACNA1A: 'CAG',
+  ATXN7: 'CAG', PPP2R2B: 'CAG', TBP: 'CAG', FGF14: 'GAA', NOP56: 'GGCCTG',
+  ATN1: 'CAG', AR: 'CAG', PABPN1: 'GCN', RFC1: 'AAGGG'
 };
 
 var findSize = function(text) {
@@ -358,14 +362,15 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     mark(m.index, m.index + m[0].length);
   }
 
-  // 5) Tandem repeat expansions / Southern blot: "FMR1: 29 / 85 repetições CGG (pré-mutação)", "HTT 18 e 44 CAG", "SCA3 60/35"
+  // 5) Tandem repeat expansions / Southern blot: "FMR1: 29 / 85 repetições CGG (pré-mutação)", "HTT 18 e 44 CAG", "ATXN3 60/35"
   var hasRepeatCue = /\b(?:repeti[cç][oõ]es|repeats?|repeticiones|expans[aã]o|expansion|x\s*fr[aá]gil|fragile\s*x|pré[- ]?muta[cç][aã]o|premutation|southern|CGG|GGGGCC|AAGGG|CCTG)\b/i.test(text) ||
     (/\b(?:FMR1|HTT|DMPK|C9orf72|FXN|ATXN\d+[A-Z]*|SCA\d+[A-Z]*|DRPLA|TBP|ATN1|CACNA1A|PPP2R2B|FGF14|BEAN1|NOP56|RFC1|CNBP|PABPN1)\b/i.test(text) && /\b(?:CAG|CTG|GAA|CGG|GGGGCC|\d+\s*[\/e]\s*[><]?\d+)\b/i.test(text));
   if (hasRepeatCue) {
     var motifM = /\b(GGGGCC|GGCCTG|AAGGG|CCTG|CGG|CAG|CTG|GAA|CCG|GCN)\b/i.exec(text);
     var rawMotif = motifM ? motifM[1].toUpperCase() : '';
     var rGenes = findGenes(text).filter(function(g) { return g.symbol !== rawMotif; });
-    var rGene = rGenes.length ? rGenes[0].symbol : (/x\s*fr[aá]gil|fragile\s*x/i.test(text) ? 'FMR1' : '');
+    var rawSym = rGenes.length ? rGenes[0].symbol : (/x\s*fr[aá]gil|fragile\s*x/i.test(text) ? 'FMR1' : '');
+    var rGene = LOCUS_TO_GENE[rawSym] || rawSym;
     var motif = rawMotif || (DEFAULT_MOTIF_BY_GENE[rGene] || '');
     var cleanForAlleles = text
       .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, ' ')
