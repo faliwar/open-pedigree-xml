@@ -283,7 +283,7 @@ var exportAsCanRisk = function(options) {
       tests.forEach(function(t) {
         if (t.gene !== gene) return;
         // only sequencing / dosage tests say whether a CanRisk gene carries a variant
-        if (t.testType === 'karyotype' || t.testType === 'repeat' || t.testType === 'southern') return;
+        if (t.testType === 'cytogenetics') return;
         var r = testResult(t);
         if (r !== 'positive' && r !== 'negative') return; // VUS, unknown, declined: untested
         var type = t.testType === 'targeted' ? 'T' : 'S';

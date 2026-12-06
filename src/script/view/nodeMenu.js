@@ -1398,17 +1398,9 @@ var NodeMenu = Class.create({
 
         var headText = t.gene || '';
         var detailParts = [];
-        if (tt === 'karyotype') {
-          headText = t.variant || translate('Karyotype');
-          if (t.protein) detailParts.push(t.protein);
-          if (t.zygosity) detailParts.push(t.zygosity);
-        } else if (tt === 'array' || tt === 'cnv') {
-          headText = [t.gene, t.variant].filter(Boolean).join(' ') || (tt === 'array' ? 'CMA' : 'CNV');
-          if (t.protein) detailParts.push(t.protein);
-          if (t.zygosity) detailParts.push(t.zygosity);
-        } else if (tt === 'repeat' || tt === 'southern') {
-          headText = (t.gene || (tt === 'southern' ? 'Southern' : 'STR')) + (t.protein ? ' (' + t.protein + ')' : '');
-          if (t.variant && cInfo.code !== 'DECLINED') detailParts.push(t.variant);
+        if (tt === 'cytogenetics') {
+          headText = t.variant || t.protein || 'ISCN';
+          if (t.variant && t.protein) detailParts.push(t.protein);
           if (t.zygosity) detailParts.push(t.zygosity);
         } else {
           if (cInfo.code !== 'NEG' && cInfo.code !== 'DECLINED') {

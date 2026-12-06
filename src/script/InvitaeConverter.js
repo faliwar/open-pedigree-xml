@@ -965,11 +965,9 @@ InvitaeConverter._parseIndividual = function (indiEl) {
       gene = geneAttr;
     } else if (!tType || tType === 'targeted' || tType === 'gene') {
       gene = tTitle || tName;
-    } else if ((tType === 'repeat' || tType === 'southern') && tTitle.toUpperCase() !== tType.toUpperCase()) {
-      gene = tTitle;
     }
     var variantVal = tEl.getAttribute('variant') || '';
-    if (!variantVal && tType === 'karyotype' && tTitle && tTitle.toLowerCase() !== 'karyotype') {
+    if (!variantVal && (tType === 'cytogenetics' || tType === 'karyotype') && tTitle && tTitle.toLowerCase() !== 'karyotype') {
       variantVal = tTitle;
     }
     if (!tType && !gene && !variantVal) {

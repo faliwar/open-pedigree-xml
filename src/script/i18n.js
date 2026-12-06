@@ -763,6 +763,25 @@ const translations = {
   , 'x4+ (triplication / amp)': 'x4+ (triplicação / amplificação)'
   , 'x2 (ROH / UPD)': 'x2 (ROH / UPD)'
   , 'Facioscapulohumeral dystrophy (FSHD1)': 'Distrofia facioescapuloumeral (FSHD1)'
+  // 3-option Test type & dynamic labels
+  , 'Molecular / Sequencing (Full gene, Panel, Exome)': 'Molecular / Sequenciamento (Gene completo, Painel, Exoma)'
+  , 'Targeted (Known familial variant)': 'Direcionado (Variante familiar conhecida)'
+  , 'Cytogenetics / Microarray (ISCN)': 'Citogenética / Microarray (ISCN)'
+  , 'ISCN': 'ISCN'
+  , 'e.g. BRCA1, FMR1, HTT': 'ex.: BRCA1, FMR1, HTT'
+  , 'Variant (HGVS c. / g.)': 'Variante (HGVS c. / g.)'
+  , 'e.g. c.181T>G, c.123_456del, c.52CAG': 'ex.: c.181T>G, c.123_456del, c.52CAG'
+  , 'Optional for intronic, CNV & repeats': 'Opcional para variantes intrônicas, CNVs e repeats'
+  , 'ISCN Result': 'Resultado ISCN'
+  , 'e.g. 46,XX or arr[GRCh38] 22q11.21(...)x1': 'ex.: 46,XX ou arr[GRCh38] 22q11.21(...)x1'
+  , 'Technique / Platform': 'Técnica / Plataforma'
+  , 'e.g. G-banding, SNP-array, FISH': 'ex.: Banda G, SNP-array, FISH'
+  , 'Metaphases / State': 'Metáfases / Estado'
+  , 'e.g. 20 metaphases, Non-mosaic, Mosaic': 'ex.: 20 metáfases, Não-mosaico, Mosaico'
+  , 'Non-mosaic': 'Não-mosaico'
+  , 'Balanced carrier': 'Portador balanceado'
+  , 'Open ClinGen / DECIPHER for this region': 'Abrir ClinGen / DECIPHER para esta região'
+  , 'Normal': 'Normal'
 };
 
 export function getLanguage() {

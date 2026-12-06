@@ -85,9 +85,10 @@ var canShowTestInfoCard = function(test) {
   var tt = (test.testType || '').toLowerCase();
   var code = test.classification || '';
   if (code === 'DECLINED') return false;
-  if (tt === 'karyotype') return false;
-  if (tt === 'array' || tt === 'cnv') return !!(String(test.variant || '').trim() || String(test.gene || '').trim()) && code !== 'NEG';
-  if (tt === 'repeat' || tt === 'southern') return !!String(test.gene || '').trim();
+  if (tt === 'cytogenetics') {
+    var v = String(test.variant || '').trim();
+    return code !== 'NEG' && /\barr\b|\b(?:1\d|2[0-2]|[1-9]|[XY])[pq]\d+/i.test(v);
+  }
   return !!(String(test.variant || '').trim() || String(test.protein || '').trim()) && code !== 'NEG';
 };
 
@@ -141,15 +142,15 @@ var showVariantInfoCard = function(test, anchorEl, options) {
 
   var seq = ++_requestSeq;
   var tt = (test.testType || '').toLowerCase();
-  var isCnvMode = (tt === 'array' || tt === 'cnv');
-  var isRepeatMode = (tt === 'repeat' || tt === 'southern');
+  var isCnvMode = (tt === 'cytogenetics');
+  var isRepeatMode = false;
   var isSeqMode = !isCnvMode && !isRepeatMode;
   var gene = (test.gene || '').trim().toUpperCase();
   var variant = (test.variant || '').trim();
   var protein = (test.protein || '').trim();
   var titleMain = [gene, variant || protein].filter(Boolean).join(' ') || translate('Genetic variant');
   if (isCnvMode) {
-    titleMain = [gene, variant].filter(Boolean).join(' ') || translate(tt === 'array' ? 'Chromosomal microarray (CMA / SNP-array)' : 'CNV / Dosage (MLPA / qPCR)');
+    titleMain = [gene, variant].filter(Boolean).join(' ') || translate('Cytogenetics / Microarray (ISCN)');
   } else if (isRepeatMode) {
     var motifStr = protein ? '(' + protein + ')' : '';
     titleMain = [gene, motifStr, variant].filter(Boolean).join(' ') || translate(tt === 'southern' ? 'Southern blot' : 'Repeat expansion (STR / RP-PCR)');

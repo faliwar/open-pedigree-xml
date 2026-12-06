@@ -2,9 +2,9 @@ import Disorder from 'pedigree/disorder';
 import { translate, getLanguage } from 'pedigree/i18n';
 import { attachGeneSearch } from 'pedigree/view/geneSearch';
 import {
-  CLASSIFICATIONS, ZYGOSITIES, CNV_COPY_STATES,
-  HETEROPLASMY_SUGGESTIONS, CELL_COUNT_SUGGESTIONS, REPEAT_ZYG_SUGGESTIONS,
-  TEST_TYPES, REPEAT_LOCI, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES,
+  CLASSIFICATIONS, ZYGOSITIES,
+  HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS,
+  TEST_TYPES, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES,
   classificationsForTestType, isMitochondrialTest, isNonEmptyTest,
   normalizeTest, normalizeTests, normalizeDetail, normalizeDetails,
   suggestedFields, isCancer, clone, classificationInfo
@@ -311,11 +311,12 @@ var ClinicalDetailsDialog = Class.create({
         var tt = (t.testType || '').toLowerCase();
         var info = classificationInfo(t.classification);
         if (info.code === 'NEG' || info.code === 'DECLINED' || info.result === 'negative') return;
-        if ((!tt || tt === 'targeted') && !t.gene && !isMitochondrialTest(t)) return;
-        if ((!tt || tt === 'targeted') && !(t.variant || t.protein)) return;
-        if (tt === 'karyotype' && (!t.variant || /^46\s*,\s*(?:XX|XY)$/i.test(t.variant))) return;
-        if ((tt === 'array' || tt === 'cnv') && !t.variant && !t.gene) return;
-        if ((tt === 'repeat' || tt === 'southern') && !t.gene && !t.variant) return;
+        if (tt === 'cytogenetics') {
+          if (!t.variant || /^46\s*,\s*(?:XX|XY)$/i.test(t.variant)) return;
+        } else {
+          if (!t.gene && !isMitochondrialTest(t)) return;
+          if (!(t.variant || t.protein)) return;
+        }
 
         var key = [tt || 'seq', (t.gene || '').toUpperCase(), t.variant || '', t.protein || ''].join('|');
         if (!byKey[key]) {
@@ -351,82 +352,27 @@ var ClinicalDetailsDialog = Class.create({
     });
   },
 
-  // Field configuration derived from testType + mitochondrial status
+  // Field configuration derived from testType (Molecular/Targeted vs Cytogenetics/ISCN) + mitochondrial status
   _fieldSpecForTest: function(test) {
     var tt = (test.testType || '').toLowerCase();
-    var isMt = isMitochondrialTest(test);
-    if (tt === 'karyotype') {
+    if (tt === 'cytogenetics') {
       return {
-        geneLabel: 'Gene / locus (optional)',
-        genePlaceholder: 'Optional, e.g. SRY',
-        variantLabel: 'Karyotype (ISCN)',
-        variantPlaceholder: 'e.g. 46,XX or 47,XY,+21',
-        proteinLabel: 'Banding / method',
-        proteinPlaceholder: 'e.g. G-banding, FISH',
-        zygosityMode: 'cells',
-        zygosityLabel: 'Cell count',
-        zygosityPlaceholder: 'e.g. 20 metaphases or mos [10]/[20]',
-        lookupMode: ''
+        hideGene: true,
+        geneLabel: 'Gene',
+        genePlaceholder: '',
+        variantLabel: 'ISCN Result',
+        variantPlaceholder: 'e.g. 46,XX or arr[GRCh38] 22q11.21(...)x1',
+        proteinLabel: 'Technique / Platform',
+        proteinPlaceholder: 'e.g. G-banding, SNP-array, FISH',
+        zygosityMode: 'cytogenetics',
+        zygosityLabel: 'Metaphases / State',
+        zygosityPlaceholder: 'e.g. 20 metaphases, Non-mosaic, Mosaic',
+        lookupMode: 'cytogenetics'
       };
     }
-    if (tt === 'array') {
+    if (isMitochondrialTest(test)) {
       return {
-        geneLabel: 'Gene(s) (optional)',
-        genePlaceholder: 'Optional, e.g. TBX1',
-        variantLabel: 'Array (ISCN / region)',
-        variantPlaceholder: 'e.g. arr[GRCh38] 22q11.21(18912231_21465672)x1',
-        proteinLabel: 'Size / cytoband',
-        proteinPlaceholder: 'e.g. 2.5 Mb del',
-        zygosityMode: 'cnv',
-        zygosityLabel: 'Copy number / zygosity',
-        zygosityPlaceholder: '',
-        lookupMode: 'cnv'
-      };
-    }
-    if (tt === 'cnv') {
-      return {
-        geneLabel: 'Gene / region',
-        genePlaceholder: 'e.g. DMD, SMN1, PMP22',
-        variantLabel: 'CNV (ISCN / exons)',
-        variantPlaceholder: 'e.g. del ex45-50 or del 22q11.21',
-        proteinLabel: 'Size / method',
-        proteinPlaceholder: 'e.g. MLPA, 150 kb',
-        zygosityMode: 'cnv',
-        zygosityLabel: 'Copy number / zygosity',
-        zygosityPlaceholder: '',
-        lookupMode: 'cnv'
-      };
-    }
-    if (tt === 'repeat') {
-      return {
-        geneLabel: 'Gene / locus',
-        genePlaceholder: 'e.g. FMR1, HTT, DMPK',
-        variantLabel: 'Alleles (repeats)',
-        variantPlaceholder: 'e.g. 29 / 85 or 30 / >200',
-        proteinLabel: 'Repeat motif',
-        proteinPlaceholder: 'e.g. CGG, CAG, GGGGCC',
-        zygosityMode: 'repeat',
-        zygosityLabel: 'Zygosity / methylation',
-        zygosityPlaceholder: 'e.g. Heterozygous, Methylated',
-        lookupMode: 'repeat'
-      };
-    }
-    if (tt === 'southern') {
-      return {
-        geneLabel: 'Gene / locus',
-        genePlaceholder: 'e.g. FMR1, DMPK, D4Z4',
-        variantLabel: 'Fragment / alleles',
-        variantPlaceholder: 'e.g. >200 rep. (5.2 kb) or 4qA 22 kb',
-        proteinLabel: 'Probe / enzyme / motif',
-        proteinPlaceholder: 'e.g. EcoRI/EagI, CGG, p13E-11',
-        zygosityMode: 'repeat',
-        zygosityLabel: 'Methylation / mosaicism',
-        zygosityPlaceholder: 'e.g. Methylated, Mosaic',
-        lookupMode: 'repeat'
-      };
-    }
-    if (isMt) {
-      return {
+        hideGene: false,
         geneLabel: 'Mitochondrial gene',
         genePlaceholder: 'e.g. MT-TL1, MT-ND4',
         variantLabel: 'Variant (HGVS m.)',
@@ -440,12 +386,13 @@ var ClinicalDetailsDialog = Class.create({
       };
     }
     return {
+      hideGene: false,
       geneLabel: 'Gene',
-      genePlaceholder: 'Search gene, e.g. BRCA1',
-      variantLabel: 'Variant (HGVS c.)',
-      variantPlaceholder: 'e.g. c.68_69del',
+      genePlaceholder: 'e.g. BRCA1, FMR1, HTT',
+      variantLabel: 'Variant (HGVS c. / g.)',
+      variantPlaceholder: 'e.g. c.181T>G, c.123_456del, c.52CAG',
       proteinLabel: 'Protein (HGVS p.)',
-      proteinPlaceholder: 'e.g. p.Glu23fs',
+      proteinPlaceholder: 'Optional for intronic, CNV & repeats',
       zygosityMode: 'nuclear',
       zygosityLabel: 'Zygosity',
       zygosityPlaceholder: '',
@@ -510,39 +457,30 @@ var ClinicalDetailsDialog = Class.create({
       };
 
       // Datalists for presets
-      if (tt === 'karyotype') {
-        var karList = new Element('datalist', { 'id': 'clinical-kar-' + seqId });
-        ['46,XX', '46,XY', '45,X', '47,XX,+21', '47,XY,+21', '47,XXY', '47,XXX', '47,XYY',
-          '46,XX,t(11;22)(q23;q11.2)', '45,XX,rob(13;14)(q10;q10)', '46,XX,inv(9)(p12q13)'].forEach(function(k) {
-          karList.insert(new Element('option', { 'value': k }));
+      if (tt === 'cytogenetics') {
+        var iscnList = new Element('datalist', { 'id': 'clinical-iscn-' + seqId });
+        ['46,XX', '46,XY', '45,X', '47,XX,+21', '47,XY,+21', '47,XXY',
+          '46,XX,t(11;22)(q23;q11.2)', '45,XX,rob(13;14)(q10;q10)',
+          'arr[GRCh38] 22q11.21(18912231_21465672)x1'].forEach(function(k) {
+          iscnList.insert(new Element('option', { 'value': k }));
         });
-        var bandList = new Element('datalist', { 'id': 'clinical-band-' + seqId });
-        ['G-banding', 'G-banding (550 bphs)', 'High-resolution', 'FISH', 'QF-PCR'].forEach(function(b) {
-          bandList.insert(new Element('option', { 'value': b }));
+        var techList = new Element('datalist', { 'id': 'clinical-tech-' + seqId });
+        ['G-banding', 'SNP-array', 'CGH-array', 'FISH', 'QF-PCR'].forEach(function(b) {
+          techList.insert(new Element('option', { 'value': b }));
         });
-        var cellList = new Element('datalist', { 'id': 'clinical-cells-' + seqId });
-        CELL_COUNT_SUGGESTIONS.forEach(function(c) { cellList.insert(new Element('option', { 'value': translate(c) })); });
-        row.insert(karList).insert(bandList).insert(cellList);
-      } else if (tt === 'repeat' || tt === 'southern') {
-        var repLociList = new Element('datalist', { 'id': 'clinical-reploci-' + seqId });
-        Object.keys(REPEAT_LOCI).forEach(function(sym) {
-          repLociList.insert(new Element('option', { 'value': sym === 'C9ORF72' ? 'C9orf72' : sym }));
-        });
-        var repZygList = new Element('datalist', { 'id': 'clinical-repzyg-' + seqId });
-        REPEAT_ZYG_SUGGESTIONS.forEach(function(z) { repZygList.insert(new Element('option', { 'value': translate(z) })); });
-        row.insert(repLociList).insert(repZygList);
+        var stateList = new Element('datalist', { 'id': 'clinical-cyto-state-' + seqId });
+        CYTOGENETICS_STATE_SUGGESTIONS.forEach(function(c) { stateList.insert(new Element('option', { 'value': translate(c) })); });
+        row.insert(iscnList).insert(techList).insert(stateList);
       }
       var hetList = new Element('datalist', { 'id': 'clinical-het-' + seqId });
       HETEROPLASMY_SUGGESTIONS.forEach(function(h) { hetList.insert(new Element('option', { 'value': translate(h) })); });
       row.insert(hetList);
 
-      // 1. Test type selector (drives field adaptation)
+      // 1. Test type selector (3 options: Molecular/Sequencing, Targeted, Cytogenetics/Microarray)
       var typeSelect = select('testType', TEST_TYPES, function(nextType) {
         test.testType = nextType;
-        if (nextType === 'karyotype' && !test.variant && node && node.getGender) {
-          var g = node.getGender();
-          if (g === 'F') { test.variant = '46,XX'; if (!test.classification) test.classification = 'NEG'; }
-          else if (g === 'M') { test.variant = '46,XY'; if (!test.classification) test.classification = 'NEG'; }
+        if (nextType === 'cytogenetics') {
+          test.gene = '';
         }
         var allowed = classificationsForTestType(nextType).map(function(c) { return c.code; });
         if (test.classification && allowed.indexOf(test.classification) === -1) {
@@ -551,34 +489,29 @@ var ClinicalDetailsDialog = Class.create({
         buildRowContents();
       });
 
-      // 2. Gene / locus
-      var geneListId = (tt === 'repeat' || tt === 'southern') ? ('clinical-reploci-' + seqId) : '';
-      var geneInput = text('gene', spec.genePlaceholder, 'clinical-gene', geneListId);
+      // 2. Gene (hidden for Cytogenetics / Microarray)
+      var geneInput = text('gene', spec.genePlaceholder, 'clinical-gene', '');
 
       // 3. Result / Classification (options tailored to testType)
       var resultSelect = select('classification', classificationsForTestType(tt, test.classification));
 
-      // 4. Variant / ISCN / Alleles / Fragment
-      var varListId = tt === 'karyotype' ? ('clinical-kar-' + seqId) : '';
+      // 4. Variant (HGVS c./g./m.) or ISCN Result
+      var varListId = tt === 'cytogenetics' ? ('clinical-iscn-' + seqId) : '';
       var variantInput = text('variant', spec.variantPlaceholder, 'clinical-variant-input', varListId);
 
-      // 5. Protein / Banding / Size / Motif / Probe
-      var protListId = tt === 'karyotype' ? ('clinical-band-' + seqId) : '';
+      // 5. Protein (HGVS p.) or Technique / Platform
+      var protListId = tt === 'cytogenetics' ? ('clinical-tech-' + seqId) : '';
       var proteinInput = text('protein', spec.proteinPlaceholder, 'clinical-protein-input', protListId);
 
-      // 6. Zygosity / Heteroplasmy / Cell count / Copy number / Methylation (swappable in-place for mtDNA!)
+      // 6. Zygosity / Heteroplasmy / Metaphases & State
       var zygWrap = new Element('div', { 'class': 'clinical-zyg-slot' });
       var renderZygositySlot = function(activeSpec) {
         zygWrap.update('');
         var zEl;
         if (activeSpec.zygosityMode === 'heteroplasmy') {
           zEl = text('zygosity', activeSpec.zygosityPlaceholder, 'clinical-heteroplasmy', 'clinical-het-' + seqId);
-        } else if (activeSpec.zygosityMode === 'cells') {
-          zEl = text('zygosity', activeSpec.zygosityPlaceholder, 'clinical-cell-count', 'clinical-cells-' + seqId);
-        } else if (activeSpec.zygosityMode === 'cnv') {
-          zEl = select('zygosity', CNV_COPY_STATES);
-        } else if (activeSpec.zygosityMode === 'repeat') {
-          zEl = text('zygosity', activeSpec.zygosityPlaceholder, '', 'clinical-repzyg-' + seqId);
+        } else if (activeSpec.zygosityMode === 'cytogenetics') {
+          zEl = text('zygosity', activeSpec.zygosityPlaceholder, 'clinical-cell-count', 'clinical-cyto-state-' + seqId);
         } else {
           zEl = select('zygosity', ZYGOSITIES);
         }
@@ -592,7 +525,7 @@ var ClinicalDetailsDialog = Class.create({
 
       // Live mitochondrial detection when typing MT-* gene or m. variant (no focus loss!)
       var syncMitoDynamicLabels = function() {
-        if (tt && tt !== 'targeted') return;
+        if (tt === 'cytogenetics') return;
         var nowMito = isMitochondrialTest(test);
         if (nowMito === currentMito) return;
         currentMito = nowMito;
@@ -609,45 +542,61 @@ var ClinicalDetailsDialog = Class.create({
         renderZygositySlot(nextSpec);
       };
 
-      // Repeat locus hint (e.g. FMR1 / HTT / DMPK reference ranges)
-      var repHintEl = new Element('div', { 'class': 'clinical-repeat-hint' });
-      var syncRepeatPreset = function() {
-        if (tt !== 'repeat' && tt !== 'southern') {
-          repHintEl.hide();
-          return;
-        }
-        var sym = (test.gene || '').trim().toUpperCase();
-        var locus = REPEAT_LOCI[sym];
-        if (locus) {
-          if (!test.protein) {
-            test.protein = locus.motif;
-            proteinInput.value = locus.motif;
-          }
-          repHintEl.update((translate(locus.disorder) + ' — ' + locus.hint).escapeHTML());
-          repHintEl.show();
-        } else {
-          repHintEl.update('');
-          repHintEl.hide();
-        }
-      };
-
       var onGeneChanged = function(rawVal) {
         var norm = String(rawVal || '').trim().toUpperCase().replace(/^C(\d+)ORF/, 'C$1orf');
         test.gene = norm;
         geneInput.value = norm;
         syncMitoDynamicLabels();
-        syncRepeatPreset();
       };
       geneInput.observe('change', function() { onGeneChanged(geneInput.value); });
       geneInput.observe('input', function() {
         test.gene = geneInput.value;
         syncMitoDynamicLabels();
       });
+
+      var date = new Element('input', { 'type': 'date', 'class': 'clinical-input', 'value': /^\d{4}-\d{2}-\d{2}$/.test(test.date || '') ? test.date : '' });
+      if (test.date && !/^\d{4}-\d{2}-\d{2}$/.test(test.date)) {
+        date = text('date', 'YYYY-MM-DD');
+      } else {
+        date.observe('change', function() { test.date = date.value; });
+      }
+
+      row.insert(field('Test type', typeSelect, 'clinical-w-type'));
+      if (!spec.hideGene) {
+        row.insert(geneWrap);
+        attachGeneSearch(geneInput, function(symbol) { onGeneChanged(symbol); });
+      }
+      row.insert(field('Result', resultSelect, 'clinical-w-result'));
+      row.insert(varWrap);
+      row.insert(protWrap);
+      row.insert(zygWrap);
+      row.insert(field('Laboratory', text('lab'), 'clinical-w-lab'));
+      row.insert(field('Report date', date, 'clinical-w-date'));
+      row.insert(field('Comment', text('comment'), 'clinical-w-comment'));
+
+      var isCytoBand = function(v) {
+        return /\barr\b|\b(?:1\d|2[0-2]|[1-9]|[XY])[pq]\d+/i.test(String(v || ''));
+      };
+      var lookupBtn = new Element('button', {
+        'type': 'button',
+        'class': 'clinical-variant-lookup',
+        'title': translate(spec.lookupMode === 'clinvar'
+          ? 'Look up variant classification in ClinVar / MyVariant.info'
+          : 'Open ClinGen / DECIPHER for this region')
+      }).update(spec.lookupMode === 'clinvar' ? '&#128269; ClinVar' : '&#128269; ClinGen / DECIPHER');
+      var syncLookupVisibility = function() {
+        if (spec.lookupMode === 'cytogenetics') {
+          if (isCytoBand(test.variant)) lookupBtn.show();
+          else lookupBtn.hide();
+        }
+      };
+      syncLookupVisibility();
       variantInput.observe('input', function() {
         test.variant = variantInput.value;
         syncMitoDynamicLabels();
+        syncLookupVisibility();
       });
-      if (tt === 'karyotype') {
+      if (tt === 'cytogenetics') {
         variantInput.observe('change', function() {
           var v = variantInput.value.trim();
           if (/^46\s*,\s*(?:XX|XY)$/i.test(v) && !test.classification) {
@@ -658,75 +607,34 @@ var ClinicalDetailsDialog = Class.create({
             resultSelect.value = test.classification;
           }
           row.writeAttribute('data-result', resultOf());
+          syncLookupVisibility();
         });
       }
-
-      var date = new Element('input', { 'type': 'date', 'class': 'clinical-input', 'value': /^\d{4}-\d{2}-\d{2}$/.test(test.date || '') ? test.date : '' });
-      if (test.date && !/^\d{4}-\d{2}-\d{2}$/.test(test.date)) {
-        date = text('date', 'YYYY-MM-DD');
-      } else {
-        date.observe('change', function() { test.date = date.value; });
-      }
-
-      row.insert(field('Test type', typeSelect, 'clinical-w-type'));
-      row.insert(geneWrap);
-      attachGeneSearch(geneInput, function(symbol) { onGeneChanged(symbol); });
-      row.insert(field('Result', resultSelect, 'clinical-w-result'));
-      row.insert(varWrap);
-      row.insert(protWrap);
-      row.insert(zygWrap);
-      row.insert(field('Laboratory', text('lab'), 'clinical-w-lab'));
-      row.insert(field('Report date', date, 'clinical-w-date'));
-      row.insert(field('Comment', text('comment'), 'clinical-w-comment'));
-
-      if (spec.lookupMode) {
-        var btnText = spec.lookupMode === 'clinvar'
-          ? '&#128269; ClinVar'
-          : (spec.lookupMode === 'cnv' ? '&#128269; DECIPHER' : '&#128269; STR info');
-        var lookupBtn = new Element('button', {
-          'type': 'button',
-          'class': 'clinical-variant-lookup',
-          'title': translate(spec.lookupMode === 'clinvar'
-            ? 'Look up variant classification in ClinVar / MyVariant.info'
-            : 'Open clinical reference & external databases')
-        }).update(btnText);
-        lookupBtn.observe('click', function(e) {
-          e.stop();
-          if (spec.lookupMode === 'clinvar' && !(test.variant || '').trim() && !(test.protein || '').trim()) {
-            variantInput.focus();
-            return;
-          }
-          if (spec.lookupMode === 'cnv' && !(test.variant || '').trim() && !(test.gene || '').trim()) {
-            variantInput.focus();
-            return;
-          }
-          if (spec.lookupMode === 'repeat' && !(test.gene || '').trim()) {
-            geneInput.focus();
-            return;
-          }
-          showVariantInfoCard(test, lookupBtn, {
-            onApply: spec.lookupMode === 'clinvar' ? function(rec) {
-              if (rec.classificationCode) {
-                test.classification = rec.classificationCode;
-                resultSelect.value = rec.classificationCode;
-                row.writeAttribute('data-result', resultOf());
-              }
-              if (rec.hgvsC && !test.variant) {
-                test.variant = rec.hgvsC;
-                variantInput.value = rec.hgvsC;
-              }
-              if (rec.hgvsP && !test.protein) {
-                test.protein = rec.hgvsP;
-                proteinInput.value = rec.hgvsP;
-              }
-            } : undefined
-          });
+      lookupBtn.observe('click', function(e) {
+        e.stop();
+        if (!(test.variant || '').trim() && !(test.protein || '').trim()) {
+          variantInput.focus();
+          return;
+        }
+        showVariantInfoCard(test, lookupBtn, {
+          onApply: spec.lookupMode === 'clinvar' ? function(rec) {
+            if (rec.classificationCode) {
+              test.classification = rec.classificationCode;
+              resultSelect.value = rec.classificationCode;
+              row.writeAttribute('data-result', resultOf());
+            }
+            if (rec.hgvsC && !test.variant) {
+              test.variant = rec.hgvsC;
+              variantInput.value = rec.hgvsC;
+            }
+            if (rec.hgvsP && !test.protein) {
+              test.protein = rec.hgvsP;
+              proteinInput.value = rec.hgvsP;
+            }
+          } : undefined
         });
-        row.insert(lookupBtn);
-      }
-
-      syncRepeatPreset();
-      row.insert(repHintEl);
+      });
+      row.insert(lookupBtn);
 
       var remove = new Element('button', { 'type': 'button', 'class': 'clinical-remove', 'title': translate('Remove'), 'aria-label': translate('Remove') }).update('&times;');
       remove.observe('click', onRemove);

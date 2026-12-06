@@ -282,12 +282,14 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     var isLossOrGain = cn !== '2';
     var cls = earliest(text, CLASS_PATTERNS);
     var gList = findGenes(text);
+    var arrPlat = /snp[- ]?array/i.test(text) ? 'SNP-array' : 'CMA';
+    var arrSz = findSize(text);
     special.push(make({
-      testType: 'array',
-      gene: gList.length ? gList[0].symbol : '',
+      testType: 'cytogenetics',
+      gene: '',
       variant: m[0].replace(/\s+/g, ' ').trim(),
-      protein: findSize(text),
-      zygosity: parseInt(cn, 10) >= 4 ? 'x4+' : 'x' + cn,
+      protein: [arrPlat, arrSz].filter(Boolean).join(', '),
+      zygosity: '',
       classification: cls ? cls.code : (isLossOrGain ? 'P' : 'NEG')
     }));
     mark(m.index, m.index + m[0].length);
@@ -304,11 +306,11 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     var isArray = /\b(?:cgh|snp)[- ]?array|microarray|\bcma\b/i.test(text);
     var method = /\bmlpa\b/i.test(text) ? 'MLPA' : (/\bfish\b/i.test(text) ? 'FISH' : (/\bqpcr\b/i.test(text) ? 'qPCR' : ''));
     special.push(make({
-      testType: targetedAll ? 'targeted' : (isArray ? 'array' : 'cnv'),
-      gene: gList2.length ? gList2[0].symbol : '',
+      testType: isArray ? 'cytogenetics' : (targetedAll ? 'targeted' : ''),
+      gene: isArray ? '' : (gList2.length ? gList2[0].symbol : ''),
       variant: cType + ' ' + m[2],
       protein: [findSize(text), method].filter(Boolean).join(', '),
-      zygosity: cType === 'del' ? 'x1' : (cType === 'dup' ? 'x3' : 'x4+'),
+      zygosity: isArray ? '' : (cType === 'del' ? 'het' : ''),
       classification: cls2 ? cls2.code : ''
     }));
     mark(m.index, m.index + m[0].length);
@@ -318,8 +320,8 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
   if (!special.length && /\b(?:cgh[- ]?array|snp[- ]?array|microarray|\bcma\b)/i.test(text) &&
       (/\bnormal\b|sem\s+(?:altera|cnv)|no\s+(?:clinically\s+significant\s+|pathogenic\s+)?(?:cnv|copy\s+number|alteration|imbalance)/i.test(text) || NEGATIVE.test(text))) {
     special.push(make({
-      testType: 'array',
-      protein: /snp[- ]?array/i.test(text) ? 'SNP-array' : '',
+      testType: 'cytogenetics',
+      protein: /snp[- ]?array/i.test(text) ? 'SNP-array' : 'CMA',
       classification: 'NEG'
     }));
   }
@@ -344,10 +346,10 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     // mosaic counts written in the formula ("mos 45,X[15]/46,XX[15]") are the cell count
     var mosCells = compactK.match(/\[\d+\]/g);
     special.push(make({
-      testType: 'karyotype',
+      testType: 'cytogenetics',
       variant: compactK,
       protein: /banda\s*g|g[- ]?band/i.test(text) ? 'G-banding' : (/\bfish\b/i.test(text) ? 'FISH' : ''),
-      zygosity: findCellCount(text) || (mosCells && mosCells.length > 1 ? 'mos ' + mosCells.join('/') : ''),
+      zygosity: findCellCount(text) || (mosCells && mosCells.length > 1 ? 'Mosaic (' + mosCells.join('/') + ')' : (kClass === 'BAL' ? 'Balanced carrier' : '')),
       classification: kClass
     }));
     mark(m.index, m.index + m[0].length);
@@ -377,11 +379,11 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
       else if (/parcialmente\s+metilad|partially\s+methyl/i.test(text)) methyl = 'Partially methylated';
       else if (/metilad|methylated/i.test(text)) methyl = 'Methylated';
       special.push(make({
-        testType: /southern/i.test(text) ? 'southern' : (targetedAll ? 'targeted' : 'repeat'),
+        testType: targetedAll ? 'targeted' : '',
         gene: rGene,
         variant: alleles,
         protein: motif,
-        zygosity: methyl || (/mosaic/i.test(text) ? 'Mosaic' : ''),
+        zygosity: /mosaic/i.test(text) ? 'mosaic' : '',
         classification: rCls ? rCls.code : ''
       }));
     }

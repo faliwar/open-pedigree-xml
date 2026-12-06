@@ -22,18 +22,14 @@ import { translate } from 'pedigree/i18n';
  *   } }
  */
 
-// How the test was performed: sequencing (panel vs targeted familial variant) or cytogenetic / CNV / repeat / Southern blot
+// Three test categories: Molecular/Sequencing (covers SNVs, single-gene CNVs & repeats in HGVS), Targeted, and Cytogenetics/Microarray (ISCN)
 var TEST_TYPES = [
-  { code: '',          label: 'Panel / full gene (mutation search)',      short: '' },
-  { code: 'targeted',  label: 'Targeted (known familial variant)',        short: 'Targeted' },
-  { code: 'karyotype', label: 'Karyotype',                                short: 'Karyotype' },
-  { code: 'array',     label: 'Chromosomal microarray (CMA / SNP-array)', short: 'Array' },
-  { code: 'cnv',       label: 'CNV / Dosage (MLPA / qPCR)',               short: 'CNV' },
-  { code: 'repeat',    label: 'Repeat expansion (STR / RP-PCR)',          short: 'STR' },
-  { code: 'southern',  label: 'Southern blot',                            short: 'Southern' }
+  { code: '',             label: 'Molecular / Sequencing (Full gene, Panel, Exome)', short: '' },
+  { code: 'targeted',     label: 'Targeted (Known familial variant)',               short: 'Targeted' },
+  { code: 'cytogenetics', label: 'Cytogenetics / Microarray (ISCN)',                short: 'ISCN' }
 ];
 
-var VALID_TEST_TYPES = ['', 'targeted', 'karyotype', 'array', 'cnv', 'repeat', 'southern'];
+var VALID_TEST_TYPES = ['', 'targeted', 'cytogenetics'];
 
 var CLASSIFICATIONS = [
   { code: 'P',        label: 'Pathogenic',                       short: 'P',        result: 'positive' },
@@ -55,6 +51,8 @@ var _TYPE_CLASSIFICATIONS = {
     { code: 'P',        label: 'Pathogenic' },
     { code: 'LP',       label: 'Likely pathogenic' },
     { code: 'POS',      label: 'Positive (class not specified)' },
+    { code: 'PRE',      label: 'Premutation / reduced penetrance' },
+    { code: 'INT',      label: 'Intermediate (gray zone)' },
     { code: 'VUS',      label: 'Uncertain significance (VUS)' },
     { code: 'LB',       label: 'Likely benign' },
     { code: 'B',        label: 'Benign' },
@@ -62,41 +60,21 @@ var _TYPE_CLASSIFICATIONS = {
     { code: 'DECLINED', label: 'Declined testing' },
     { code: '',         label: 'Unknown / pending' }
   ],
-  karyotype: [
-    { code: 'NEG',      label: 'Normal karyotype' },
-    { code: 'P',        label: 'Abnormal (unbalanced / aneuploidy)' },
-    { code: 'BAL',      label: 'Balanced rearrangement (carrier)' },
-    { code: 'B',        label: 'Polymorphism / heteromorphism' },
-    { code: 'VUS',      label: 'Uncertain significance (VUS)' },
-    { code: 'DECLINED', label: 'Declined testing' },
-    { code: '',         label: 'Unknown / pending' }
-  ],
-  cnv: [
+  cytogenetics: [
+    { code: 'NEG',      label: 'Normal' },
     { code: 'P',        label: 'Pathogenic' },
     { code: 'LP',       label: 'Likely pathogenic' },
+    { code: 'BAL',      label: 'Balanced rearrangement (carrier)' },
     { code: 'VUS',      label: 'Uncertain significance (VUS)' },
     { code: 'LB',       label: 'Likely benign' },
     { code: 'B',        label: 'Benign' },
-    { code: 'NEG',      label: 'Normal (no pathogenic CNV)' },
-    { code: 'DECLINED', label: 'Declined testing' },
-    { code: '',         label: 'Unknown / pending' }
-  ],
-  repeat: [
-    { code: 'P',        label: 'Full mutation / pathogenic expansion' },
-    { code: 'PRE',      label: 'Premutation / reduced penetrance' },
-    { code: 'INT',      label: 'Intermediate (gray zone)' },
-    { code: 'NEG',      label: 'Normal range' },
-    { code: 'VUS',      label: 'Uncertain significance (VUS)' },
     { code: 'DECLINED', label: 'Declined testing' },
     { code: '',         label: 'Unknown / pending' }
   ]
 };
 
 var classificationsForTestType = function(testType, currentCode) {
-  var key = 'seq';
-  if (testType === 'karyotype') key = 'karyotype';
-  else if (testType === 'array' || testType === 'cnv') key = 'cnv';
-  else if (testType === 'repeat' || testType === 'southern') key = 'repeat';
+  var key = (testType === 'cytogenetics' || testType === 'karyotype' || testType === 'array') ? 'cytogenetics' : 'seq';
   var list = _TYPE_CLASSIFICATIONS[key].slice(0);
   if (currentCode && !list.some(function(o) { return o.code === currentCode; })) {
     var extra = classificationInfo(currentCode);
@@ -188,10 +166,12 @@ var HETEROPLASMY_SUGGESTIONS = [
   '10%'
 ];
 
-var CELL_COUNT_SUGGESTIONS = [
+var CYTOGENETICS_STATE_SUGGESTIONS = [
   '20 metaphases',
+  'Non-mosaic',
+  'Mosaic',
+  'Balanced carrier',
   '30 metaphases',
-  '50 metaphases',
   '100 interphase nuclei (FISH)',
   'mos [10]/[20]'
 ];
@@ -279,38 +259,32 @@ var _normGeneSymbol = function(g) {
 var normalizeTest = function(t) {
   t = t || {};
   var rawType = str(t.testType || t.category).toLowerCase();
-  if (rawType === 'gene') rawType = '';
-  if (rawType === 'str') rawType = 'repeat';
-  if (rawType === 'southern_blot' || rawType === 'southern blot') rawType = 'southern';
-  if (rawType === 'cma' || rawType === 'microarray') rawType = 'array';
-  var testType = VALID_TEST_TYPES.indexOf(rawType) !== -1 ? rawType : '';
+  var isCyto = (rawType === 'cytogenetics' || rawType === 'karyotype' || rawType === 'array' ||
+    rawType === 'cma' || rawType === 'microarray' || rawType === 'iscn' || !!str(t.karyotype));
+  var testType = isCyto ? 'cytogenetics' : (rawType === 'targeted' ? 'targeted' : '');
 
-  var gene = _normGeneSymbol(t.gene);
+  var gene = isCyto ? '' : _normGeneSymbol(t.gene);
   var variant = str(t.variant);
   var protein = str(t.protein);
   var zygosity = str(t.zygosity);
 
   // Migrate legacy category-specific fields smoothly if present
-  if (!testType && str(t.karyotype)) {
-    testType = 'karyotype';
-  }
-  if (testType === 'karyotype') {
+  if (isCyto) {
     if (!variant && str(t.karyotype)) variant = str(t.karyotype);
-    if (!protein && str(t.method)) protein = str(t.method);
-  } else if (testType === 'array' || testType === 'cnv') {
     if (!variant && str(t.region)) {
       variant = (str(t.cnvType) ? str(t.cnvType) + ' ' : '') + str(t.region);
     }
+    if (!protein && str(t.method)) protein = str(t.method);
     if (!protein && str(t.size)) protein = str(t.size);
     if (!zygosity && str(t.copyNumber)) zygosity = 'x' + str(t.copyNumber).replace(/^x/i, '');
-  } else if (testType === 'repeat' || testType === 'southern') {
+  } else {
+    if (!variant && str(t.region)) {
+      variant = (str(t.cnvType) ? str(t.cnvType) + ' ' : '') + str(t.region);
+    }
     if (!variant && (str(t.allele1) || str(t.allele2))) {
       variant = [str(t.allele1), str(t.allele2)].filter(Boolean).join(' / ');
     }
     if (!protein && str(t.motif)) protein = str(t.motif).toUpperCase();
-    if (!protein && gene && REPEAT_LOCI[gene.toUpperCase()]) {
-      protein = REPEAT_LOCI[gene.toUpperCase()].motif;
-    }
   }
 
   var out = {
@@ -332,11 +306,8 @@ var normalizeTest = function(t) {
 var isNonEmptyTest = function(t) {
   if (!t) return false;
   var tt = str(t.testType).toLowerCase();
-  if (tt === 'karyotype' || tt === 'array' || tt === 'cnv' || tt === 'southern') {
-    return !!(str(t.variant) || str(t.gene) || str(t.classification));
-  }
-  if (tt === 'repeat') {
-    return !!(str(t.gene) || str(t.variant));
+  if (tt === 'cytogenetics') {
+    return !!(str(t.variant) || str(t.protein) || str(t.classification));
   }
   return !!(str(t.gene) || (isMitochondrialTest(t) && str(t.variant)));
 };
@@ -452,9 +423,13 @@ var testLabel = function(test) {
   var secondary = str(test.protein);
   var zyg = str(test.zygosity);
 
-  if (tt === 'karyotype') {
-    if (info.code === 'DECLINED') return (variant || translate('Karyotype')) + ' ' + shortTag;
+  if (tt === 'cytogenetics') {
+    var fallback = secondary || 'ISCN';
+    if (info.code === 'DECLINED') return (variant || fallback) + ' ' + shortTag;
     if (variant) {
+      if (/^arr\b/i.test(variant)) {
+        return _compactArrayIscn(variant) + ' ' + shortTag;
+      }
       var isStandardNormal = /^46\s*,\s*(?:XX|XY)$/i.test(variant);
       if (isStandardNormal && (info.code === 'NEG' || info.code === '')) return variant.replace(/\s+/g, '');
       if (info.code === 'BAL') return variant + ' bal';
@@ -462,32 +437,7 @@ var testLabel = function(test) {
       if (!isStandardNormal && (info.code === 'P' || info.code === 'POS' || info.code === '')) return variant;
       return variant + ' ' + shortTag;
     }
-    return translate('Karyotype') + ' ' + shortTag;
-  }
-
-  if (tt === 'array' || tt === 'cnv') {
-    var defaultLabel = tt === 'array' ? 'CMA' : 'CNV';
-    if (info.code === 'DECLINED') return (gene || defaultLabel) + ' ' + shortTag;
-    if (info.code === 'NEG' && !variant) return defaultLabel + (gene ? ' ' + gene : '') + ' −';
-    var cnvParts = [];
-    if (gene) cnvParts.push(gene);
-    var compactV = _compactArrayIscn(variant);
-    if (compactV) cnvParts.push(compactV);
-    if (zyg && /^x\d/i.test(zyg) && (!compactV || !/x\d/i.test(compactV))) cnvParts.push(zyg.split(' ')[0]);
-    if (secondary && /\b(?:mb|kb|bp)\b/i.test(secondary)) cnvParts.push('(' + secondary + ')');
-    if (!cnvParts.length) cnvParts.push(defaultLabel);
-    cnvParts.push(shortTag);
-    return cnvParts.join(' ');
-  }
-
-  if (tt === 'repeat' || tt === 'southern') {
-    var locus = gene || (tt === 'southern' ? 'Southern' : 'STR');
-    if (info.code === 'DECLINED') return locus + ' ' + shortTag;
-    var rParts = [locus];
-    if (secondary && /^[ACGTN]{2,8}$/i.test(secondary)) rParts.push('(' + secondary.toUpperCase() + ')');
-    if (variant && info.code !== 'DECLINED') rParts.push(variant.replace(/\s*\/\s*/g, '/'));
-    rParts.push(shortTag);
-    return rParts.join(' ');
+    return fallback + ' ' + shortTag;
   }
 
   // Sequencing (panel / full gene or targeted), nuclear or mitochondrial
@@ -532,7 +482,7 @@ var needsClassificationAttribute = function(test) {
 export {
   ANCESTRY_OPTIONS, normalizeAncestry, hasAshkenaziAncestry,
   CLASSIFICATIONS, ZYGOSITIES, CNV_COPY_STATES,
-  HETEROPLASMY_SUGGESTIONS, CELL_COUNT_SUGGESTIONS, REPEAT_ZYG_SUGGESTIONS,
+  HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS,
   TEST_TYPES, REPEAT_LOCI, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES, RECEPTOR_VALUES, LATERALITY_VALUES,
   testTypeInfo, classificationsForTestType, isMitochondrialTest,
   classificationInfo, testResult, normalizeTest, normalizeTests, isNonEmptyTest,

@@ -188,36 +188,21 @@ var describeTest = function(t, w) {
   var info = classificationInfo(t.classification);
   var variant = str(t.variant), protein = str(t.protein), zyg = str(t.zygosity), gene = str(t.gene);
   var cls = function() { return info.code === 'NEG' ? w.normalWord : (w.classes[info.code] || w.pending); };
-  if (tt === 'karyotype') {
-    if (info.code === 'DECLINED') return w.declined.replace('{g}', w.karyotypeWord);
-    if (variant) {
-      var cells = zyg ? ' [' + zyg + ']' : '';
-      if (info.code === 'BAL') return w.karyotypeWord + ' ' + variant + cells + ' (' + w.classes.BAL + ')';
-      if (info.code === 'NEG' && /^46\s*,\s*(?:XX|XY)$/i.test(variant)) return w.karyotypeWord + ' ' + variant + cells + ' (' + w.normalWord + ')';
-      return w.karyotypeWord + ' ' + variant + cells;
-    }
-    return w.karyotypeWord + ', ' + cls();
-  }
-  if (tt === 'array' || tt === 'cnv') {
-    var mName = tt === 'array' ? 'CMA' : 'CNV';
-    if (info.code === 'DECLINED') return w.declined.replace('{g}', mName);
-    if (info.code === 'NEG' && !variant) return mName + (gene ? ' ' + gene : '') + ' ' + w.normalWord;
-    var cnvHead = [gene, variant].filter(Boolean).join(' ') || mName;
-    if (zyg && /^x\d/i.test(zyg) && !/x\d/i.test(variant)) cnvHead += ' ' + zyg.split(' ')[0];
-    if (protein) cnvHead += ' (' + protein + ')';
-    return cnvHead + ', ' + cls();
-  }
-  if (tt === 'repeat' || tt === 'southern') {
-    var rg = gene || (tt === 'southern' ? 'Southern blot' : 'STR');
-    if (info.code === 'DECLINED') return w.declined.replace('{g}', rg);
-    var repHead = rg + (protein ? ' (' + protein + ')' : '') + (variant ? ' ' + variant.replace(/\s*\/\s*/g, '/') + ' ' + w.repeatsWord : '');
-    if (zyg) repHead += ', ' + zyg.toLowerCase();
-    return repHead + ', ' + cls();
+  if (tt === 'cytogenetics') {
+    var head = variant || protein || w.karyotypeWord;
+    if (info.code === 'DECLINED') return w.declined.replace('{g}', head);
+    var meta = [];
+    if (variant && protein) meta.push(protein);
+    if (zyg) meta.push(zyg);
+    var suffix = meta.length ? ' [' + meta.join(', ') + ']' : '';
+    if (info.code === 'BAL') return head + suffix + ' (' + w.classes.BAL + ')';
+    if (info.code === 'NEG' && /^46\s*,\s*(?:XX|XY)$/i.test(variant)) return w.karyotypeWord + ' ' + variant + suffix + ' (' + w.normalWord + ')';
+    return head + suffix + ', ' + cls();
   }
   if (info.code === 'DECLINED') return w.declined.replace('{g}', gene);
-  var head = gene + (variant ? ' ' + variant : '');
-  if (isMitochondrialTest(t) && zyg) head += ' (' + zyg + ')';
-  return head + ', ' + (w.classes[info.code] || w.pending);
+  var seqHead = gene + (variant ? ' ' + variant : '');
+  if (isMitochondrialTest(t) && zyg) seqHead += ' (' + zyg + ')';
+  return seqHead + ', ' + (w.classes[info.code] || w.pending);
 };
 
 /**
