@@ -3,6 +3,11 @@ import {
   lookupVariant,
   formatAlleleFrequency
 } from 'pedigree/model/variantLookup';
+import {
+  lookupIscn,
+  checkChromosomalSexDiscordance,
+  formatSexDiscordanceWarning
+} from 'pedigree/model/iscnLookup';
 import { ZYGOSITIES, REPEAT_LOCI, classificationInfo } from 'pedigree/model/clinicalData';
 
 /**
@@ -87,7 +92,9 @@ var canShowTestInfoCard = function(test) {
   if (code === 'DECLINED') return false;
   if (tt === 'cytogenetics') {
     var v = String(test.variant || '').trim();
-    return code !== 'NEG' && /\barr\b|\b(?:1\d|2[0-2]|[1-9]|[XY])[pq]\d+/i.test(v);
+    if (!v) return false;
+    if (code === 'NEG' && /^46\s*,\s*(?:XX|XY)$/i.test(v)) return false;
+    return true;
   }
   return !!(String(test.variant || '').trim() || String(test.protein || '').trim()) && code !== 'NEG';
 };
@@ -185,10 +192,10 @@ var showVariantInfoCard = function(test, anchorEl, options) {
   card.insert(header);
 
   var body = new Element('div', { 'class': 'variant-card-body' });
-  if (isSeqMode) {
+  if (isSeqMode || isCnvMode) {
     body.insert(new Element('div', { 'class': 'variant-card-loading' })
       .insert(new Element('span', { 'class': 'variant-card-spinner' }))
-      .insert(new Element('span').update(translate('Looking up ClinVar & MyVariant.info…'))));
+      .insert(new Element('span').update(translate(isCnvMode ? 'Looking up ISCN, ClinGen & UCSC…' : 'Looking up ClinVar & MyVariant.info…'))));
   }
   card.insert(body);
 
@@ -252,6 +259,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
       var cInfo = classificationInfo(test.classification);
       bits.push(translate('Recorded:') + ' ' + translate(cInfo.label));
     }
+    if (test.method) bits.push(test.method);
     var zyg = _zygosityLabel(test.zygosity);
     if (zyg && zyg !== '—') bits.push(zyg);
     if (test.lab) bits.push(test.lab);
@@ -262,50 +270,112 @@ var showVariantInfoCard = function(test, anchorEl, options) {
   };
 
   if (isCnvMode) {
-    var cInfoCnv = classificationInfo(test.classification);
-    var cnvTone = _badgeTone(cInfoCnv.code, '');
-    var cnvBanner = new Element('div', { 'class': 'variant-card-banner is-' + cnvTone });
-    cnvBanner.insert(new Element('div', { 'class': 'variant-card-banner-top' })
-      .insert(new Element('span', { 'class': 'variant-card-class' }).update(translate(cInfoCnv.label).escapeHTML())));
-    body.insert(cnvBanner);
+    lookupIscn({ variant: variant, protein: protein, method: test.method, classification: test.classification }).then(function(res) {
+      if (seq !== _requestSeq || _activeCard !== card) return;
+      body.update('');
+      if (res.links && res.links.length) {
+        renderLinkList(res.links);
+      }
 
-    var cnvGrid = new Element('dl', { 'class': 'variant-card-grid' });
-    var addCnvRow = function(lbl, val) {
-      if (!val) return;
-      cnvGrid.insert(new Element('dt').update(translate(lbl).escapeHTML()));
-      cnvGrid.insert(new Element('dd').update(val.escapeHTML()));
-    };
-    addCnvRow('Region / ISCN', variant);
-    addCnvRow('Copy number / size', [test.zygosity, protein].filter(Boolean).join(' · '));
-    addCnvRow('Gene', gene);
-    if (cnvGrid.childNodes.length) body.insert(cnvGrid);
-    renderLocalSummary(body);
+      if (options.gender || options.sexAtBirth) {
+        var sexMismatch = checkChromosomalSexDiscordance(variant, options.gender, options.sexAtBirth);
+        if (sexMismatch) {
+          body.insert(new Element('div', { 'class': 'clinical-sex-warning is-in-card' })
+            .update('&#9888; ' + formatSexDiscordanceWarning(sexMismatch, translate).escapeHTML()));
+        }
+      }
 
-    var parsedCnv = _parseCnvCoordinates(variant);
-    var asm = (parsedCnv && parsedCnv.assembly) || 'hg38';
-    var qTerm = (parsedCnv && parsedCnv.band) || variant || gene;
-    var decipherUrl = (parsedCnv && parsedCnv.chr && parsedCnv.start && parsedCnv.end)
-      ? ('https://www.deciphergenomics.org/browser#q/' + (asm === 'hg19' ? 'grch37' : 'grch38') + ':' +
-          encodeURIComponent(parsedCnv.chr + ':' + parsedCnv.start + '-' + parsedCnv.end))
-      : ('https://www.deciphergenomics.org/search?q=' + encodeURIComponent(qTerm));
-    var clingenUrl = 'https://search.clinicalgenome.org/kb/genes?page=1&size=25&search=' + encodeURIComponent(gene || qTerm);
-    var ucscPos = (parsedCnv && parsedCnv.chr && parsedCnv.start && parsedCnv.end)
-      ? ('chr' + parsedCnv.chr + ':' + parsedCnv.start + '-' + parsedCnv.end)
-      : qTerm;
-    var ucscCnvUrl = 'https://genome.ucsc.edu/cgi-bin/hgTracks?db=' + asm + '&position=' + encodeURIComponent(ucscPos);
-    var isGain = /\bdup|\btri|x[34]/i.test(variant + ' ' + (test.zygosity || '') + ' ' + protein);
-    var isLoss = /\bdel|x[01]\b/i.test(variant + ' ' + (test.zygosity || '') + ' ' + protein);
-    var franklinSvType = isGain ? 'DUP' : 'DEL';
-    var franklinCnvUrl = (parsedCnv && parsedCnv.chr && parsedCnv.start && parsedCnv.end && (isGain || isLoss))
-      ? ('https://franklin.genoox.com/clinical-db/variant/sv/' + encodeURIComponent('chr' + parsedCnv.chr + '-' + parsedCnv.start + '-' + parsedCnv.end + '-' + franklinSvType + '-' + asm))
-      : (gene ? ('https://franklin.genoox.com/clinical-db/gene/' + encodeURIComponent(gene)) : 'https://franklin.genoox.com/clinical-db/home');
-    renderLinkList([
-      { label: 'DECIPHER', url: decipherUrl },
-      { label: 'ClinGen', url: clingenUrl },
-      { label: 'UCSC', url: ucscCnvUrl },
-      { label: 'Franklin', url: franklinCnvUrl }
-    ]);
-    _positionCard(card, anchorEl);
+      var rec = res.record;
+      if (!res.found || !rec) {
+        var emptyMsg = res.error === 'network' || res.error === 'offline'
+          ? translate('Could not reach ClinGen / UCSC. Check your internet connection or use the links below.')
+          : translate('Unrecognized ISCN region. Use the external links below to search ClinGen or DECIPHER.');
+        body.insert(new Element('div', { 'class': 'variant-card-empty' }).update(emptyMsg.escapeHTML()));
+        renderLocalSummary(body);
+        _positionCard(card, anchorEl);
+        return;
+      }
+
+      if (rec.title && rec.title !== variant) {
+        subtitleEl.update(translate(rec.title).escapeHTML());
+      }
+
+      var effCode = rec.suggestedClassification || test.classification || '';
+      var cnvTone = _badgeTone(effCode, '');
+      var bannerLabel = rec.classificationLabel
+        ? translate(rec.classificationLabel)
+        : translate(classificationInfo(effCode).label);
+      var cnvBanner = new Element('div', { 'class': 'variant-card-banner is-' + cnvTone });
+      cnvBanner.insert(new Element('div', { 'class': 'variant-card-banner-top' })
+        .insert(new Element('span', { 'class': 'variant-card-class' }).update(bannerLabel.escapeHTML())));
+      body.insert(cnvBanner);
+
+      var cnvGrid = new Element('dl', { 'class': 'variant-card-grid' });
+      var addCnvRow = function(lbl, htmlVal) {
+        if (!htmlVal) return;
+        cnvGrid.insert(new Element('dt').update(translate(lbl).escapeHTML()));
+        cnvGrid.insert(new Element('dd').update(htmlVal));
+      };
+
+      if (rec.coordLabel) {
+        var coordStr = rec.coordLabel.escapeHTML() + (rec.sizeLabel ? ' · <strong>' + rec.sizeLabel.escapeHTML() + '</strong>' : '');
+        addCnvRow('Coordinates', coordStr);
+      } else if (protein || test.zygosity) {
+        addCnvRow('Size / state', [protein, test.zygosity].filter(Boolean).join(' · ').escapeHTML());
+      }
+
+      if (rec.recurrentRegions && rec.recurrentRegions.length) {
+        var regHtml = rec.recurrentRegions.map(function(r) {
+          var chipCls = r.score === '3' ? 'is-high' : (r.score === '2' ? 'is-mid' : 'is-neutral');
+          var badge = '<span class="variant-score ' + chipCls + '">' + r.mode.escapeHTML() + '=' + r.score.escapeHTML() + ' (' + r.overlapPct + '%)</span>';
+          var link = r.url
+            ? '<a href="' + r.url.escapeHTML() + '" target="_blank" rel="noopener noreferrer">' + r.name.escapeHTML() + ' &#8599;</a>'
+            : r.name.escapeHTML();
+          return badge + ' ' + link;
+        }).join('<br>');
+        addCnvRow('ClinGen region', regHtml);
+      }
+
+      if (rec.dosageGenes && rec.dosageGenes.length) {
+        var geneChips = rec.dosageGenes.map(function(g) {
+          var cls = g.score === '3' ? 'is-high' : (g.score === '2' ? 'is-mid' : 'is-neutral');
+          var lbl = g.score === '30' ? 'AR' : (g.mode + '=' + g.score);
+          return '<span class="variant-score ' + cls + '">' + g.symbol.escapeHTML() + ' ' + lbl.escapeHTML() + '</span>';
+        }).join(' ');
+        addCnvRow('Dosage genes', geneChips);
+      }
+
+      if (typeof rec.codingGeneCount === 'number') {
+        var sampleStr = rec.codingGenesSample && rec.codingGenesSample.length
+          ? ' (' + rec.codingGenesSample.slice(0, 6).join(', ').escapeHTML() + (rec.codingGeneCount > 6 ? ', …' : '') + ')'
+          : '';
+        addCnvRow('Coding genes', String(rec.codingGeneCount) + sampleStr);
+      }
+
+      if (rec.clinicalNote) {
+        addCnvRow('Clinical note', translate(rec.clinicalNote).escapeHTML());
+      }
+
+      if (cnvGrid.childNodes.length) body.insert(cnvGrid);
+
+      if (typeof options.onApply === 'function' && (rec.suggestedClassification || rec.sizeLabel)) {
+        var applyWrap = new Element('div', { 'class': 'variant-card-actions' });
+        var applyBtn = new Element('button', {
+          'type': 'button',
+          'class': 'variant-card-apply'
+        }).update(translate('Apply ISCN data to test'));
+        applyBtn.observe('click', function(e) {
+          e.stop();
+          options.onApply(rec);
+          closeVariantInfoCard();
+        });
+        applyWrap.insert(applyBtn);
+        body.insert(applyWrap);
+      }
+
+      renderLocalSummary(body);
+      _positionCard(card, anchorEl);
+    });
     return;
   }
 
@@ -341,8 +411,9 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     return;
   }
 
+  var transcript = (test.transcript || '').trim();
   var comment = (test.comment || '').trim();
-  lookupVariant({ gene: gene, variant: variant, protein: protein, comment: comment }).then(function(res) {
+  lookupVariant({ gene: gene, transcript: transcript, variant: variant, protein: protein, comment: comment }).then(function(res) {
     if (seq !== _requestSeq || _activeCard !== card) return;
     body.update('');
     renderLinks(res.links);
@@ -360,7 +431,12 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     var rec = res.record;
     if (rec.transcript || rec.accession) {
       var subParts = [];
-      if (rec.transcript) subParts.push(rec.transcript);
+      if (rec.transcript) {
+        var canonicalLabel = (rec.hgvsC && variant && rec.hgvsC.toLowerCase() !== variant.toLowerCase())
+          ? (rec.transcript + ':' + rec.hgvsC)
+          : rec.transcript;
+        subParts.push(canonicalLabel);
+      }
       if (rec.hgvsP && rec.hgvsP !== variant) subParts.push(rec.hgvsP);
       if (rec.accession) subParts.push(rec.accession);
       subtitleEl.update(subParts.join(' · ').escapeHTML());

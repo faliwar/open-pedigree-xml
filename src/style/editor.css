@@ -4343,6 +4343,45 @@ div.suggestItems .hide-button-wrapper {
   display: contents;
 }
 
+.clinical-sex-warning {
+  grid-column: 1 / -1;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #FFFBEB;
+  border: 1px solid #F59E0B;
+  color: #92400E;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.clinical-sex-warning.is-in-card {
+  margin-bottom: 8px;
+}
+
+.menu-sex-warn-badge {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #FEF3C7;
+  color: #B45309;
+  border: 1px solid #F59E0B;
+  font-size: 10.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.menu-sex-warn-note {
+  margin: -2px 0 4px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  background: #FFFBEB;
+  border: 1px solid #FCD34D;
+  color: #92400E;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
 .clinical-variant-info-btn {
   border: none;
   background: transparent;

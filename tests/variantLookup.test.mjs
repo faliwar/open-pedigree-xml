@@ -594,3 +594,217 @@ test('lookupVariant ignores ClinVar search hits that share the gene but not the 
   assert.equal(res.record.siftPred, 'Damaging');
   assert.equal(res.record.polyphenPred, 'Prob. damaging');
 });
+
+test('lookupVariant selects the true ClinVar VCV for a non-MANE Select transcript instead of a colliding MANE c. entry', async () => {
+  clearVariantLookupCache();
+
+  // Real clinical collision: in NF1, NM_000267.3:c.5488C>T is VCV 80405 (MANE NM_001042492.3:c.5551C>T, p.Pro1851Ser),
+  // whereas MANE NM_001042492.3:c.5488C>T is VCV 208853 (p.Arg1830Cys — 63 bp away!).
+  const seenTerms = [];
+  const fetchVersionedNonMane = async (url) => {
+    if (url.includes('esearch.fcgi')) {
+      const term = new URL(url).searchParams.get('term');
+      seenTerms.push(term);
+      if (term.includes('"NM_000267.3:c.5488C>T"')) {
+        return { ok: true, json: async () => ({ esearchresult: { idlist: ['80405'] } }) };
+      }
+      // Unprefixed NF1[gene] AND "c.5488C>T" returns BOTH 208853 (wrong MANE c.5488C>T) and 80405
+      return { ok: true, json: async () => ({ esearchresult: { idlist: ['208853', '80405'] } }) };
+    }
+    if (url.includes('esummary.fcgi')) {
+      return {
+        ok: true,
+        json: async () => ({
+          result: {
+            '208853': {
+              uid: '208853',
+              accession: 'VCV000208853',
+              title: 'NM_001042492.3(NF1):c.5488C>T (p.Arg1830Cys)',
+              genes: [{ symbol: 'NF1' }],
+              germline_classification: { description: 'Pathogenic', review_status: 'reviewed by expert panel' },
+              variation_set: [{ canonical_spdi: 'NC_000017.11:31327717:C:T', variation_loc: [{ assembly_name: 'GRCh38', chr: '17', start: '31327718', stop: '31327718' }] }]
+            },
+            '80405': {
+              uid: '80405',
+              accession: 'VCV000080405',
+              title: 'NM_001042492.3(NF1):c.5551C>T (p.Pro1851Ser)',
+              genes: [{ symbol: 'NF1' }],
+              germline_classification: { description: 'Likely pathogenic', review_status: 'criteria provided, multiple submitters, no conflicts' },
+              variation_set: [{ canonical_spdi: 'NC_000017.11:31327780:C:T', variation_loc: [{ assembly_name: 'GRCh38', chr: '17', start: '31327781', stop: '31327781' }] }]
+            }
+          }
+        })
+      };
+    }
+    if (url.includes('myvariant.info/v1/query')) {
+      return {
+        ok: true,
+        json: async () => ({
+          hits: [
+            {
+              // Wrong variant: has NM_001042492.3:c.5488C>T AND NM_000267.3:c.5425C>T in clinvar.hgvs.coding
+              chrom: '17',
+              hg38: { start: 31327718, end: 31327718 },
+              vcf: { position: '31327718', ref: 'C', alt: 'T' },
+              clinvar: { variant_id: 208853, gene: { symbol: 'NF1' }, hgvs: { coding: ['NM_001042492.3:c.5488C>T', 'NM_000267.3:c.5425C>T'] } },
+              dbnsfp: { genename: 'NF1', hgvsc: 'c.5488C>T', revel: { score: 0.99 } },
+              snpeff: { ann: [{ genename: 'NF1', feature_id: 'NM_001042492.3', hgvs_c: 'c.5488C>T', hgvs_p: 'p.Arg1830Cys' }] }
+            },
+            {
+              // True variant for NM_000267.3:c.5488C>T
+              chrom: '17',
+              hg38: { start: 31327781, end: 31327781 },
+              vcf: { position: '31327781', ref: 'C', alt: 'T' },
+              clinvar: { variant_id: 80405, gene: { symbol: 'NF1' }, hgvs: { coding: ['NM_001042492.3:c.5551C>T', 'NM_000267.3:c.5488C>T'] } },
+              dbnsfp: { genename: 'NF1', hgvsc: 'c.5551C>T', revel: { score: 0.84 } },
+              snpeff: { ann: [{ genename: 'NF1', feature_id: 'NM_000267.3', hgvs_c: 'c.5488C>T', hgvs_p: 'p.Pro1830Ser' }] }
+            }
+          ]
+        })
+      };
+    }
+    throw new Error('Unexpected URL: ' + url);
+  };
+
+  const res = await lookupVariant({
+    gene: 'NF1',
+    transcript: 'NM_000267.3',
+    variant: 'c.5488C>T'
+  }, fetchVersionedNonMane);
+
+  assert.equal(res.found, true);
+  assert.ok(seenTerms[0].includes('"NM_000267.3:c.5488C>T"'), 'queries ClinVar with exact transcript:c. first');
+  assert.equal(res.record.variationId, '80405');
+  assert.equal(res.record.classificationCode, 'LP');
+  assert.equal(res.record.hgvsC, 'c.5551C>T');
+  assert.equal(res.record.hgvsP, 'p.Pro1851Ser');
+  assert.equal(res.record.queriedHgvsP, 'p.Pro1830Ser');
+  assert.equal(res.record.revelScore, 0.84);
+  assert.equal(res.record.vcf.pos, '31327781');
+
+  // 2) Unversioned non-MANE transcript (NM_000267) must REJECT colliding MANE VCV 208853 in ClinVar esearch
+  // and resolve VCV 80405 via MyVariant transcript match + _fetchClinVarById
+  clearVariantLookupCache();
+  const resUnversioned = await lookupVariant({
+    gene: 'NF1',
+    transcript: 'NM_000267',
+    variant: 'c.5488C>T'
+  }, fetchVersionedNonMane);
+
+  assert.equal(resUnversioned.found, true);
+  assert.equal(resUnversioned.record.variationId, '80405', 'must not pick colliding MANE VCV 208853');
+  assert.equal(resUnversioned.record.vcf.pos, '31327781');
+
+  // 3) Novel variant on non-MANE transcript (absent from ClinVar, even when MANE has the same c. string!)
+  clearVariantLookupCache();
+  const fetchNovelOnNonMane = async (url) => {
+    if (url.includes('esearch.fcgi')) {
+      const term = new URL(url).searchParams.get('term');
+      if (term.includes('"NM_000267.3:c.5488C>T"')) {
+        return { ok: true, json: async () => ({ esearchresult: { idlist: [] } }) };
+      }
+      // Colliding MANE VCV 208853 returned on bare NF1[gene] AND "c.5488C>T" — must be rejected!
+      return { ok: true, json: async () => ({ esearchresult: { idlist: ['208853'] } }) };
+    }
+    if (url.includes('esummary.fcgi')) {
+      return {
+        ok: true,
+        json: async () => ({
+          result: {
+            '208853': {
+              uid: '208853',
+              accession: 'VCV000208853',
+              title: 'NM_001042492.3(NF1):c.5488C>T (p.Arg1830Cys)',
+              genes: [{ symbol: 'NF1' }],
+              germline_classification: { description: 'Pathogenic', review_status: 'reviewed by expert panel' }
+            }
+          }
+        })
+      };
+    }
+    if (url.includes('myvariant.info/v1/query') && url.includes('assembly=hg38')) {
+      return {
+        ok: true,
+        json: async () => ({
+          hits: [{
+            chrom: '17',
+            hg38: { start: 31327781, end: 31327781 },
+            vcf: { position: '31327781', ref: 'C', alt: 'T' },
+            dbnsfp: { genename: 'NF1', revel: { score: 0.81 }, cadd: { phred: 27.4 } },
+            snpeff: { ann: [{ genename: 'NF1', feature_id: 'NM_000267.3', hgvs_c: 'c.5488C>T', hgvs_p: 'p.Pro1830Ser' }] }
+          }]
+        })
+      };
+    }
+    return { ok: true, json: async () => ({ hits: [] }) };
+  };
+
+  const novelNonMane = await lookupVariant({
+    gene: 'NF1',
+    transcript: 'NM_000267.3',
+    variant: 'c.5488C>T'
+  }, fetchNovelOnNonMane);
+
+  assert.equal(novelNonMane.found, true);
+  assert.equal(novelNonMane.record.variationId, '', 'rejects colliding MANE ClinVar entry when non-MANE variant is novel');
+  assert.equal(novelNonMane.record.vcf.pos, '31327781');
+  assert.equal(novelNonMane.links.clinvar, 'https://www.ncbi.nlm.nih.gov/clinvar/?term=NM_000267.3%3Ac.5488C%3ET');
+
+  // 4) Ensembl ENST non-MANE transcript resolves via Ensembl VEP -> MANE HGVS -> exact ClinVar VCV
+  clearVariantLookupCache();
+  const fetchEnstNonMane = async (url) => {
+    if (url.includes('rest.ensembl.org/vep/human/hgvs/')) {
+      assert.ok(decodeURIComponent(url).includes('ENST00000356175.7:c.5488C>T'));
+      return {
+        ok: true,
+        json: async () => ([{
+          vcf_string: '17-31327781-C-T',
+          seq_region_name: '17',
+          start: 31327781,
+          end: 31327781,
+          transcript_consequences: [{
+            gene_symbol: 'NF1',
+            mane_select: 'NM_001042492.3',
+            hgvsc: 'ENST00000358273.9:c.5551C>T',
+            hgvsp: 'ENSP00000351015.4:p.Pro1851Ser',
+            consequence_terms: ['missense_variant']
+          }]
+        }])
+      };
+    }
+    if (url.includes('esearch.fcgi')) {
+      const term = new URL(url).searchParams.get('term');
+      assert.ok(term.includes('"NM_001042492.3:c.5551C>T"'), 'queries ClinVar using VEP-resolved MANE HGVS');
+      return { ok: true, json: async () => ({ esearchresult: { idlist: ['80405'] } }) };
+    }
+    if (url.includes('esummary.fcgi')) {
+      return {
+        ok: true,
+        json: async () => ({
+          result: {
+            '80405': {
+              uid: '80405',
+              accession: 'VCV000080405',
+              title: 'NM_001042492.3(NF1):c.5551C>T (p.Pro1851Ser)',
+              genes: [{ symbol: 'NF1' }],
+              germline_classification: { description: 'Likely pathogenic', review_status: 'criteria provided, single submitter' },
+              variation_set: [{ variation_loc: [{ assembly_name: 'GRCh38', chr: '17', start: '31327781', stop: '31327781' }] }]
+            }
+          }
+        })
+      };
+    }
+    return { ok: true, json: async () => ({ notfound: true, hits: [] }) };
+  };
+
+  const enstRes = await lookupVariant({
+    gene: 'NF1',
+    transcript: 'ENST00000356175.7',
+    variant: 'c.5488C>T'
+  }, fetchEnstNonMane);
+
+  assert.equal(enstRes.found, true);
+  assert.equal(enstRes.record.variationId, '80405');
+  assert.equal(enstRes.record.classificationCode, 'LP');
+  assert.equal(enstRes.record.vcf.pos, '31327781');
+});
