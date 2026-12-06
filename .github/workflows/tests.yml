@@ -1,4 +1,4 @@
-# Runs the kinship and cascade-risk tests on every push and pull request
+# Runs unit tests and verifies the Webpack production bundle on every push and pull request
 name: Tests
 
 on:
@@ -21,3 +21,20 @@ jobs:
           node-version: 24
       - name: Run tests
         run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify production build
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+        run: npx webpack --mode=production
