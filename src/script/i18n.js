@@ -836,6 +836,25 @@ const translations = {
   , 'Short protein (W402X)': 'Proteína curta (W402X)'
   , 'Choose whether coding variants on the chart use standard HGVS (c.1205G>A) or short 1-letter protein notation (W402X) when a protein change is recorded.': 'Escolha se as variantes codificadoras no heredograma usam HGVS padrão (c.1205G>A) ou notação curta de proteína com 1 letra (W402X) quando a proteína estiver preenchida.'
   , 'e.g. c.181T>G, c.123_456del, 60/35': 'ex.: c.181T>G, c.123_456del, 60/35'
+  // Dynamic PDF symbol legend
+  , 'Include symbol legend (key of symbols used in this pedigree)': 'Incluir legenda de símbolos (explicação dos símbolos usados neste heredograma)'
+  , 'Symbols': 'Símbolos'
+  , 'Sex unknown': 'Sexo desconhecido'
+  , 'Consultand': 'Consultando(a)'
+  , 'Pregnancy': 'Gestação'
+  , 'Termination of pregnancy': 'Interrupção da gestação'
+  , 'Stillbirth (SB)': 'Natimorto (SB)'
+  , 'Multiple individuals': 'Múltiplos indivíduos'
+  , 'Consanguinity': 'Consanguinidade'
+  , 'Separated / divorced': 'Separados / divorciados'
+  , 'Lost contact': 'Sem contato'
+  , 'Monozygotic twins': 'Gêmeos monozigóticos'
+  , 'Dizygotic twins': 'Gêmeos dizigóticos'
+  , 'Twins (unknown zygosity)': 'Gêmeos (zigosidade desconhecida)'
+  , 'No children by choice': 'Sem filhos por opção'
+  , 'Infertility': 'Infertilidade'
+  , 'Gestational carrier (S)': 'Gestante de substituição (S)'
+  , 'Unknown family history': 'História familiar desconhecida'
 };
 
 export function getLanguage() {

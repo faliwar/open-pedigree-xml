@@ -8,6 +8,7 @@ import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { formatInfoDate } from 'pedigree/model/pedigreeInfo';
 import { getLanguage, translate } from 'pedigree/i18n';
 import { PEDIGREE_FILE_NAME, toBase64Utf8 } from 'pedigree/model/pdfEmbed';
+import { collectUsedPedigreeSymbols, measureSymbolLegend, drawSymbolLegend } from 'pedigree/model/pdfSymbolLegend';
 
 var PedigreeExport = function () {
 };
@@ -1113,7 +1114,7 @@ PedigreeExport.copyAsPNG = function (pedigree, privacySetting = 'all', options =
   return navigator.clipboard.write([item]).then(function () { return png; });
 };
 
-PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSize = 'A4', layout = 'landscape', legendPos = 'TopRight', embedXML = false, showNumbers = false, includeHeader = true, blackAndWhite = false) {
+PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSize = 'A4', layout = 'landscape', legendPos = 'TopRight', embedXML = false, showNumbers = false, includeHeader = true, blackAndWhite = false, includeSymbolLegend = false) {
   var pedigreeImage = PedigreeExport.exportAsSVG(pedigree, privacySetting);
   pedigreeImage = PedigreeExport._processPdfSvg(pedigreeImage, showNumbers);
 
@@ -1204,8 +1205,27 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
     doc.restore();
   }
   let notesY = footerLineY - 6 - notesHeight;
+
+  let symbolLegendLayout = null;
+  let symbolLegendHeight = 0;
+  if (includeSymbolLegend) {
+    let symbolItems = collectUsedPedigreeSymbols(pedigree, {
+      colorByDisorder: PedigreeEditorParameters.attributes.colorByDisorder !== false,
+      isHidden: function (id) {
+        return !!(typeof editor !== 'undefined' && editor && editor.getGraph &&
+          editor.getGraph().isHiddenBranch && editor.getGraph().isHiddenBranch(id));
+      }
+    });
+    if (symbolItems.length > 0) {
+      symbolLegendLayout = measureSymbolLegend(doc, symbolItems, contentWidth, translate);
+      symbolLegendHeight = symbolLegendLayout.height;
+    }
+  }
+  let symbolLegendY = (footerNotes ? (notesY - 6) : (footerLineY - 6)) - symbolLegendHeight;
+
   let topReserved = pageMargin + (headerHeight ? headerHeight + gap : 0);
-  let bottomReserved = (H - footerLineY) + (notesHeight ? notesHeight + 6 : 0) + gap;
+  let bottomReserved = (H - footerLineY) + (notesHeight ? notesHeight + 6 : 0) +
+    (symbolLegendHeight ? symbolLegendHeight + 6 : 0) + gap;
 
   let lineOffset = 14;
   let catOffset = 2;
@@ -1278,7 +1298,10 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
     doc.restore();
   }
 
-  // 4. Footer: notes, separator line, edit notice (left) and date of last update (right)
+  // 4. Contextual symbol legend (when enabled) + footer notes, separator line, edit notice & timestamp
+  if (symbolLegendLayout) {
+    drawSymbolLegend(doc, symbolLegendLayout, pageMargin, symbolLegendY, contentWidth, { blackAndWhite: blackAndWhite });
+  }
   if (footerNotes) {
     doc.save();
     doc.font('Helvetica').fontSize(8).fillColor('#333333');
