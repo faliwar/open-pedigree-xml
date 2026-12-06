@@ -229,7 +229,9 @@ var REPEAT_CLASS_PATTERNS = [
 var DEFAULT_MOTIF_BY_GENE = {
   FMR1: 'CGG', AFF2: 'CCG', HTT: 'CAG', DMPK: 'CTG', CNBP: 'CCTG', C9orf72: 'GGGGCC', C9ORF72: 'GGGGCC',
   FXN: 'GAA', ATXN1: 'CAG', ATXN2: 'CAG', ATXN3: 'CAG', CACNA1A: 'CAG', ATXN7: 'CAG', TBP: 'CAG',
-  ATN1: 'CAG', AR: 'CAG', PABPN1: 'GCN', RFC1: 'AAGGG'
+  ATN1: 'CAG', AR: 'CAG', PABPN1: 'GCN', RFC1: 'AAGGG',
+  SCA1: 'CAG', SCA2: 'CAG', SCA3: 'CAG', SCA6: 'CAG', SCA7: 'CAG', SCA8: 'CTG', SCA10: 'ATTCT',
+  SCA12: 'CAG', SCA17: 'CAG', SCA27B: 'GAA', SCA36: 'GGCCTG', DRPLA: 'CAG'
 };
 
 var findSize = function(text) {
@@ -356,9 +358,9 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     mark(m.index, m.index + m[0].length);
   }
 
-  // 5) Tandem repeat expansions / Southern blot: "FMR1: 29 / 85 repetições CGG (pré-mutação)", "HTT 18 e 44 CAG"
+  // 5) Tandem repeat expansions / Southern blot: "FMR1: 29 / 85 repetições CGG (pré-mutação)", "HTT 18 e 44 CAG", "SCA3 60/35"
   var hasRepeatCue = /\b(?:repeti[cç][oõ]es|repeats?|repeticiones|expans[aã]o|expansion|x\s*fr[aá]gil|fragile\s*x|pré[- ]?muta[cç][aã]o|premutation|southern|CGG|GGGGCC|AAGGG|CCTG)\b/i.test(text) ||
-    (/\b(?:FMR1|HTT|DMPK|C9orf72|FXN|ATXN\d+|CACNA1A|RFC1|CNBP|PABPN1)\b/i.test(text) && /\b(?:CAG|CTG|GAA|CGG|GGGGCC|\d+\s*[\/e]\s*[><]?\d+)\b/i.test(text));
+    (/\b(?:FMR1|HTT|DMPK|C9orf72|FXN|ATXN\d+[A-Z]*|SCA\d+[A-Z]*|DRPLA|TBP|ATN1|CACNA1A|PPP2R2B|FGF14|BEAN1|NOP56|RFC1|CNBP|PABPN1)\b/i.test(text) && /\b(?:CAG|CTG|GAA|CGG|GGGGCC|\d+\s*[\/e]\s*[><]?\d+)\b/i.test(text));
   if (hasRepeatCue) {
     var motifM = /\b(GGGGCC|GGCCTG|AAGGG|CCTG|CGG|CAG|CTG|GAA|CCG|GCN)\b/i.exec(text);
     var rawMotif = motifM ? motifM[1].toUpperCase() : '';
@@ -368,7 +370,7 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
     var cleanForAlleles = text
       .replace(/\b\d{4}-\d{1,2}-\d{1,2}\b/g, ' ')
       .replace(/\b\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}\b/g, ' ')
-      .replace(/\b[A-Z][A-Z0-9]*\d\b/g, ' '); // gene symbols with digits (FMR1, ATXN3)
+      .replace(/\b[A-Z][A-Z0-9]*\d[A-Z]*\b/g, ' '); // gene/locus symbols with digits (FMR1, ATXN3, SCA27B)
     var pairM = /([><≥≤]?\s*\d{1,4})\s*(?:\/|\be\b|\band\b|\by\b|,)\s*([><≥≤]?\s*\d{1,4})\s*(?:repeti|repeat|alel|cgg|cag|ctg|gaa|ggggcc)?/i.exec(cleanForAlleles);
     var singleM = !pairM ? /([><≥≤]\s*\d{2,4}|\d{2,4})\s*(?:repeti[cç][oõ]es|repeats?|repeticiones|cgg|cag|ctg|gaa|ggggcc)\b/i.exec(cleanForAlleles) : null;
     if (rGene || pairM || singleM) {

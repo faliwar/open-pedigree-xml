@@ -7,7 +7,7 @@ import {
   TEST_TYPES, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES,
   classificationsForTestType, isMitochondrialTest, isNonEmptyTest,
   normalizeTest, normalizeTests, normalizeDetail, normalizeDetails,
-  suggestedFields, isCancer, clone, classificationInfo
+  suggestedFields, isCancer, clone, classificationInfo, extractStrAlleles
 } from 'pedigree/model/clinicalData';
 import { describeKinship, relationshipName, isRealPerson } from 'pedigree/model/kinship';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
@@ -232,7 +232,7 @@ var ClinicalDetailsDialog = Class.create({
             if (srcType === 'karyotype') {
               var g = node.getGender ? node.getGender() : 'U';
               targetTest.variant = g === 'F' ? '46,XX' : (g === 'M' ? '46,XY' : '');
-            } else if (srcType === 'repeat' || srcType === 'southern') {
+            } else if (srcType === 'repeat' || srcType === 'southern' || extractStrAlleles(src.variant)) {
               targetTest.variant = '';
             }
           }
@@ -394,7 +394,7 @@ var ClinicalDetailsDialog = Class.create({
       geneLabel: 'Gene',
       genePlaceholder: 'e.g. BRCA1, FMR1, HTT',
       variantLabel: 'Variant (HGVS c. / g.)',
-      variantPlaceholder: 'e.g. c.181T>G, c.123_456del, c.52CAG',
+      variantPlaceholder: 'e.g. c.181T>G, c.123_456del, 60/35',
       proteinLabel: 'Protein (HGVS p.)',
       proteinPlaceholder: 'Optional for intronic, CNV & repeats',
       zygosityMode: 'nuclear',

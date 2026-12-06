@@ -9,7 +9,7 @@ import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { sector, moveTextFast, getTextMetrics } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { testLabel as clinicalTestLabel, compactAge } from 'pedigree/model/clinicalData';
+import { testLabel as clinicalTestLabel, formatPersonTestsForChart, compactAge } from 'pedigree/model/clinicalData';
 import { getLanguage, translate } from 'pedigree/i18n';
 
 /**
@@ -1063,7 +1063,8 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
   },
 
   /**
-   * One line per genetic test result, e.g. "BRCA1 c.68_69del P", "MSH2 −".
+   * Genetic test results under the symbol: variants in the same gene are grouped on one line as
+   * "GENE var1 / var2", optionally using short 1-letter protein notation (e.g. "IDUA W402X / Q70X P").
    *
    * @method updateTestsLabel
    */
@@ -1078,8 +1079,14 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
     var prefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '⧓ ' : '';
-    var text = tests.map(function (t) { return prefix + clinicalTestLabel(t); })
-      .map(function (line) { return this._wrapText(line, 24); }, this)
+    var lines = formatPersonTestsForChart(tests, {
+      shortProtein: !!PedigreeEditorParameters.attributes.shortVariantLabels
+    });
+    if (lines.length === 0) {
+      this.drawLabels();
+      return;
+    }
+    var text = lines.map(function (line) { return this._wrapText(prefix + line, 24); }, this)
       .join('\n');
     this._testsLabel = editor.getPaper().text(this.getX(), this.getY(), text)
       .attr(PedigreeEditorParameters.attributes.testLabel || PedigreeEditorParameters.attributes.label);

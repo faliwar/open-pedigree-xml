@@ -445,23 +445,164 @@ var _compactArrayIscn = function(v) {
   return s.replace(/^arr\[[^\]]+\]\s*/i, 'arr ').replace(/\(\s*[\d_,]+\s*\)/g, '').replace(/\s+/g, ' ').trim();
 };
 
+var AA3_TO_1 = {
+  Ala: 'A', Arg: 'R', Asn: 'N', Asp: 'D', Cys: 'C',
+  Gln: 'Q', Glu: 'E', Gly: 'G', His: 'H', Ile: 'I',
+  Leu: 'L', Lys: 'K', Met: 'M', Phe: 'F', Pro: 'P',
+  Ser: 'S', Thr: 'T', Trp: 'W', Tyr: 'Y', Val: 'V',
+  Sec: 'U', Pyl: 'O', Asx: 'B', Glx: 'Z', Xaa: 'X'
+};
+
+// Classic clinical locus display names when rendering tandem repeat allele counts (e.g. ATXN3 + 60/35 -> "SCA3 60/35")
+var STR_DISPLAY_LOCUS = {
+  ATXN1: 'SCA1',
+  ATXN2: 'SCA2',
+  ATXN3: 'SCA3',
+  CACNA1A: 'SCA6',
+  ATXN7: 'SCA7',
+  ATXN8OS: 'SCA8',
+  ATXN8: 'SCA8',
+  ATXN10: 'SCA10',
+  PPP2R2B: 'SCA12',
+  TBP: 'SCA17',
+  FGF14: 'SCA27B',
+  BEAN1: 'SCA31',
+  NOP56: 'SCA36',
+  ATN1: 'DRPLA'
+};
+
+var _singleShortProtein = function(raw) {
+  var s = str(raw).replace(/^p\.\s*/i, '').trim();
+  if (!s) return '';
+  if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') {
+    s = s.slice(1, -1).trim();
+  }
+  if (!s || s === '?' || s === '=' || s === '0' || s === '0?') return '';
+
+  var lead3 = /^([A-Z][a-z]{2})\d/.exec(s);
+  if (lead3 && !AA3_TO_1[lead3[1]] && lead3[1] !== 'Ter') return '';
+  if (!lead3 && !/^(?:\*|[ACDEFGHIKLMNPQRSTVWYX])\d+/.test(s)) return '';
+
+  // Keep frameshift / extension stop tails as *N (e.g. Glu23ValfsTer17 -> E23Vfs*17), while nonsense Ter/* becomes X (W402X)
+  s = s.replace(/(fs|ext)(?:Ter|\*)(\d+|\?)/g, '$1*$2').replace(/fs(?:Ter|\*)$/g, 'fs');
+  s = s.replace(/Ter/g, 'X');
+  s = s.replace(/Ala|Arg|Asn|Asp|Cys|Gln|Glu|Gly|His|Ile|Leu|Lys|Met|Phe|Pro|Ser|Thr|Trp|Tyr|Val|Sec|Pyl|Asx|Glx|Xaa/g, function(m) {
+    return AA3_TO_1[m] || m;
+  });
+  s = s.replace(/^\*(\d+)/, 'X$1').replace(/(\d)\*(?=$|ext|_)/g, '$1X');
+  return s;
+};
+
 /**
- * Short chart-label text for one test, e.g.:
- *   seq:       "BRCA1 c.68_69del P", "MSH2 −", "MT-TL1 m.3243A>G (65%) P"
- *   karyotype: "46,XX", "47,XY,+21", "46,XX,t(11;22)(q23;q11.2) bal"
- *   array/cnv: "arr 22q11.21x1 (2.5 Mb) P", "CMA −", "DMD del ex45-50 P"
- *   repeat:    "FMR1 (CGG) 29/85 premut", "HTT (CAG) 18/44 P"
- *   southern:  "FMR1 >200 rep. P"
+ * Converts HGVS protein notation (e.g. "p.Trp402Ter", "p.(Trp402*)", "p.Cys61Gly", "p.Phe508del",
+ * "p.Glu23ValfsTer17") into compact 1-letter protein notation ("W402X", "C61G", "F508del", "E23Vfs*17").
+ * Returns '' if the string is not a recognizable protein change (e.g. repeat motifs "CAG" or "tRNA-Leu").
  */
-var testLabel = function(test) {
-  test = test || {};
-  var tt = str(test.testType).toLowerCase();
+var toShortProtein = function(proteinStr) {
+  var s = str(proteinStr);
+  if (!s) return '';
+  if (s.indexOf('/') !== -1) {
+    var parts = s.split(/\s*\/\s*/).filter(Boolean);
+    if (!parts.length) return '';
+    var converted = parts.map(_singleShortProtein);
+    return converted.every(Boolean) ? converted.join(' / ') : '';
+  }
+  return _singleShortProtein(s);
+};
+
+/**
+ * Extracts compact STR repeat allele counts when a variant represents repeat copy numbers, e.g.:
+ *   "60/35", "60 / 35", "30 / >200", "(CAG) 60/35", "60/35 CAG", "c.276CAG[60];[35]" -> "60/35"
+ * Returns '' for non-count HGVS strings (such as "c.52CAG" or "c.181T>G").
+ */
+var extractStrAlleles = function(variant) {
+  var s = str(variant);
+  if (!s) return '';
+  var pair = /^(?:\(?[ACGTN]{2,8}\)?\s*)?([><≥≤~]?\s*\d{1,4})\s*\/\s*(?:\(?[ACGTN]{2,8}\)?\s*)?([><≥≤~]?\s*\d{1,4})(?:\s*\(?[ACGTN]{2,8}\)?|\s*(?:repeats?|rep\.?|repeti[cç][oõ]es))?$/i.exec(s);
+  if (pair) {
+    return pair[1].replace(/\s+/g, '') + '/' + pair[2].replace(/\s+/g, '');
+  }
+  var hgvsPair = /^(?:[cgmnr]\.[-*+\d_]+)?[ACGTN]{0,8}\[\s*([><≥≤~]?\d{1,4})\s*\]\s*[;\/,]\s*(?:(?:[cgmnr]\.[-*+\d_]+)?[ACGTN]{0,8})?\[\s*([><≥≤~]?\d{1,4})\s*\]$/i.exec(s);
+  if (hgvsPair) {
+    return hgvsPair[1] + '/' + hgvsPair[2];
+  }
+  var hgvsSingle = /^(?:[cgmnr]\.[-*+\d_]+)?[ACGTN]{2,8}\[\s*([><≥≤~]?\d{1,4})\s*\]$/i.exec(s);
+  if (hgvsSingle) {
+    return hgvsSingle[1];
+  }
+  return '';
+};
+
+// Internal helper for molecular/STR allele formatting used by both testLabel and formatPersonTestsForChart
+var _molecularChartDescriptor = function(test, options) {
+  var shortProtein = !!(options && options.shortProtein);
   var info = classificationInfo(test.classification);
   var shortTag = info.code === 'DECLINED' ? translate(info.short) : info.short;
   var gene = str(test.gene);
   var variant = str(test.variant);
   var secondary = str(test.protein);
   var zyg = str(test.zygosity);
+
+  if (info.code === 'DECLINED') {
+    return { groupable: false, text: (gene ? gene + ' ' : '') + shortTag };
+  }
+
+  var strAlleles = extractStrAlleles(variant);
+  if (strAlleles) {
+    var strLocus = gene ? (STR_DISPLAY_LOCUS[gene.toUpperCase()] || gene) : '';
+    var strTag = (['PRE', 'INT', 'VUS'].indexOf(info.code) !== -1) ? shortTag : '';
+    return {
+      groupable: !!strLocus,
+      locus: strLocus,
+      allele: strAlleles,
+      tag: strTag,
+      text: [strLocus, strAlleles, strTag].filter(Boolean).join(' ')
+    };
+  }
+
+  if (info.code === 'NEG') {
+    return { groupable: false, text: (gene ? gene + ' ' : '') + shortTag };
+  }
+
+  var sp = shortProtein ? (toShortProtein(secondary) || toShortProtein(variant)) : '';
+  var fallbackProt = (!variant && toShortProtein(secondary)) ? secondary : '';
+  var allele = sp || variant || fallbackProt;
+  if (allele && isMitochondrialTest(test) && zyg && /\d+\s*%/.test(zyg)) {
+    var pctMatch = zyg.match(/(\d+(?:[.,]\d+)?\s*%)/);
+    if (pctMatch) allele += ' (' + pctMatch[1].replace(/\s+/g, '') + ')';
+  }
+
+  if (!gene || !allele) {
+    var rawParts = [];
+    if (gene) rawParts.push(gene);
+    if (allele) rawParts.push(allele);
+    if (shortTag) rawParts.push(shortTag);
+    return { groupable: false, text: rawParts.join(' ') };
+  }
+
+  return {
+    groupable: true,
+    locus: gene,
+    allele: allele,
+    tag: shortTag,
+    text: [gene, allele, shortTag].filter(Boolean).join(' ')
+  };
+};
+
+/**
+ * Short chart-label text for one test, e.g.:
+ *   seq:       "BRCA1 c.68_69del P", "IDUA W402X P" (shortProtein), "MSH2 −", "MT-TL1 m.3243A>G (65%) P"
+ *   karyotype: "46,XX", "47,XY,+21", "46,XX,t(11;22)(q23;q11.2) bal"
+ *   array/cnv: "arr 22q11.21x1 P", "CMA −", "DMD del ex45-50 P"
+ *   repeat:    "SCA3 60/35", "FMR1 29/85 premut", "HTT 18/44"
+ */
+var testLabel = function(test, options) {
+  test = test || {};
+  var tt = str(test.testType).toLowerCase();
+  var info = classificationInfo(test.classification);
+  var shortTag = info.code === 'DECLINED' ? translate(info.short) : info.short;
+  var variant = str(test.variant);
+  var secondary = str(test.protein);
 
   if (tt === 'cytogenetics') {
     var fallback = str(test.method) || secondary || 'ISCN';
@@ -480,16 +621,57 @@ var testLabel = function(test) {
     return fallback + ' ' + shortTag;
   }
 
-  // Sequencing (panel / full gene or targeted), nuclear or mitochondrial
-  var parts = [];
-  if (gene) parts.push(gene);
-  if (variant && info.code !== 'NEG' && info.code !== 'DECLINED') parts.push(variant);
-  if (isMitochondrialTest(test) && zyg && /\d+\s*%/.test(zyg) && info.code !== 'NEG' && info.code !== 'DECLINED') {
-    var pctMatch = zyg.match(/(\d+(?:[.,]\d+)?\s*%)/);
-    if (pctMatch) parts.push('(' + pctMatch[1].replace(/\s+/g, '') + ')');
-  }
-  parts.push(shortTag);
-  return parts.join(' ');
+  return _molecularChartDescriptor(test, options).text;
+};
+
+/**
+ * Formats all genetic tests of one person for the pedigree chart, grouping multiple variants in the
+ * same gene onto a single line as "GENE variant1 / variant2" (e.g. "CFTR c.1521_1523del / c.1624G>T P"
+ * or "IDUA W402X / Q70X P" when options.shortProtein is enabled).
+ */
+var formatPersonTestsForChart = function(tests, options) {
+  if (!Array.isArray(tests) || !tests.length) return [];
+  var slots = [];
+  var groupsByLocus = {};
+
+  tests.forEach(function(t) {
+    t = t || {};
+    var tt = str(t.testType).toLowerCase();
+    if (tt === 'cytogenetics') {
+      slots.push({ grouped: false, text: testLabel(t, options) });
+      return;
+    }
+    var desc = _molecularChartDescriptor(t, options);
+    if (!desc.groupable) {
+      slots.push({ grouped: false, text: desc.text });
+      return;
+    }
+    var key = desc.locus.toUpperCase();
+    if (!groupsByLocus[key]) {
+      var group = { locus: desc.locus, items: [] };
+      groupsByLocus[key] = group;
+      slots.push({ grouped: true, group: group });
+    }
+    groupsByLocus[key].items.push(desc);
+  });
+
+  return slots.map(function(slot) {
+    if (!slot.grouped) return slot.text;
+    var g = slot.group;
+    if (g.items.length === 1) {
+      return g.items[0].text;
+    }
+    var firstTag = g.items[0].tag;
+    var sameTag = g.items.every(function(it) { return it.tag === firstTag; });
+    if (sameTag) {
+      var joined = g.items.map(function(it) { return it.allele; }).join(' / ');
+      return [g.locus, joined, firstTag].filter(Boolean).join(' ');
+    }
+    var perAllele = g.items.map(function(it) {
+      return it.tag ? (it.allele + ' ' + it.tag) : it.allele;
+    }).join(' / ');
+    return g.locus + ' ' + perAllele;
+  }).filter(Boolean);
 };
 
 // Invitae/Progeny test value: 0 unknown, 1 positive, 2 negative, 3 declined testing
@@ -523,10 +705,10 @@ export {
   ANCESTRY_OPTIONS, normalizeAncestry, hasAshkenaziAncestry,
   CLASSIFICATIONS, ZYGOSITIES, CNV_COPY_STATES,
   HETEROPLASMY_SUGGESTIONS, CYTOGENETICS_STATE_SUGGESTIONS, METHOD_SUGGESTIONS, splitTranscriptVariant,
-  TEST_TYPES, REPEAT_LOCI, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES, RECEPTOR_VALUES, LATERALITY_VALUES,
+  TEST_TYPES, REPEAT_LOCI, STR_DISPLAY_LOCUS, CONTRALATERAL_FIELD, DIAGNOSIS_TYPES, RECEPTOR_VALUES, LATERALITY_VALUES,
   testTypeInfo, classificationsForTestType, isMitochondrialTest,
   classificationInfo, testResult, normalizeTest, normalizeTests, isNonEmptyTest,
   normalizeDetail, normalizeDetails, isEmptyDetail, clone, toInvitaeAge, compactAge,
-  isCancer, suggestedFields, testLabel,
+  isCancer, suggestedFields, toShortProtein, extractStrAlleles, testLabel, formatPersonTestsForChart,
   toInvitaeValue, fromInvitaeValue, needsClassificationAttribute
 };

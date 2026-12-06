@@ -3273,6 +3273,10 @@ div.suggestItems .hide-button-wrapper {
   gap: 12px;
 }
 
+.label-option-name-row .label-option-section {
+  min-width: 64px;
+}
+
 .label-option-name-row .label-option-select {
   flex: 1;
   max-width: 240px;
