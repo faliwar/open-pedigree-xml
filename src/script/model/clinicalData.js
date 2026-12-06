@@ -139,7 +139,6 @@ var ZYGOSITIES = [
   { code: 'het', label: 'Heterozygous' },
   { code: 'hom', label: 'Homozygous' },
   { code: 'hemi', label: 'Hemizygous' },
-  { code: 'compound', label: 'Compound heterozygous' },
   { code: 'mosaic', label: 'Mosaic' }
 ];
 
@@ -297,6 +296,9 @@ var normalizeTest = function(t) {
   var method = str(t.method);
   var protein = str(t.protein);
   var zygosity = str(t.zygosity);
+  if (!isCyto && zygosity.toLowerCase() === 'compound') {
+    zygosity = 'het';
+  }
   if (!isCyto && variant) {
     var split = splitTranscriptVariant(variant);
     if (split.transcript) {
