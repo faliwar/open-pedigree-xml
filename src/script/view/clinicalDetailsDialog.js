@@ -12,6 +12,7 @@ import {
 import { describeKinship, relationshipName, isRealPerson } from 'pedigree/model/kinship';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { showVariantInfoCard, closeVariantInfoCard } from 'pedigree/view/variantInfoCard';
+import { checkChromosomalSexDiscordance, formatSexDiscordanceWarning } from 'pedigree/model/iscnLookup';
 import { parseGeneticText } from 'pedigree/model/geneticTextParser';
 
 var _datalistSeq = 0;
@@ -584,23 +585,30 @@ var ClinicalDetailsDialog = Class.create({
       row.insert(field('Report date', date, 'clinical-w-date'));
       row.insert(field('Comment', text('comment'), 'clinical-w-comment'));
 
-      var isCytoBand = function(v) {
-        return /\barr\b|\b(?:1\d|2[0-2]|[1-9]|[XY])[pq]\d+/i.test(String(v || ''));
-      };
+      var personGender = (node && node.getGender && node.getGender()) ? node.getGender() : 'U';
+      var personSab = (node && node.getSexAtBirth && node.getSexAtBirth()) ? node.getSexAtBirth() : '';
+
       var lookupBtn = new Element('button', {
         'type': 'button',
         'class': 'clinical-variant-lookup',
         'title': translate(spec.lookupMode === 'clinvar'
           ? 'Look up variant classification in ClinVar / MyVariant.info'
-          : 'Open ClinGen / DECIPHER for this region')
-      }).update(spec.lookupMode === 'clinvar' ? '&#128269; ClinVar' : '&#128269; ClinGen / DECIPHER');
-      var syncLookupVisibility = function() {
-        if (spec.lookupMode === 'cytogenetics') {
-          if (isCytoBand(test.variant)) lookupBtn.show();
-          else lookupBtn.hide();
+          : 'Look up ISCN region, ClinGen dosage sensitivity & syndromes')
+      }).update(spec.lookupMode === 'clinvar' ? '&#128269; ClinVar' : '&#128269; ISCN / ClinGen');
+
+      var sexWarnEl = new Element('div', { 'class': 'clinical-sex-warning' });
+      var syncSexDiscordance = function() {
+        var mismatch = checkChromosomalSexDiscordance(test.variant, personGender, personSab);
+        if (mismatch) {
+          sexWarnEl.update('&#9888; ' + formatSexDiscordanceWarning(mismatch, translate).escapeHTML());
+          sexWarnEl.show();
+        } else {
+          sexWarnEl.update('');
+          sexWarnEl.hide();
         }
       };
-      syncLookupVisibility();
+      syncSexDiscordance();
+
       var handleVariantInput = function() {
         var raw = variantInput.value;
         if (tt !== 'cytogenetics') {
@@ -617,7 +625,7 @@ var ClinicalDetailsDialog = Class.create({
           test.variant = raw;
         }
         syncMitoDynamicLabels();
-        syncLookupVisibility();
+        syncSexDiscordance();
       };
       variantInput.observe('input', handleVariantInput);
       variantInput.observe('change', handleVariantInput);
@@ -632,7 +640,7 @@ var ClinicalDetailsDialog = Class.create({
             resultSelect.value = test.classification;
           }
           row.writeAttribute('data-result', resultOf());
-          syncLookupVisibility();
+          syncSexDiscordance();
         });
       }
       lookupBtn.observe('click', function(e) {
@@ -642,6 +650,8 @@ var ClinicalDetailsDialog = Class.create({
           return;
         }
         showVariantInfoCard(test, lookupBtn, {
+          gender: personGender,
+          sexAtBirth: personSab,
           onApply: spec.lookupMode === 'clinvar' ? function(rec) {
             if (rec.classificationCode) {
               test.classification = rec.classificationCode;
@@ -667,10 +677,21 @@ var ClinicalDetailsDialog = Class.create({
               test.transcript = rec.transcript;
               transcriptInput.value = rec.transcript;
             }
-          } : undefined
+          } : function(rec) {
+            if (rec.suggestedClassification) {
+              test.classification = rec.suggestedClassification;
+              resultSelect.value = rec.suggestedClassification;
+              row.writeAttribute('data-result', resultOf());
+            }
+            if (rec.sizeLabel && !test.protein) {
+              test.protein = rec.sizeLabel;
+              proteinInput.value = rec.sizeLabel;
+            }
+          }
         });
       });
       row.insert(lookupBtn);
+      row.insert(sexWarnEl);
 
       var remove = new Element('button', { 'type': 'button', 'class': 'clinical-remove', 'title': translate('Remove'), 'aria-label': translate('Remove') }).update('&times;');
       remove.observe('click', onRemove);

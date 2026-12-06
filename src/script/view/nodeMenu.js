@@ -6,6 +6,7 @@ import AgeCalc from 'pedigree/view/ageCalc';
 import { translate } from 'pedigree/i18n';
 import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
 import { showVariantInfoCard, closeVariantInfoCard, canShowTestInfoCard } from 'pedigree/view/variantInfoCard';
+import { checkChromosomalSexDiscordance, formatSexDiscordanceWarning } from 'pedigree/model/iscnLookup';
 
 /**
  * NodeMenu is a UI Element containing options for AbstractNode elements
@@ -1416,6 +1417,9 @@ var NodeMenu = Class.create({
         var tipParts = [headText].concat(detailParts);
         if (t.lab) tipParts.push(t.lab);
         if (t.date) tipParts.push(t.date);
+        var sexMismatch = checkChromosomalSexDiscordance(t.variant, value && value.gender, value && value.sexAtBirth);
+        var sexWarnText = sexMismatch ? formatSexDiscordanceWarning(sexMismatch, translate) : '';
+        if (sexWarnText) tipParts.push(sexWarnText);
         item.writeAttribute('title', tipParts.filter(Boolean).join(' · '));
 
         var textWrap = new Element('span', { 'class': 'clinical-variant-text' });
@@ -1424,6 +1428,13 @@ var NodeMenu = Class.create({
           textWrap.insert(new Element('span', { 'class': 'clinical-variant-hgvs' }).update(' ' + detailParts.join(' · ').escapeHTML()));
         }
         item.insert(textWrap);
+
+        if (sexMismatch) {
+          item.insert(new Element('span', {
+            'class': 'menu-sex-warn-badge',
+            'title': sexWarnText
+          }).update('&#9888;'));
+        }
 
         if (showInfo) {
           var infoTag = new Element('button', {
@@ -1434,13 +1445,19 @@ var NodeMenu = Class.create({
           }).update('&#9432;');
           var openCard = function(e) {
             e.stop();
-            showVariantInfoCard(t, item);
+            showVariantInfoCard(t, item, {
+              gender: value && value.gender,
+              sexAtBirth: value && value.sexAtBirth
+            });
           };
           item.observe('click', openCard);
           infoTag.observe('click', openCard);
           item.insert(infoTag);
         }
         box.insert(item);
+        if (sexWarnText) {
+          box.insert(new Element('div', { 'class': 'menu-sex-warn-note' }).update('&#9888; ' + sexWarnText.escapeHTML()));
+        }
       });
 
       var lines = [];

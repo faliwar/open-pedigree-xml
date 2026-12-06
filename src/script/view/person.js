@@ -1459,7 +1459,7 @@ var Person = Class.create(AbstractPerson, {
       carrier: { value: this.getCarrierStatus(), disabled: inactiveCarriers },
       disorders: { value: disorders },
       candidate_genes: { value: this.getGenes() },
-      clinical_details: { value: { tests: this.getGeneticTests(), details: this.getDisorderDetails(), disorders: disorders, candidateGenes: this.getGenes().slice(0) } },
+      clinical_details: { value: { tests: this.getGeneticTests(), details: this.getDisorderDetails(), disorders: disorders, candidateGenes: this.getGenes().slice(0), gender: this.getGender(), sexAtBirth: this.getSexAtBirth() } },
       adoption: { value: this.getAdoptionStatus(), inactive: this.isFetus(), disabled: cantChangeAdopted ? ['', 'out'] : false },
       state: { value: this.getLifeStatus(), inactive: inactiveStates },
       date_of_death: { value: this.getDeathDate(), inactive: this.isFetus() || this.getLifeStatus() !== 'deceased' },
