@@ -191,9 +191,11 @@ var ClinicalDetailsDialog = Class.create({
         if (idx < 0) {
           _this._tests.push({
             gene: src.gene || '',
+            transcript: src.transcript || '',
             variant: src.variant || '',
             protein: src.protein || '',
             zygosity: '',
+            method: '',
             testType: nextType,
             classification: '',
             lab: '',
@@ -318,11 +320,12 @@ var ClinicalDetailsDialog = Class.create({
           if (!(t.variant || t.protein)) return;
         }
 
-        var key = [tt || 'seq', (t.gene || '').toUpperCase(), t.variant || '', t.protein || ''].join('|');
+        var key = [tt || 'seq', (t.gene || '').toUpperCase(), (t.transcript || '').toUpperCase(), t.variant || '', t.protein || ''].join('|');
         if (!byKey[key]) {
           byKey[key] = {
             test: {
               gene: (t.gene || '').toUpperCase(),
+              transcript: t.transcript || '',
               variant: t.variant || '',
               protein: t.protein || '',
               testType: tt,
@@ -649,9 +652,16 @@ var ClinicalDetailsDialog = Class.create({
               test.variant = rec.hgvsC;
               variantInput.value = rec.hgvsC;
             }
-            if (rec.hgvsP && !test.protein) {
-              test.protein = rec.hgvsP;
-              proteinInput.value = rec.hgvsP;
+            if (!test.protein) {
+              var userTxBase = (test.transcript || '').trim().split('.')[0].toUpperCase();
+              var recTxBase = (rec.transcript || '').trim().split('.')[0].toUpperCase();
+              var pToApply = (userTxBase && recTxBase && userTxBase !== recTxBase)
+                ? (rec.queriedHgvsP || '')
+                : (rec.queriedHgvsP || rec.hgvsP || '');
+              if (pToApply) {
+                test.protein = pToApply;
+                proteinInput.value = pToApply;
+              }
             }
             if (rec.transcript && !test.transcript && tt !== 'cytogenetics') {
               test.transcript = rec.transcript;

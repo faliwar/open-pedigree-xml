@@ -341,8 +341,9 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     return;
   }
 
+  var transcript = (test.transcript || '').trim();
   var comment = (test.comment || '').trim();
-  lookupVariant({ gene: gene, variant: variant, protein: protein, comment: comment }).then(function(res) {
+  lookupVariant({ gene: gene, transcript: transcript, variant: variant, protein: protein, comment: comment }).then(function(res) {
     if (seq !== _requestSeq || _activeCard !== card) return;
     body.update('');
     renderLinks(res.links);
@@ -360,7 +361,12 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     var rec = res.record;
     if (rec.transcript || rec.accession) {
       var subParts = [];
-      if (rec.transcript) subParts.push(rec.transcript);
+      if (rec.transcript) {
+        var canonicalLabel = (rec.hgvsC && variant && rec.hgvsC.toLowerCase() !== variant.toLowerCase())
+          ? (rec.transcript + ':' + rec.hgvsC)
+          : rec.transcript;
+        subParts.push(canonicalLabel);
+      }
       if (rec.hgvsP && rec.hgvsP !== variant) subParts.push(rec.hgvsP);
       if (rec.accession) subParts.push(rec.accession);
       subtitleEl.update(subParts.join(' · ').escapeHTML());

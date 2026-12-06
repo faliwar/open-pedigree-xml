@@ -66,8 +66,8 @@ var _extractFromTitle = function(title) {
   var transcript = '';
   var hgvsC = '';
   var hgvsP = '';
-  var mTx = t.match(/\b((?:NM_|NR_|ENST)[0-9]+(?:\.[0-9]+)?)/i);
-  if (mTx) transcript = mTx[1];
+  var mTx = t.match(/\b((?:NM_|NR_|XM_|XR_|ENST)[0-9]+(?:\.[0-9]+)?)/i);
+  if (mTx) transcript = mTx[1].toUpperCase();
   var mC = t.match(/([cnmg]\.[^\s();,]+)/i);
   if (mC) hgvsC = mC[1];
   var mP = t.match(/\((p\.[^)]+)\)/i) || t.match(/\b(p\.[A-Za-z0-9_*=()]+)/i);
@@ -100,14 +100,19 @@ var _cleanProteinHgvs = function(p) {
   return s;
 };
 
-var _parseQueryHgvs = function(gene, variant, protein, comment) {
+var _parseQueryHgvs = function(gene, variant, protein, comment, transcript) {
+  var rawTx = str(transcript);
   var rawV = str(variant);
   var rawP = str(protein);
   var rawCmt = str(comment);
+  var parsedTx = _extractFromTitle(rawTx);
   var parsedV = _extractFromTitle(rawV);
   var parsedCmt = _extractFromTitle(rawCmt);
 
-  var tx = parsedV.transcript || parsedCmt.transcript || '';
+  var tx = parsedTx.transcript || parsedV.transcript || parsedCmt.transcript || '';
+  if (!tx && /^(?:NM_|NR_|XM_|XR_|ENST|LRG_)[A-Za-z0-9_.]*$/i.test(rawTx)) {
+    tx = rawTx.toUpperCase();
+  }
   var hgvsC = '';
   if (parsedV.hgvsC) {
     hgvsC = parsedV.hgvsC;
@@ -124,7 +129,7 @@ var _parseQueryHgvs = function(gene, variant, protein, comment) {
   };
 };
 
-var _scoreSummaryMatch = function(summary, gene, variant, protein) {
+var _scoreSummaryMatch = function(summary, gene, variant, protein, transcript, isExactTxQuery) {
   if (!summary) return -1;
   var score = 0;
   var title = str(summary.title).toLowerCase();
@@ -132,21 +137,52 @@ var _scoreSummaryMatch = function(summary, gene, variant, protein) {
   var v = _normVar(variant);
   var vStripped = _normVar(_stripDelDupBases(variant));
   var p = _normVar(protein);
+  var txb = _txBase(transcript);
 
   var genes = Array.isArray(summary.genes) ? summary.genes : [];
+  var geneMatched = false;
   if (g && genes.some(function(x) { return str(x && x.symbol).toUpperCase() === g; })) {
     score += 50;
+    geneMatched = true;
   } else if (g && title.indexOf('(' + g.toLowerCase() + ')') !== -1) {
     score += 40;
+    geneMatched = true;
+  }
+
+  // Prefer single-variant records over compound-het / haplotype records containing the variant
+  if (str(summary.obj_type).toLowerCase().indexOf('haplotype') !== -1 ||
+      str(summary.obj_type).toLowerCase().indexOf('genotype') !== -1 ||
+      title.indexOf(';') !== -1) {
+    score -= 35;
   }
 
   var parsed = _extractFromTitle(summary.title);
+  var titleTxB = _txBase(parsed.transcript);
   var titleC = _normVar(parsed.hgvsC);
   var titleP = _normVar(parsed.hgvsP);
 
+  // When the user specified a transcript (e.g. non-MANE NM_000267.3), ClinVar titles use MANE Select
+  // (e.g. NM_001042492.3). Never accept a c./p. match on a DIFFERENT transcript unless ClinVar esearch
+  // matched the exact quoted "transcript:c.variant" expression.
+  if (txb && !isExactTxQuery && titleTxB !== txb) {
+    return -1;
+  }
+
   var variantScore = 0;
   var isRs = /^rs\d+$/i.test(v);
-  if (v && !isRs) {
+  if (txb && isExactTxQuery) {
+    if (g && !geneMatched) return -1;
+    if (titleTxB === txb) {
+      if (titleC && (titleC === v || (vStripped && titleC === vStripped))) {
+        variantScore += 120;
+      } else {
+        return -1;
+      }
+    } else {
+      // ClinVar esearch matched the exact "NM_xxx.y:c.zzz" expression on a non-MANE transcript
+      variantScore += 95;
+    }
+  } else if (v && !isRs) {
     if (titleC && titleC === v) {
       variantScore += 100;
     } else if (vStripped && vStripped !== v && titleC && titleC === vStripped) {
@@ -157,7 +193,7 @@ var _scoreSummaryMatch = function(summary, gene, variant, protein) {
       variantScore += 40;
     }
   }
-  if (p) {
+  if (p && (!txb || titleTxB === txb)) {
     var pShort = p.replace(/^p\./, '');
     if (titleP && titleP === p) {
       variantScore += 80;
@@ -510,6 +546,9 @@ var mergeMyVariantData = function(record, hit, fallbackGene, queryHint) {
   // SnpEff annotation (MyVariant.info hg38): RefSeq transcript, HGVS c./p., consequence
   var ann = _pickSnpEffAnn(hit, out.gene || fallbackGene, queryHint);
   if (ann) {
+    if (queryHint && queryHint.transcript && _txBase(ann.feature_id) === _txBase(queryHint.transcript) && str(ann.hgvs_p)) {
+      out.queriedHgvsP = str(ann.hgvs_p);
+    }
     if (!out.transcript && str(ann.feature_id)) out.transcript = str(ann.feature_id);
     if (!out.hgvsC && str(ann.hgvs_c)) out.hgvsC = str(ann.hgvs_c);
     if (!out.hgvsP && str(ann.hgvs_p)) out.hgvsP = str(ann.hgvs_p);
@@ -601,10 +640,14 @@ var buildExternalLinks = function(record, query) {
   var variant = str((record && record.hgvsC) || (query && query.variant));
   var protein = str((record && record.hgvsP) || (query && query.protein));
   var term = [gene, variant || protein].filter(Boolean).join(' ');
+  var parsedQuery = _parseQueryHgvs(gene, query && query.variant, query && query.protein, query && query.comment, query && query.transcript);
+  var clinvarSearchTerm = (parsedQuery.transcript && parsedQuery.hgvsC)
+    ? (parsedQuery.transcript + ':' + parsedQuery.hgvsC)
+    : (term || gene);
 
   var clinvarUrl = (record && record.variationId)
     ? ('https://www.ncbi.nlm.nih.gov/clinvar/variation/' + encodeURIComponent(record.variationId) + '/')
-    : ('https://www.ncbi.nlm.nih.gov/clinvar/?term=' + encodeURIComponent(term || gene));
+    : ('https://www.ncbi.nlm.nih.gov/clinvar/?term=' + encodeURIComponent(clinvarSearchTerm));
 
   var gnomadUrl;
   if (record && record.vcf) {
@@ -642,7 +685,6 @@ var buildExternalLinks = function(record, query) {
   var ucscDb = (record && record.vcf && record.vcf.assembly === 'GRCh37') ? 'hg19' : 'hg38';
   var ucscBase = 'https://genome.ucsc.edu/cgi-bin/hgTracks?db=' + ucscDb + '&position=';
   var ucscUrl;
-  var parsedQuery = _parseQueryHgvs(gene, query && query.variant, query && query.protein, query && (query.comment || query.transcript));
   var txForUcsc = (record && record.transcript) || parsedQuery.transcript;
   var cForUcsc = (record && record.hgvsC) || parsedQuery.hgvsC;
   if (record && record.vcf && /^\d+$/.test(String(record.vcf.pos))) {
@@ -697,54 +739,96 @@ var _fetchJson = function(fetchImpl, url, timeoutMs) {
   });
 };
 
-var _searchClinVar = function(fetchImpl, gene, variant, protein) {
-  var terms = [];
-  var parsed = _parseQueryHgvs(gene, variant, protein, '');
+var _fetchClinVarById = function(fetchImpl, variationId, fallbackGene) {
+  var id = str(variationId);
+  if (!id) return Promise.resolve(null);
+  var esummaryUrl = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=clinvar&retmode=json&id=' +
+    encodeURIComponent(id);
+  return _fetchJson(fetchImpl, esummaryUrl, 8000).then(function(sumData) {
+    var item = sumData && sumData.result && sumData.result[id];
+    return item ? parseClinVarSummary(item, fallbackGene) : null;
+  });
+};
+
+var _searchClinVar = function(fetchImpl, gene, variant, protein, transcript) {
+  var entries = [];
+  var parsed = _parseQueryHgvs(gene, variant, protein, '', transcript);
+  var tx = parsed.transcript;
   var v = parsed.hgvsC || str(variant);
   var p = parsed.hgvsP || _cleanProteinHgvs(protein);
   var g = str(gene).toUpperCase();
 
-  var pushUnique = function(t) {
-    if (t && terms.indexOf(t) === -1) terms.push(t);
+  // ClinVar does not index Ensembl ENST transcript IDs; coordinate/MANE resolution handles them cleanly
+  if (/^ENST/i.test(tx)) {
+    return Promise.resolve(null);
+  }
+
+  var pushUnique = function(t, exactTx) {
+    if (!t) return;
+    if (!entries.some(function(e) { return e.term === t; })) {
+      entries.push({ term: t, exactTx: !!exactTx });
+    }
   };
 
   if (/^rs\d+$/i.test(str(variant))) {
-    pushUnique(str(variant) + '[variant name]');
+    pushUnique(str(variant) + '[variant name]', false);
   } else {
     var vStripped = _stripDelDupBases(v);
+    var cleanTx = tx.replace(/"/g, '');
+    var cleanV = v.replace(/"/g, '');
+    var cleanVS = vStripped.replace(/"/g, '');
+
+    // When a versioned RefSeq transcript is specified (e.g. non-MANE NM_000267.3), query the exact
+    // "NM_xxx.y:c.zzz" expression first so ClinVar returns the VCV for THAT transcript rather than
+    // another variant that happens to share the same c. number on MANE Select.
+    if (/^(?:NM_|NR_|XM_|XR_)\d+\.\d+$/i.test(tx) && v && /^[cn]\./i.test(v)) {
+      if (g) {
+        pushUnique(g + '[gene] AND "' + cleanTx + ':' + cleanV + '"', true);
+        if (cleanVS && cleanVS !== cleanV) {
+          pushUnique(g + '[gene] AND "' + cleanTx + ':' + cleanVS + '"', true);
+        }
+      }
+      pushUnique('"' + cleanTx + ':' + cleanV + '"', true);
+      if (cleanVS && cleanVS !== cleanV) {
+        pushUnique('"' + cleanTx + ':' + cleanVS + '"', true);
+      }
+    }
+
     if (g && v && p && p !== v) {
-      var orParts = ['"' + v.replace(/"/g, '') + '"'];
-      if (vStripped && vStripped !== v) orParts.push('"' + vStripped.replace(/"/g, '') + '"');
+      var orParts = ['"' + cleanV + '"'];
+      if (cleanVS && cleanVS !== cleanV) orParts.push('"' + cleanVS + '"');
       orParts.push('"' + p.replace(/"/g, '') + '"');
-      pushUnique(g + '[gene] AND (' + orParts.join(' OR ') + ')');
+      pushUnique(g + '[gene] AND (' + orParts.join(' OR ') + ')', false);
     } else {
       if (g && v) {
-        pushUnique(g + '[gene] AND "' + v.replace(/"/g, '') + '"');
-        if (vStripped && vStripped !== v) {
-          pushUnique(g + '[gene] AND "' + vStripped.replace(/"/g, '') + '"');
+        pushUnique(g + '[gene] AND "' + cleanV + '"', false);
+        if (cleanVS && cleanVS !== cleanV) {
+          pushUnique(g + '[gene] AND "' + cleanVS + '"', false);
         }
       }
       if (g && p && p !== v) {
-        pushUnique(g + '[gene] AND "' + p.replace(/"/g, '') + '"');
+        pushUnique(g + '[gene] AND "' + p.replace(/"/g, '') + '"', false);
       }
     }
-    if (!g && v) {
-      pushUnique('"' + v.replace(/"/g, '') + '"');
-      if (vStripped && vStripped !== v) {
-        pushUnique('"' + vStripped.replace(/"/g, '') + '"');
+    if (!g && v && !tx) {
+      pushUnique('"' + cleanV + '"', false);
+      if (cleanVS && cleanVS !== cleanV) {
+        pushUnique('"' + cleanVS + '"', false);
       }
     }
   }
-  if (!terms.length) return Promise.resolve(null);
+  if (!entries.length) return Promise.resolve(null);
 
   var tryTerm = function(idx) {
-    if (idx >= terms.length) return Promise.resolve(null);
+    if (idx >= entries.length) return Promise.resolve(null);
+    var entry = entries[idx];
     var esearchUrl = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=clinvar&retmode=json&retmax=15&term=' +
-      encodeURIComponent(terms[idx]);
+      encodeURIComponent(entry.term);
     return _fetchJson(fetchImpl, esearchUrl, 8000).then(function(searchData) {
-      var ids = (searchData && searchData.esearchresult && Array.isArray(searchData.esearchresult.idlist))
-        ? searchData.esearchresult.idlist : [];
-      if (!ids.length) return tryTerm(idx + 1);
+      var er = searchData && searchData.esearchresult;
+      var ids = (er && Array.isArray(er.idlist)) ? er.idlist : [];
+      var phraseMissing = !!(er && er.errorlist && Array.isArray(er.errorlist.phrasesnotfound) && er.errorlist.phrasesnotfound.length > 0);
+      if (!ids.length || (entry.exactTx && phraseMissing)) return tryTerm(idx + 1);
       var esummaryUrl = 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=clinvar&retmode=json&id=' +
         encodeURIComponent(ids.join(','));
       return _fetchJson(fetchImpl, esummaryUrl, 8000).then(function(sumData) {
@@ -754,7 +838,7 @@ var _searchClinVar = function(fetchImpl, gene, variant, protein) {
         ids.forEach(function(id) {
           var item = result[id];
           if (!item) return;
-          var sc = _scoreSummaryMatch(item, g, v, p);
+          var sc = _scoreSummaryMatch(item, g, v, p, tx, entry.exactTx);
           if (sc > bestScore) {
             bestScore = sc;
             best = item;
@@ -772,14 +856,16 @@ var _MYVARIANT_FIELDS = 'chrom,vcf,hg19,hg38,clinvar,gnomad_exome.af.af,gnomad_g
   'dbnsfp.revel,dbnsfp.alphamissense,dbnsfp.cadd.phred,dbnsfp.sift.pred,dbnsfp.polyphen2.hdiv.pred,' +
   'dbnsfp.genename,dbnsfp.hgvsc,dbnsfp.hgvsp,snpeff.ann';
 
-var _queryMyVariant = function(fetchImpl, record, gene, variant) {
+var _queryMyVariant = function(fetchImpl, record, gene, variant, transcript) {
   var q = '';
-  if (record && record.variationId) {
+  var parsed = _parseQueryHgvs(gene, variant, '', '', transcript);
+  var byCvId = !!(record && record.variationId);
+  var isRs = /^rs\d+$/i.test(str(variant));
+  if (byCvId) {
     q = 'clinvar.variant_id:' + encodeURIComponent(record.variationId);
-  } else if (/^rs\d+$/i.test(str(variant))) {
+  } else if (isRs) {
     q = 'dbsnp.rsid:' + encodeURIComponent(str(variant).toLowerCase());
   } else if (str(gene) && str(variant)) {
-    var parsed = _parseQueryHgvs(gene, variant, '', '');
     var cleanV = str(parsed.hgvsC || variant).replace(/[^\w.>+-]/g, '');
     if (!cleanV) return Promise.resolve(null);
     q = encodeURIComponent('clinvar.gene.symbol:' + str(gene).toUpperCase() + ' AND clinvar.hgvs.coding:*' + cleanV + '*');
@@ -787,16 +873,19 @@ var _queryMyVariant = function(fetchImpl, record, gene, variant) {
     return Promise.resolve(null);
   }
 
-  var url = 'https://myvariant.info/v1/query?size=5&fields=' + _MYVARIANT_FIELDS + '&q=' + q;
+  var url = 'https://myvariant.info/v1/query?size=10&fields=' + _MYVARIANT_FIELDS + '&q=' + q;
   return _fetchJson(fetchImpl, url, 8000).then(function(data) {
     var hits = (data && Array.isArray(data.hits)) ? data.hits : [];
-    return hits.length ? hits[0] : null;
+    if (!hits.length) return null;
+    if (byCvId || isRs) return hits[0];
+    return _pickBestMyVariantHit(hits, gene, parsed.hgvsC, parsed.hgvsP, parsed.transcript);
   });
 };
 
 /**
  * Ranks MyVariant.info hits against the queried gene + HGVS (c./p./transcript). Exact quoted
  * matches are required; leading-wildcard ClinVar matches (c.101G>T vs c.5101G>T) score 0.
+ * When a transcript is provided, c./p. matches on a different transcript are rejected.
  * Returns null when no hit really matches the query.
  */
 var _pickBestMyVariantHit = function(hits, gene, hgvsC, hgvsP, transcript) {
@@ -817,14 +906,16 @@ var _pickBestMyVariantHit = function(hits, gene, hgvsC, hgvsP, transcript) {
     };
     _asArray(hit.snpeff && hit.snpeff.ann).forEach(function(a) {
       if (!a || (g && str(a.genename).toUpperCase() !== g)) return;
+      if (txb && _txBase(a.feature_id) !== txb) return;
       var s = 0;
       if (c && cMatch(a.hgvs_c)) s += 100;
       if (p && _normVar(a.hgvs_p) === p) s += (c ? 50 : 100);
       if (s && /^NM_/i.test(str(a.feature_id))) s += 20;
-      if (s && txb && _txBase(a.feature_id) === txb) s += 30;
+      if (s && txb) s += 30;
       if (s > score) score = s;
     });
-    if (hit.dbnsfp) {
+    // dbNSFP hgvsc/hgvsp is not keyed by RefSeq transcript; only use it when no transcript was specified
+    if (!txb && hit.dbnsfp) {
       var genes = _asArray(hit.dbnsfp.genename).map(function(x) { return str(x).toUpperCase(); });
       if (!g || genes.indexOf(g) !== -1) {
         var s2 = 0;
@@ -838,8 +929,16 @@ var _pickBestMyVariantHit = function(hits, gene, hgvsC, hgvsP, transcript) {
       if (!g || !cvGene || cvGene === g) {
         var coding = _asArray(hit.clinvar.hgvs.coding);
         var s3 = 0;
-        if (c && coding.some(function(x) { return cMatch(str(x).split(':').pop()); })) s3 += 90;
-        if (s3 && txb && coding.some(function(x) { return _txBase(str(x).split(':')[0]) === txb; })) s3 += 30;
+        coding.forEach(function(x) {
+          var parts = str(x).split(':');
+          var xTxB = parts.length > 1 ? _txBase(parts[0]) : '';
+          var xC = parts[parts.length - 1];
+          if (txb && xTxB !== txb) return;
+          if (c && cMatch(xC)) {
+            var cand = 90 + (txb ? 60 : 0);
+            if (cand > s3) s3 = cand;
+          }
+        });
         if (s3 > score) score = s3;
       }
     }
@@ -856,9 +955,11 @@ var _pickBestMyVariantHit = function(hits, gene, hgvsC, hgvsP, transcript) {
  * CADD, AlphaMissense, SIFT, PolyPhen-2), SnpEff, gnomAD and VCF coordinates for every possible
  * coding SNV — including novel variants absent from ClinVar and dbSNP.
  */
-var _queryMyVariantFastHg38 = function(fetchImpl, gene, variant, protein, comment) {
-  var parsed = _parseQueryHgvs(gene, variant, protein, comment);
+var _queryMyVariantFastHg38 = function(fetchImpl, gene, variant, protein, comment, transcript) {
+  var parsed = _parseQueryHgvs(gene, variant, protein, comment, transcript);
   var g = parsed.gene;
+  var tx = parsed.transcript;
+  var txb = _txBase(tx);
   var c = parsed.hgvsC;
   var p = parsed.hgvsP;
   var q = '';
@@ -867,21 +968,36 @@ var _queryMyVariantFastHg38 = function(fetchImpl, gene, variant, protein, commen
 
   if (isRs) {
     q = 'dbsnp.rsid:' + str(variant).toLowerCase();
-  } else if (g && c && /^c\./i.test(c)) {
+  } else if (txb && /^ENST\d+$/i.test(txb)) {
+    // Ensembl transcript IDs are resolved via Ensembl VEP to avoid cross-isoform ambiguity
+    return Promise.resolve(null);
+  } else if ((g || txb) && c && /^c\./i.test(c)) {
     var cs = [c];
     var cStripped = _stripDelDupBases(c);
     if (cStripped !== c) cs.push(cStripped);
     var clauses = [];
-    cs.forEach(function(cv) {
-      clauses.push('(dbnsfp.genename:' + g + ' AND dbnsfp.hgvsc:' + quote(cv) + ')');
-      clauses.push('(snpeff.ann.genename:' + g + ' AND snpeff.ann.hgvs_c:' + quote(cv) + ')');
-    });
-    var cleanC = c.replace(/[^\w.>+-]/g, '').replace(/([+\-])/g, '\\$1');
-    if (cleanC) clauses.push('(clinvar.gene.symbol:' + g + ' AND clinvar.hgvs.coding:*' + cleanC + '*)');
+    if (txb && /^(?:NM_|NR_)\d+$/i.test(txb)) {
+      cs.forEach(function(cv) {
+        clauses.push('(snpeff.ann.feature_id:' + txb + '* AND snpeff.ann.hgvs_c:' + quote(cv) + ')');
+        if (tx.indexOf('.') !== -1) {
+          clauses.push('clinvar.hgvs.coding:' + quote(tx + ':' + cv));
+        }
+      });
+    } else if (g) {
+      cs.forEach(function(cv) {
+        clauses.push('(dbnsfp.genename:' + g + ' AND dbnsfp.hgvsc:' + quote(cv) + ')');
+        clauses.push('(snpeff.ann.genename:' + g + ' AND snpeff.ann.hgvs_c:' + quote(cv) + ')');
+      });
+      var cleanC = c.replace(/[^\w.>+-]/g, '').replace(/([+\-])/g, '\\$1');
+      if (cleanC) clauses.push('(clinvar.gene.symbol:' + g + ' AND clinvar.hgvs.coding:*' + cleanC + '*)');
+    }
+    if (!clauses.length) return Promise.resolve(null);
     q = clauses.join(' OR ');
-  } else if (g && p && /^p\./i.test(p)) {
+  } else if (g && !txb && p && /^p\./i.test(p)) {
     q = '(dbnsfp.genename:' + g + ' AND dbnsfp.hgvsp:' + quote(p) + ') OR ' +
       '(snpeff.ann.genename:' + g + ' AND snpeff.ann.hgvs_p:' + quote(p) + ')';
+  } else if (txb && /^(?:NM_|NR_)\d+$/i.test(txb) && p && /^p\./i.test(p)) {
+    q = 'snpeff.ann.feature_id:' + txb + '* AND snpeff.ann.hgvs_p:' + quote(p);
   } else {
     return Promise.resolve(null);
   }
@@ -890,7 +1006,7 @@ var _queryMyVariantFastHg38 = function(fetchImpl, gene, variant, protein, commen
     '&q=' + encodeURIComponent(q);
   return _fetchJson(fetchImpl, url, 6000).then(function(data) {
     var hits = (data && Array.isArray(data.hits)) ? data.hits : [];
-    var best = isRs ? (hits[0] || null) : _pickBestMyVariantHit(hits, g, c, p, parsed.transcript);
+    var best = isRs ? (hits[0] || null) : _pickBestMyVariantHit(hits, g, c, p, tx);
     return best ? Object.assign({}, best, { _assembly: 'GRCh38' }) : null;
   });
 };
@@ -1079,10 +1195,11 @@ var _vepPolyphen = function(pred) {
   return '';
 };
 
-var _buildEnsemblHgvsCandidates = function(gene, variant, protein, comment, existingTranscript) {
-  var parsed = _parseQueryHgvs(gene, variant, protein, comment);
+var _buildEnsemblHgvsCandidates = function(gene, variant, protein, comment, transcript, existingTranscript) {
+  var parsed = _parseQueryHgvs(gene, variant, protein, comment, transcript);
   var g = parsed.gene;
-  var tx = existingTranscript || parsed.transcript;
+  var userTx = parsed.transcript;
+  var tx = userTx || existingTranscript;
   var c = parsed.hgvsC;
   var p = parsed.hgvsP;
   var candidates = [];
@@ -1092,7 +1209,7 @@ var _buildEnsemblHgvsCandidates = function(gene, variant, protein, comment, exis
   };
 
   var rawV = str(variant).replace(/\s+/g, '');
-  if (/^(?:(?:NM_|NR_|ENST|NC_|NG_)[0-9.]+|chr[0-9XYM]+):[cgmnrp]\./i.test(rawV)) {
+  if (/^(?:(?:NM_|NR_|XM_|XR_|ENST|NC_|NG_)[0-9.]+|chr[0-9XYM]+):[cgmnrp]\./i.test(rawV)) {
     var baseV = rawV.replace(/\(p\.[^)]*\)$/i, '');
     add(baseV);
     add(_stripDelDupBases(baseV));
@@ -1103,15 +1220,25 @@ var _buildEnsemblHgvsCandidates = function(gene, variant, protein, comment, exis
     if (tx) {
       add(tx + ':' + c);
       if (cStripped !== c) add(tx + ':' + cStripped);
+      var txUnver = _txBase(tx);
+      if (txUnver && txUnver !== tx.toUpperCase()) {
+        add(txUnver + ':' + c);
+        if (cStripped !== c) add(txUnver + ':' + cStripped);
+      }
     }
-    if (g) {
+    // Only fall back to gene:c. when the user did NOT specify a transcript (otherwise gene:c.
+    // would silently evaluate the c. position on MANE Select instead of the user's transcript)
+    if (g && !userTx) {
       add(g + ':' + c);
       if (cStripped !== c) add(g + ':' + cStripped);
     }
   }
 
   if (p && /^p\./i.test(p)) {
-    if (g) {
+    if (tx) {
+      add(tx + ':' + p);
+      if (/\*$/.test(p)) add(tx + ':' + p.replace(/\*$/, 'Ter'));
+    } else if (g) {
       add(g + ':' + p);
       if (/\*$/.test(p)) add(g + ':' + p.replace(/\*$/, 'Ter'));
     }
@@ -1120,12 +1247,13 @@ var _buildEnsemblHgvsCandidates = function(gene, variant, protein, comment, exis
   return { candidates: candidates, parsed: parsed };
 };
 
-var _resolveViaEnsemblVep = function(fetchImpl, gene, variant, protein, comment, existingRecord) {
+var _resolveViaEnsemblVep = function(fetchImpl, gene, variant, protein, comment, transcript, existingRecord) {
   var built = _buildEnsemblHgvsCandidates(
     gene,
     variant,
     protein,
     comment,
+    transcript,
     existingRecord && existingRecord.transcript
   );
   var candidates = built.candidates;
@@ -1195,22 +1323,23 @@ var _mergeVepIntoRecord = function(existing, vepRec) {
  * so full variant-level links to Franklin, UCSC, and gnomAD are still produced.
  * Never rejects; resolves to { found: Boolean, record: Object|null, links: Object, error: String }.
  *
- * @param {Object} query { gene, variant, protein, comment }
+ * @param {Object} query { gene, transcript, variant, protein, comment }
  * @param {Function} [fetchImpl] optional custom fetch for testing
  */
 var lookupVariant = function(query, fetchImpl) {
   var q = query || {};
   var gene = str(q.gene).toUpperCase();
+  var transcript = str(q.transcript);
   var variant = str(q.variant);
   var protein = str(q.protein);
-  var comment = str(q.comment || q.transcript);
+  var comment = str(q.comment);
   var links = buildExternalLinks(null, q);
 
   if (!variant && !protein) {
     return Promise.resolve({ found: false, record: null, links: links, error: '' });
   }
 
-  var cacheKey = [gene, _normVar(variant), _normVar(protein), _normVar(comment)].join('|');
+  var cacheKey = [gene, _normVar(transcript), _normVar(variant), _normVar(protein), _normVar(comment)].join('|');
   if (!fetchImpl && _cache[cacheKey]) {
     return Promise.resolve(_cache[cacheKey]);
   }
@@ -1221,14 +1350,14 @@ var lookupVariant = function(query, fetchImpl) {
   }
 
   var hadError = false;
-  var parsedQuery = _parseQueryHgvs(gene, variant, protein, comment);
+  var parsedQuery = _parseQueryHgvs(gene, variant, protein, comment, transcript);
 
   // Stage 1 (parallel): ClinVar E-utilities + fast MyVariant.info hg38 (dbNSFP/SnpEff for every coding SNV)
-  var cvPromise = _searchClinVar(fn, gene, variant, protein).catch(function() {
+  var cvPromise = _searchClinVar(fn, gene, variant, protein, transcript).catch(function() {
     hadError = true;
     return null;
   });
-  var fastPromise = _queryMyVariantFastHg38(fn, gene, variant, protein, comment).catch(function() {
+  var fastPromise = _queryMyVariantFastHg38(fn, gene, variant, protein, comment, transcript).catch(function() {
     return null;
   });
   // MyVariant.info can take several seconds on a cold (uncached) query; when ClinVar has already found
@@ -1250,8 +1379,10 @@ var lookupVariant = function(query, fetchImpl) {
       if (!hit || !cvRecord) return hit;
       var fastCvId = hit.clinvar && hit.clinvar.variant_id ? String(hit.clinvar.variant_id) : '';
       var fastPos = hit.vcf ? String(hit.vcf.position) : '';
+      var cvPos38 = (cvRecord.vcf && cvRecord.vcf.assembly === 'GRCh38' && cvRecord.vcf.pos) ||
+        (cvRecord.grch38 && cvRecord.grch38.start) || '';
       if ((fastCvId && cvRecord.variationId && fastCvId !== cvRecord.variationId) ||
-          (cvRecord.vcf && fastPos && Math.abs(parseInt(fastPos, 10) - parseInt(cvRecord.vcf.pos, 10)) > 5)) {
+          (cvPos38 && fastPos && Math.abs(parseInt(fastPos, 10) - parseInt(cvPos38, 10)) > 10)) {
         return null;
       }
       return hit;
@@ -1261,45 +1392,65 @@ var lookupVariant = function(query, fetchImpl) {
     };
     fastHit = sameAsClinVar(fastHit);
 
-    var mvPromise;
-    if (fastHit) {
-      if (hadError && !cvRecord && !fastHit.clinvar) {
-        mvPromise = _queryMyVariant(fn, null, gene, variant).catch(function() { return null; }).then(function(cvCopy) {
-          return (cvCopy && cvCopy.clinvar) ? Object.assign({}, fastHit, { clinvar: cvCopy.clinvar }) : fastHit;
-        });
-      } else {
-        mvPromise = Promise.resolve(fastHit);
-      }
-    } else if (cvRecord) {
-      mvPromise = _queryMyVariant(fn, cvRecord, gene, variant).catch(function() { return null; }).then(function(hit) {
-        if (hasScores(hit)) return hit;
-        // Not (yet) in MyVariant's ClinVar copy: keep waiting for the hg38 query
-        return fastPromise.then(function(late) {
-          return sameAsClinVar(late) || hit;
-        });
-      });
-    } else if (hadError) {
-      // ClinVar unreachable: try MyVariant.info's ClinVar copy
-      mvPromise = _queryMyVariant(fn, null, gene, variant).catch(function() { return null; });
-    } else {
-      mvPromise = Promise.resolve(null);
-    }
+    // When an unversioned/older non-MANE transcript missed ClinVar esearch directly, MyVariant hg38
+    // may still carry the exact clinvar.variant_id for that transcript's genomic variant
+    var cvFillPromise = (!cvRecord && !hadError && fastHit && fastHit.clinvar && fastHit.clinvar.variant_id)
+      ? _fetchClinVarById(fn, fastHit.clinvar.variant_id, gene).catch(function() { return null; })
+      : Promise.resolve(cvRecord);
 
-    return mvPromise.then(function(mvHit) {
-      var merged = mvHit ? mergeMyVariantData(cvRecord, mvHit, gene, parsedQuery) : cvRecord;
-      if (merged && merged.vcf) {
-        return merged;
-      }
-      // Stage 2 (rare: novel indels, deep intronic): Ensembl VEP HGVS resolution
-      return _resolveViaEnsemblVep(fn, gene, variant, protein, comment, merged).then(function(vepRec) {
-        if (!vepRec) return merged;
-        var combined = _mergeVepIntoRecord(merged, vepRec);
-        if (!merged && combined && combined.vcf) {
-          return _queryMyVariantByVcf38(fn, combined.vcf).then(function(mv38Hit) {
-            return mv38Hit ? mergeMyVariantData(combined, mv38Hit, gene, parsedQuery) : combined;
+    return cvFillPromise.then(function(resolvedCv) {
+      cvRecord = resolvedCv;
+      var mvPromise;
+      if (fastHit) {
+        if (hadError && !cvRecord && !fastHit.clinvar) {
+          mvPromise = _queryMyVariant(fn, null, gene, variant, transcript).catch(function() { return null; }).then(function(cvCopy) {
+            return (cvCopy && cvCopy.clinvar) ? Object.assign({}, fastHit, { clinvar: cvCopy.clinvar }) : fastHit;
           });
+        } else {
+          mvPromise = Promise.resolve(fastHit);
         }
-        return combined;
+      } else if (cvRecord) {
+        mvPromise = _queryMyVariant(fn, cvRecord, gene, variant, transcript).catch(function() { return null; }).then(function(hit) {
+          if (hasScores(hit)) return hit;
+          // Not (yet) in MyVariant's ClinVar copy: keep waiting for the hg38 query
+          return fastPromise.then(function(late) {
+            return sameAsClinVar(late) || hit;
+          });
+        });
+      } else if (hadError) {
+        // ClinVar unreachable: try MyVariant.info's ClinVar copy
+        mvPromise = _queryMyVariant(fn, null, gene, variant, transcript).catch(function() { return null; });
+      } else {
+        mvPromise = Promise.resolve(null);
+      }
+
+      return mvPromise.then(function(mvHit) {
+        var merged = mvHit ? mergeMyVariantData(cvRecord, mvHit, gene, parsedQuery) : cvRecord;
+        if (merged && merged.vcf) {
+          return merged;
+        }
+        // Stage 2 (novel indels, Ensembl ENST transcripts, or retired RefSeq versions): Ensembl VEP HGVS resolution
+        return _resolveViaEnsemblVep(fn, gene, variant, protein, comment, transcript, merged).then(function(vepRec) {
+          if (!vepRec) return merged;
+          // If the user queried an ENST or unversioned/older non-MANE transcript and VEP mapped it to
+          // MANE Select (vepRec.transcript + vepRec.hgvsC), check ClinVar using that MANE HGVS too
+          var vepCvPromise = (!merged && !hadError && parsedQuery.transcript && vepRec.transcript && vepRec.hgvsC)
+            ? _searchClinVar(fn, vepRec.gene || gene, vepRec.hgvsC, '', vepRec.transcript).catch(function() { return null; })
+            : Promise.resolve(null);
+          var mv38Promise = (!merged && vepRec.vcf)
+            ? _queryMyVariantByVcf38(fn, vepRec.vcf)
+            : Promise.resolve(null);
+          return Promise.all([vepCvPromise, mv38Promise]).then(function(stage2) {
+            var vepCv = stage2[0];
+            var mv38Hit = stage2[1];
+            if (vepCv && vepCv.grch38 && vepRec.grch38 &&
+                Math.abs(parseInt(vepCv.grch38.start, 10) - parseInt(vepRec.grch38.start, 10)) > 15) {
+              vepCv = null;
+            }
+            var base = _mergeVepIntoRecord(merged || vepCv, vepRec);
+            return mv38Hit ? mergeMyVariantData(base, mv38Hit, gene, parsedQuery) : base;
+          });
+        });
       });
     }).then(function(rec) {
       // CADD missing from the hg38 hit (e.g. synonymous SNVs without dbNSFP): hg19 index
