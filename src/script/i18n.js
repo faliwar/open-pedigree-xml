@@ -871,8 +871,11 @@ export function translate(text) {
   if (getLanguage() !== 'pt-BR' || !text) return text;
   var exact = translations[text];
   if (exact) return exact;
-  // Translate known fragments in interpolated status and error messages.
-  return Object.keys(translations).filter(function (key) { return key.length > 8 && text.indexOf(key) !== -1; })
+  // Translate known fragments in interpolated messages. Use exact matches only for
+  // labels such as "Consultand", which also occurs inside "Consultando(a)".
+  return Object.keys(translations).filter(function (key) {
+    return key.length > 8 && text.indexOf(key) !== -1 && translations[key].indexOf(key) === -1;
+  })
     .reduce(function (result, key) { return result.split(key).join(translations[key]); }, text);
 }
 
