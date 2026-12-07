@@ -17,6 +17,7 @@ var LabelOptionsSelector = Class.create({
     try {
       var saved = JSON.parse(localStorage.getItem('openpedigree_label_options_v2') || '{}');
       PedigreeEditorParameters.attributes.nameDisplayFormat = saved.nameDisplayFormat || 'full';
+      PedigreeEditorParameters.attributes.shortVariantLabels = !!saved.shortVariantLabels; // false by default
       PedigreeEditorParameters.attributes.showDisordersInLabel = !!saved.showDisorders; // false by default
       PedigreeEditorParameters.attributes.showHPOInLabel = !!saved.showHPO; // false by default
       PedigreeEditorParameters.attributes.showGenesInLabel = !!saved.showGenes; // false by default
@@ -40,6 +41,7 @@ var LabelOptionsSelector = Class.create({
 
   saveSettings: function (settings) {
     PedigreeEditorParameters.attributes.nameDisplayFormat = settings.nameDisplayFormat || 'full';
+    PedigreeEditorParameters.attributes.shortVariantLabels = !!settings.shortVariantLabels;
     PedigreeEditorParameters.attributes.showDisordersInLabel = !!settings.showDisorders;
     PedigreeEditorParameters.attributes.showHPOInLabel = !!settings.showHPO;
     PedigreeEditorParameters.attributes.showGenesInLabel = !!settings.showGenes;
@@ -173,6 +175,30 @@ var LabelOptionsSelector = Class.create({
     nameCard.insert(nameTitle);
     nameCard.insert(nameSelect);
 
+    var variantCard = new Element('label', {
+      'class': 'label-option-name-row', 'for': 'select-variant-format',
+      'title': 'Choose whether coding variants on the chart use standard HGVS (c.1205G>A) or short 1-letter protein notation (W402X) when a protein change is recorded.'
+    });
+    var variantTitle = new Element('span', { 'class': 'label-option-section' }).update('Variants');
+    var variantSelect = new Element('select', {
+      'id': 'select-variant-format',
+      'class': 'label-option-select'
+    });
+    var variantOptions = [
+      { value: 'hgvs', text: 'HGVS (c.1205G>A)' },
+      { value: 'short_protein', text: 'Short protein (W402X)' }
+    ];
+    var currentVarFormat = PedigreeEditorParameters.attributes.shortVariantLabels ? 'short_protein' : 'hgvs';
+    variantOptions.forEach(function (opt) {
+      var optEl = new Element('option', { 'value': opt.value }).update(opt.text);
+      if (opt.value === currentVarFormat) {
+        optEl.selected = true;
+      }
+      variantSelect.insert(optEl);
+    });
+    variantCard.insert(variantTitle);
+    variantCard.insert(variantSelect);
+
     var section = function (title, rows) {
       var box = new Element('div', { 'class': 'label-options-group' });
       box.insert(new Element('div', { 'class': 'label-option-section' }).update(title));
@@ -183,6 +209,7 @@ var LabelOptionsSelector = Class.create({
     };
 
     optionsList.insert(nameCard);
+    optionsList.insert(variantCard);
     optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt]));
     optionsList.insert(section('Chart', [colorDisorderOpt, colorGeneOpt, numberingOpt, inbreedingOpt]));
     mainDiv.insert(optionsList);
@@ -195,8 +222,10 @@ var LabelOptionsSelector = Class.create({
     });
 
     var applyCurrentValues = function () {
+      var varVal = variantSelect.value || (variantSelect.getValue ? variantSelect.getValue() : 'hgvs');
       _this.saveSettings({
         nameDisplayFormat: nameSelect.value || (nameSelect.getValue ? nameSelect.getValue() : 'full'),
+        shortVariantLabels: varVal === 'short_protein',
         showIdentifier: identifierOpt.input.checked,
         showDisorders: disordersOpt.input.checked,
         showHPO: hpoOpt.input.checked,
@@ -211,6 +240,7 @@ var LabelOptionsSelector = Class.create({
     };
 
     nameSelect.observe('change', applyCurrentValues);
+    variantSelect.observe('change', applyCurrentValues);
     identifierOpt.input.observe('change', applyCurrentValues);
     disordersOpt.input.observe('change', applyCurrentValues);
     hpoOpt.input.observe('change', applyCurrentValues);

@@ -130,7 +130,11 @@ const {
   splitTranscriptVariant,
   normalizeTest,
   normalizeTests,
+  toShortProtein,
+  extractStrAlleles,
   testLabel,
+  formatPersonTestsForChart,
+  formatPersonTestEntriesForChart,
   classificationsForTestType,
   isMitochondrialTest
 } = await import('../src/script/model/clinicalData.js');
@@ -273,4 +277,120 @@ test('parseGeneticText extracts cytogenetics/ISCN, single-gene CNV/repeats, and 
   assert.equal(mt[0].gene, 'MT-TL1');
   assert.equal(mt[0].variant, 'm.3243A>G');
   assert.equal(mt[0].zygosity, '65%');
+
+  const sca3 = parseGeneticText('ATXN3 60/35');
+  assert.equal(sca3.length, 1);
+  assert.equal(sca3[0].gene, 'ATXN3');
+  assert.equal(sca3[0].variant, '60 / 35');
+  assert.equal(testLabel(normalizeTest(sca3[0])), 'ATXN3 60/35');
+
+  const sca3Alias = parseGeneticText('SCA3 60/35');
+  assert.equal(sca3Alias.length, 1);
+  assert.equal(sca3Alias[0].gene, 'ATXN3');
+  assert.equal(testLabel(normalizeTest(sca3Alias[0])), 'ATXN3 60/35');
 });
+
+test('toShortProtein converts 3-letter HGVS protein changes to 1-letter notation (e.g. W402X) and ignores non-protein strings', () => {
+  assert.equal(toShortProtein('p.Trp402Ter'), 'W402X');
+  assert.equal(toShortProtein('p.(Trp402*)'), 'W402X');
+  assert.equal(toShortProtein('p.W402*'), 'W402X');
+  assert.equal(toShortProtein('W402X'), 'W402X');
+  assert.equal(toShortProtein('p.Cys61Gly'), 'C61G');
+  assert.equal(toShortProtein('p.(Phe508del)'), 'F508del');
+  assert.equal(toShortProtein('p.Glu23ValfsTer17'), 'E23Vfs*17');
+  assert.equal(toShortProtein('p.(Ser1982Argfs*22)'), 'S1982Rfs*22');
+  assert.equal(toShortProtein('p.Lys28_Ala30del'), 'K28_A30del');
+  assert.equal(toShortProtein('p.Thr125='), 'T125=');
+  // Intronic/unknown, repeat motifs, and tRNA annotations return '' so chart falls back to c./m. variant
+  assert.equal(toShortProtein('p.?'), '');
+  assert.equal(toShortProtein('CAG'), '');
+  assert.equal(toShortProtein('tRNA-Leu'), '');
+  assert.equal(toShortProtein('Exon5'), '');
+
+  const idua = normalizeTest({ gene: 'IDUA', variant: 'c.1205G>A', protein: 'p.Trp402Ter', classification: 'P' });
+  assert.equal(testLabel(idua), 'IDUA c.1205G>A P');
+  assert.equal(testLabel(idua, { shortProtein: true }), 'IDUA W402X P');
+
+  const splice = normalizeTest({ gene: 'BRCA1', variant: 'c.5152+1G>T', protein: 'p.?', classification: 'P' });
+  assert.equal(testLabel(splice, { shortProtein: true }), 'BRCA1 c.5152+1G>T P');
+});
+
+test('STR repeat allele counts render compactly with HGNC gene symbol as e.g. ATXN3 60/35', () => {
+  assert.equal(extractStrAlleles('60/35'), '60/35');
+  assert.equal(extractStrAlleles('60 / 35'), '60/35');
+  assert.equal(extractStrAlleles('(CAG) 60/35'), '60/35');
+  assert.equal(extractStrAlleles('c.276CAG[60];[35]'), '60/35');
+  assert.equal(extractStrAlleles('c.52CAG'), '');
+
+  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: '60 / 35', classification: 'P' })), 'ATXN3 60/35');
+  assert.equal(testLabel(normalizeTest({ gene: 'SCA3', variant: '60/35', classification: 'P' })), 'ATXN3 60/35');
+  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: 'c.276CAG[60];[35]', classification: 'P' })), 'ATXN3 60/35');
+  assert.equal(testLabel(normalizeTest({ gene: 'ATXN3', variant: '23/14', classification: 'NEG' })), 'ATXN3 23/14');
+  assert.equal(testLabel(normalizeTest({ gene: 'FMR1', variant: '29 / 85', classification: 'PRE' })), 'FMR1 29/85 premut');
+  assert.equal(testLabel(normalizeTest({ gene: 'CACNA1A', variant: '22/13', classification: 'P' })), 'CACNA1A 22/13');
+  assert.equal(testLabel(normalizeTest({ gene: 'CACNA1A', variant: 'c.1997C>T', classification: 'P' })), 'CACNA1A c.1997C>T P');
+});
+
+test('formatPersonTestsForChart groups variants in the same gene as variant 1 / variant 2', () => {
+  const compoundCftr = normalizeTests([
+    { gene: 'CFTR', variant: 'c.1521_1523del', protein: 'p.Phe508del', zygosity: 'het', classification: 'P' },
+    { gene: 'BRCA1', classification: 'NEG' },
+    { gene: 'CFTR', variant: 'c.1624G>T', protein: 'p.Gly542Ter', zygosity: 'het', classification: 'P' },
+    { testType: 'cytogenetics', variant: '46,XX', classification: 'NEG' }
+  ]);
+
+  assert.deepEqual(formatPersonTestsForChart(compoundCftr), [
+    'CFTR c.1521_1523del / c.1624G>T P',
+    'BRCA1 −',
+    '46,XX'
+  ]);
+
+  assert.deepEqual(formatPersonTestsForChart(compoundCftr, { shortProtein: true }), [
+    'CFTR F508del / G542X P',
+    'BRCA1 −',
+    '46,XX'
+  ]);
+
+  const iduaPair = normalizeTests([
+    { gene: 'IDUA', variant: 'c.1205G>A', protein: 'p.(Trp402*)', zygosity: 'het', classification: 'P' },
+    { gene: 'IDUA', variant: 'c.208C>T', protein: 'p.Gln70Ter', zygosity: 'het', classification: 'P' }
+  ]);
+  assert.deepEqual(formatPersonTestsForChart(iduaPair, { shortProtein: true }), [
+    'IDUA W402X / Q70X P'
+  ]);
+
+  // Mixed classifications in the same gene keep per-allele classification tags
+  const mixedCftr = normalizeTests([
+    { gene: 'CFTR', variant: 'c.1521_1523del', protein: 'p.Phe508del', classification: 'P' },
+    { gene: 'CFTR', variant: 'c.350G>A', protein: 'p.Arg117His', classification: 'VUS' }
+  ]);
+  assert.deepEqual(formatPersonTestsForChart(mixedCftr), [
+    'CFTR c.1521_1523del P / c.350G>A VUS'
+  ]);
+  assert.deepEqual(formatPersonTestsForChart(mixedCftr, { shortProtein: true }), [
+    'CFTR F508del P / R117H VUS'
+  ]);
+});
+
+test('formatPersonTestEntriesForChart separates HGNC gene symbols for italic chart rendering while keeping ISCN gene empty', () => {
+  const entries = formatPersonTestEntriesForChart(normalizeTests([
+    { gene: 'CFTR', variant: 'c.1521_1523del', protein: 'p.Phe508del', classification: 'P' },
+    { gene: 'CFTR', variant: 'c.1624G>T', protein: 'p.Gly542Ter', classification: 'P' },
+    { gene: 'SCA3', variant: '60 / 35', classification: 'P' },
+    { gene: 'MT-TL1', variant: 'm.3243A>G', zygosity: '65%', classification: 'P' },
+    { gene: 'BRCA1', classification: 'NEG' },
+    { testType: 'cytogenetics', variant: '46,XX', classification: 'NEG' },
+    { testType: 'cytogenetics', variant: 'arr[GRCh38] 22q11.21(18912231_21465672)x1', classification: 'P' }
+  ]), { shortProtein: true });
+
+  assert.deepEqual(entries, [
+    { gene: 'CFTR', text: 'CFTR F508del / G542X P' },
+    { gene: 'ATXN3', text: 'ATXN3 60/35' },
+    { gene: 'MT-TL1', text: 'MT-TL1 m.3243A>G (65%) P' },
+    { gene: 'BRCA1', text: 'BRCA1 −' },
+    { gene: '', text: '46,XX' },
+    { gene: '', text: 'arr 22q11.21x1 P' }
+  ]);
+});
+
+

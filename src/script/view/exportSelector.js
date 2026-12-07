@@ -154,6 +154,12 @@ var ExportSelector = Class.create({
     bwRow.insert(bwLabel.wrap('td'));
     configListElementPDF.insert(bwRow);
 
+    var symLegendRow = new Element('tr');
+    var symLegendInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'pdf-symbol-legend' });
+    var symLegendLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(symLegendInput).insert('Include symbol legend (key of symbols used in this pedigree)');
+    symLegendRow.insert(symLegendLabel.wrap('td'));
+    configListElementPDF.insert(symLegendRow);
+
     // SVG: legend (beside the pedigree) and black and white, like the PDF
     var configListElementSVG = new Element('table', { 'id': 'svgOptions', 'style': 'display:none' });
     configListElementSVG.insert(new Element('label', { 'class': 'export-config-header' }).insert('Image options:').wrap('td').wrap('tr'));
@@ -384,7 +390,9 @@ var ExportSelector = Class.create({
         var showNumbers = $$('input[type=checkbox][name="pdf-show-numbers"]')[0].checked;
         var includeHeader = $$('input[type=checkbox][name="pdf-include-header"]')[0].checked;
         var blackAndWhite = $$('input[type=checkbox][name="pdf-black-white"]')[0].checked;
-        let pdf = PedigreeExport.exportAsPDF(editor.getGraph().DG, privacySetting, pageSize, layout, legendPos, embedXML, showNumbers, includeHeader, blackAndWhite);
+        var symLegendEl = $$('input[type=checkbox][name="pdf-symbol-legend"]')[0];
+        var includeSymbolLegend = !!(symLegendEl && symLegendEl.checked);
+        let pdf = PedigreeExport.exportAsPDF(editor.getGraph().DG, privacySetting, pageSize, layout, legendPos, embedXML, showNumbers, includeHeader, blackAndWhite, includeSymbolLegend);
         if (embedXML) {
           document.fire('pedigree:exported');
         }

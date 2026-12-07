@@ -1,6 +1,5 @@
 import Raphael from 'pedigree/raphael';
 import Legend from 'pedigree/view/legend';
-import Person from 'pedigree/view/person';
 
 /**
  * Class responsible for keeping track of candidate genes.
@@ -14,6 +13,17 @@ var GeneLegend = Class.create( Legend, {
   initialize: function($super) {
     // genes with a positive test result, plus candidate genes from older files
     $super('Genes');
+    if (this._legendBox) {
+      if (this._legendBox.addClassName) {
+        this._legendBox.addClassName('gene-legend-box');
+      }
+      if (this._legendBox.writeAttribute) {
+        this._legendBox.writeAttribute('data-legend-kind', 'genes');
+      }
+      if (this._legendBox.setAttribute) {
+        this._legendBox.setAttribute('data-legend-kind', 'genes');
+      }
+    }
   },
 
   _getPrefix: function(id) {

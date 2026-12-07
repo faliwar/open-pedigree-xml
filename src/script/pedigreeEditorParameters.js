@@ -60,6 +60,7 @@ PedigreeEditorParameters.attributes = {
   colorByGene: true,
   showCommentsInLabel: true,
   showLabelPrefixes: false,
+  shortVariantLabels: false,
   nameDisplayFormat: 'full',
   disorderShapes: {},
   partnershipNode: {fill: '#555555', stroke: '#000000', 'stroke-width':1.5},
