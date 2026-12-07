@@ -9,7 +9,7 @@ import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { sector, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { testLabel as clinicalTestLabel, formatPersonTestEntriesForChart, compactAge } from 'pedigree/model/clinicalData';
+import { formatPersonTestEntriesForChart, compactAge } from 'pedigree/model/clinicalData';
 import { getLanguage, translate } from 'pedigree/i18n';
 
 function cancelLabelYAnim(label) {
@@ -799,7 +799,11 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     this._sexAtBirthLabel = value
       ? editor.getPaper().text(this.getX(), this.getY(), value).attr(PedigreeEditorParameters.attributes.label)
       : null;
-    this.drawLabels();
+    if (PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel && this._testsLabel) {
+      this.updateTestsLabel();
+    } else {
+      this.drawLabels();
+    }
   },
 
   /**
@@ -1129,7 +1133,10 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     }
     var prefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '⧓ ' : '';
     var entries = formatPersonTestEntriesForChart(tests, {
-      shortProtein: !!PedigreeEditorParameters.attributes.shortVariantLabels
+      shortProtein: !!PedigreeEditorParameters.attributes.shortVariantLabels,
+      summarizeNegativeTests: PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel,
+      gender: person.getGender(),
+      sexAtBirth: person.getSexAtBirth ? person.getSexAtBirth() : ''
     });
     if (entries.length === 0) {
       this.drawLabels();
