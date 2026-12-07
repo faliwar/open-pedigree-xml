@@ -544,7 +544,7 @@ var _molecularChartDescriptor = function(test, options) {
   var zyg = str(test.zygosity);
 
   if (info.code === 'DECLINED') {
-    return { groupable: false, text: (gene ? gene + ' ' : '') + shortTag };
+    return { groupable: false, gene: gene, text: (gene ? gene + ' ' : '') + shortTag };
   }
 
   var strAlleles = extractStrAlleles(variant);
@@ -552,6 +552,7 @@ var _molecularChartDescriptor = function(test, options) {
     var strTag = (['PRE', 'INT', 'VUS'].indexOf(info.code) !== -1) ? shortTag : '';
     return {
       groupable: !!gene,
+      gene: gene,
       locus: gene,
       allele: strAlleles,
       tag: strTag,
@@ -560,7 +561,7 @@ var _molecularChartDescriptor = function(test, options) {
   }
 
   if (info.code === 'NEG') {
-    return { groupable: false, text: (gene ? gene + ' ' : '') + shortTag };
+    return { groupable: false, gene: gene, text: (gene ? gene + ' ' : '') + shortTag };
   }
 
   var sp = shortProtein ? (toShortProtein(secondary) || toShortProtein(variant)) : '';
@@ -576,11 +577,12 @@ var _molecularChartDescriptor = function(test, options) {
     if (gene) rawParts.push(gene);
     if (allele) rawParts.push(allele);
     if (shortTag) rawParts.push(shortTag);
-    return { groupable: false, text: rawParts.join(' ') };
+    return { groupable: false, gene: gene, text: rawParts.join(' ') };
   }
 
   return {
     groupable: true,
+    gene: gene,
     locus: gene,
     allele: allele,
     tag: shortTag,
@@ -624,11 +626,10 @@ var testLabel = function(test, options) {
 };
 
 /**
- * Formats all genetic tests of one person for the pedigree chart, grouping multiple variants in the
- * same gene onto a single line as "GENE variant1 / variant2" (e.g. "CFTR c.1521_1523del / c.1624G>T P"
- * or "IDUA W402X / Q70X P" when options.shortProtein is enabled).
+ * Formats all genetic tests of one person as structured `{ gene, text }` entries so the chart
+ * renderer can italicize `gene` (HGNC convention) while keeping variants/ISCN/classifications upright.
  */
-var formatPersonTestsForChart = function(tests, options) {
+var formatPersonTestEntriesForChart = function(tests, options) {
   if (!Array.isArray(tests) || !tests.length) return [];
   var slots = [];
   var groupsByLocus = {};
@@ -637,12 +638,12 @@ var formatPersonTestsForChart = function(tests, options) {
     t = t || {};
     var tt = str(t.testType).toLowerCase();
     if (tt === 'cytogenetics') {
-      slots.push({ grouped: false, text: testLabel(t, options) });
+      slots.push({ grouped: false, gene: '', text: testLabel(t, options) });
       return;
     }
     var desc = _molecularChartDescriptor(t, options);
     if (!desc.groupable) {
-      slots.push({ grouped: false, text: desc.text });
+      slots.push({ grouped: false, gene: desc.gene || '', text: desc.text });
       return;
     }
     var key = desc.locus.toUpperCase();
@@ -655,22 +656,31 @@ var formatPersonTestsForChart = function(tests, options) {
   });
 
   return slots.map(function(slot) {
-    if (!slot.grouped) return slot.text;
+    if (!slot.grouped) return { gene: slot.gene || '', text: slot.text };
     var g = slot.group;
     if (g.items.length === 1) {
-      return g.items[0].text;
+      return { gene: g.locus, text: g.items[0].text };
     }
     var firstTag = g.items[0].tag;
     var sameTag = g.items.every(function(it) { return it.tag === firstTag; });
     if (sameTag) {
       var joined = g.items.map(function(it) { return it.allele; }).join(' / ');
-      return [g.locus, joined, firstTag].filter(Boolean).join(' ');
+      return { gene: g.locus, text: [g.locus, joined, firstTag].filter(Boolean).join(' ') };
     }
     var perAllele = g.items.map(function(it) {
       return it.tag ? (it.allele + ' ' + it.tag) : it.allele;
     }).join(' / ');
-    return g.locus + ' ' + perAllele;
-  }).filter(Boolean);
+    return { gene: g.locus, text: g.locus + ' ' + perAllele };
+  }).filter(function(entry) { return !!entry.text; });
+};
+
+/**
+ * Formats all genetic tests of one person for the pedigree chart, grouping multiple variants in the
+ * same gene onto a single line as "GENE variant1 / variant2" (e.g. "CFTR c.1521_1523del / c.1624G>T P"
+ * or "IDUA W402X / Q70X P" when options.shortProtein is enabled).
+ */
+var formatPersonTestsForChart = function(tests, options) {
+  return formatPersonTestEntriesForChart(tests, options).map(function(e) { return e.text; });
 };
 
 // Invitae/Progeny test value: 0 unknown, 1 positive, 2 negative, 3 declined testing
@@ -708,6 +718,7 @@ export {
   testTypeInfo, classificationsForTestType, isMitochondrialTest,
   classificationInfo, testResult, normalizeTest, normalizeTests, isNonEmptyTest,
   normalizeDetail, normalizeDetails, isEmptyDetail, clone, toInvitaeAge, compactAge,
-  isCancer, suggestedFields, toShortProtein, extractStrAlleles, testLabel, formatPersonTestsForChart,
+  isCancer, suggestedFields, toShortProtein, extractStrAlleles, testLabel,
+  formatPersonTestEntriesForChart, formatPersonTestsForChart,
   toInvitaeValue, fromInvitaeValue, needsClassificationAttribute
 };

@@ -815,9 +815,12 @@ PedigreeExport._readLegend = function () {
       if (c.style && c.style.display === 'none') continue;
       if (c.getAttribute('data-opx-export') === 'omit') continue; // e.g. phenotypes: no colour on the chart
 
+      let isGenes = c.getAttribute('data-legend-kind') === 'genes' ||
+        (c.classList && c.classList.contains('gene-legend-box'));
       let h2Array = c.getElementsByTagName('H2');
       let legendSection = {
         heading: '',
+        italic: isGenes,
         items: []
       };
 
@@ -905,20 +908,24 @@ PedigreeExport._addSvgLegend = function (svgString, legend, position, blackAndWh
   // same text size as the person labels (20)
   var HEAD = 24, TEXT = 20, SWATCH = 20, ROW = 31, GAP = 12, PAD = 40;
   var measure = document.createElement('canvas').getContext('2d');
-  var width = function (text, size, bold) {
-    measure.font = (bold ? 'bold ' : '') + size + 'px Arial';
+  var width = function (text, size, bold, italic) {
+    measure.font = (italic ? 'italic ' : '') + (bold ? 'bold ' : '') + size + 'px Arial';
     return measure.measureText(text).width;
   };
   var label = function (item) { return (item.name || '') + (item.cases ? ' (' + item.cases + ')' : ''); };
+  var itemWidth = function (item, italicName) {
+    if (!italicName) return width(label(item), TEXT, false, false);
+    return width(item.name || '', TEXT, false, true) + (item.cases ? width(' (' + item.cases + ')', TEXT, false, false) : 0);
+  };
 
   var legendW = 0, legendH = 0;
   legend.forEach(function (cat, c) {
     if (cat.heading) {
-      legendW = Math.max(legendW, width(cat.heading, HEAD, true));
+      legendW = Math.max(legendW, width(cat.heading, HEAD, true, false));
       legendH += ROW + 4;
     }
     cat.items.forEach(function (item) {
-      legendW = Math.max(legendW, SWATCH + 10 + width(label(item), TEXT, false));
+      legendW = Math.max(legendW, SWATCH + 10 + itemWidth(item, !!cat.italic));
       legendH += ROW;
     });
     if (c < legend.length - 1) legendH += GAP;
@@ -964,7 +971,19 @@ PedigreeExport._addSvgLegend = function (svgString, legend, position, blackAndWh
       } else {
         add('rect', { x: sx, y: sy.toFixed(1), width: SWATCH, height: SWATCH, rx: 3, fill: toHex(item.colour) || '#CCCCCC', stroke: 'rgba(0,0,0,0.25)', 'stroke-width': 1 });
       }
-      add('text', { x: sx + SWATCH + 10, y: (y + ROW / 2 + TEXT * 0.35).toFixed(1), 'font-family': FONT, 'font-size': TEXT, fill: blackAndWhite ? '#000000' : '#374151' }, label(item));
+      var textAttrs = { x: sx + SWATCH + 10, y: (y + ROW / 2 + TEXT * 0.35).toFixed(1), 'font-family': FONT, 'font-size': TEXT, fill: blackAndWhite ? '#000000' : '#374151' };
+      if (cat.italic) {
+        var textEl = add('text', textAttrs);
+        var geneSpan = dom.createElementNS(ns, 'tspan');
+        geneSpan.setAttribute('font-style', 'italic');
+        geneSpan.textContent = item.name || '';
+        textEl.appendChild(geneSpan);
+        if (item.cases) {
+          textEl.appendChild(dom.createTextNode(' (' + item.cases + ')'));
+        }
+      } else {
+        add('text', textAttrs, label(item));
+      }
       y += ROW;
       k++;
     });
@@ -1153,13 +1172,23 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
   let maxWidth = 0;
   doc.save();
   for (let cat of legend) {
-    doc.fontSize(14);
+    doc.font('Helvetica').fontSize(14);
     const hw = cat.heading ? doc.widthOfString(cat.heading) : 0;
     if (hw > maxWidth) maxWidth = hw;
     for (let item of cat.items) {
-      doc.fontSize(10);
-      const textStr = (item.name || '') + (item.cases ? ' (' + item.cases + ')' : '');
-      const w = doc.widthOfString(textStr);
+      let w = 0;
+      if (cat.italic) {
+        doc.font('Helvetica-Oblique').fontSize(10);
+        w = doc.widthOfString(item.name || '');
+        if (item.cases) {
+          doc.font('Helvetica').fontSize(10);
+          w += doc.widthOfString(' (' + item.cases + ')');
+        }
+      } else {
+        doc.font('Helvetica').fontSize(10);
+        const textStr = (item.name || '') + (item.cases ? ' (' + item.cases + ')' : '');
+        w = doc.widthOfString(textStr);
+      }
       if (w > maxWidth) maxWidth = w;
     }
   }
@@ -1259,7 +1288,7 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
   let swatchIndex = 0;
   for (let cat of legend) {
     doc.save();
-    doc.fontSize(14);
+    doc.font('Helvetica').fontSize(14);
     if (cat.heading) {
       doc.text(cat.heading, xOffset, yOffset, { lineBreak: false });
       yOffset += lineOffset;
@@ -1273,9 +1302,21 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
       }
       doc.restore();
       swatchIndex++;
-      doc.fontSize(10);
-      const textStr = (item.name || '') + (item.cases ? ' (' + item.cases + ')' : '');
-      doc.text(textStr, xOffset + (blackAndWhite ? 13 : 10), yOffset, { lineBreak: false });
+      const itemTextX = xOffset + (blackAndWhite ? 13 : 10);
+      if (cat.italic) {
+        const geneStr = item.name || '';
+        doc.font('Helvetica-Oblique').fontSize(10);
+        doc.text(geneStr, itemTextX, yOffset, { lineBreak: false });
+        if (item.cases) {
+          const geneW = doc.widthOfString(geneStr);
+          doc.font('Helvetica').fontSize(10);
+          doc.text(' (' + item.cases + ')', itemTextX + geneW, yOffset, { lineBreak: false });
+        }
+      } else {
+        doc.font('Helvetica').fontSize(10);
+        const textStr = (item.name || '') + (item.cases ? ' (' + item.cases + ')' : '');
+        doc.text(textStr, itemTextX, yOffset, { lineBreak: false });
+      }
       yOffset += lineOffset;
     }
     yOffset += catOffset;

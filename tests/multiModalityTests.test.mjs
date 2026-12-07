@@ -134,6 +134,7 @@ const {
   extractStrAlleles,
   testLabel,
   formatPersonTestsForChart,
+  formatPersonTestEntriesForChart,
   classificationsForTestType,
   isMitochondrialTest
 } = await import('../src/script/model/clinicalData.js');
@@ -370,4 +371,26 @@ test('formatPersonTestsForChart groups variants in the same gene as variant 1 / 
     'CFTR F508del P / R117H VUS'
   ]);
 });
+
+test('formatPersonTestEntriesForChart separates HGNC gene symbols for italic chart rendering while keeping ISCN gene empty', () => {
+  const entries = formatPersonTestEntriesForChart(normalizeTests([
+    { gene: 'CFTR', variant: 'c.1521_1523del', protein: 'p.Phe508del', classification: 'P' },
+    { gene: 'CFTR', variant: 'c.1624G>T', protein: 'p.Gly542Ter', classification: 'P' },
+    { gene: 'SCA3', variant: '60 / 35', classification: 'P' },
+    { gene: 'MT-TL1', variant: 'm.3243A>G', zygosity: '65%', classification: 'P' },
+    { gene: 'BRCA1', classification: 'NEG' },
+    { testType: 'cytogenetics', variant: '46,XX', classification: 'NEG' },
+    { testType: 'cytogenetics', variant: 'arr[GRCh38] 22q11.21(18912231_21465672)x1', classification: 'P' }
+  ]), { shortProtein: true });
+
+  assert.deepEqual(entries, [
+    { gene: 'CFTR', text: 'CFTR F508del / G542X P' },
+    { gene: 'ATXN3', text: 'ATXN3 60/35' },
+    { gene: 'MT-TL1', text: 'MT-TL1 m.3243A>G (65%) P' },
+    { gene: 'BRCA1', text: 'BRCA1 −' },
+    { gene: '', text: '46,XX' },
+    { gene: '', text: 'arr 22q11.21x1 P' }
+  ]);
+});
+
 

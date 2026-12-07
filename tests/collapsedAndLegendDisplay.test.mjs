@@ -541,3 +541,232 @@ test('SearchPanel ("Find people") places "Name, ID or comment" first and selects
   assert.equal(panel._filters.length, 1);
   assert.equal(panel._filters[0].field, 'name', 'clear() resets default filter to "name"');
 });
+
+test('italicizeGeneSpansOnSvgText wraps only gene symbols in italic <tspan> and renders Helvetica-Oblique in PDF', async () => {
+  const fs = await import('node:fs');
+  const { createRequire } = await import('node:module');
+  const require = createRequire(import.meta.url);
+  const { italicizeGeneSpansOnSvgText } = await import('../src/script/view/graphicHelpers.js');
+
+  function makeSvgNode(tag, text = '') {
+    return {
+      nodeType: 1,
+      tagName: tag,
+      attributes: {},
+      childNodes: text ? [{ nodeType: 3, textContent: text }] : [],
+      get firstChild() { return this.childNodes[0] || null; },
+      get textContent() { return this.childNodes.map((c) => c.textContent).join(''); },
+      setAttribute(k, v) { this.attributes[k] = v; },
+      getAttribute(k) { return this.attributes[k]; },
+      appendChild(child) { this.childNodes.push(child); return child; },
+      removeChild(child) {
+        const idx = this.childNodes.indexOf(child);
+        if (idx >= 0) this.childNodes.splice(idx, 1);
+        return child;
+      }
+    };
+  }
+
+  const fakeDoc = {
+    createElementNS(_ns, tag) { return makeSvgNode(tag); },
+    createTextNode(str) { return { nodeType: 3, textContent: String(str) }; }
+  };
+
+  const line0 = makeSvgNode('tspan', '⧓\u00A0CFTR c.1521_1523del /');
+  line0.setAttribute('dy', '0');
+  const line1 = makeSvgNode('tspan', 'c.1624G>T P');
+  line1.setAttribute('x', '100');
+  line1.setAttribute('dy', '24');
+  const line2 = makeSvgNode('tspan', '⧓\u00A0ATXN3 60/35');
+  line2.setAttribute('x', '100');
+  line2.setAttribute('dy', '24');
+  const line3 = makeSvgNode('tspan', '⧓\u00A046,XX');
+  line3.setAttribute('x', '100');
+  line3.setAttribute('dy', '24');
+
+  const svgText = {
+    ownerDocument: fakeDoc,
+    childNodes: [line0, line1, line2, line3]
+  };
+
+  italicizeGeneSpansOnSvgText(svgText, [
+    { prefix: '⧓\u00A0', gene: 'CFTR' },
+    null, // wrapped continuation line stays upright
+    { prefix: '⧓\u00A0', gene: 'ATXN3' },
+    null  // cytogenetics/ISCN stays upright
+  ]);
+
+  // Line 0: prefix text node + italic <tspan>CFTR</tspan> + upright suffix
+  assert.equal(line0.childNodes.length, 3);
+  assert.equal(line0.childNodes[0].nodeType, 3);
+  assert.equal(line0.childNodes[0].textContent, '⧓\u00A0');
+  assert.equal(line0.childNodes[1].tagName, 'tspan');
+  assert.equal(line0.childNodes[1].getAttribute('font-style'), 'italic');
+  assert.equal(line0.childNodes[1].textContent, 'CFTR');
+  assert.equal(line0.childNodes[2].nodeType, 3);
+  assert.equal(line0.childNodes[2].textContent, ' c.1521_1523del /');
+
+  // Line 1 (continuation): untouched single text node
+  assert.equal(line1.childNodes.length, 1);
+  assert.equal(line1.childNodes[0].nodeType, 3);
+  assert.equal(line1.textContent, 'c.1624G>T P');
+
+  // Line 2 (STR): italic <tspan>ATXN3</tspan> + upright ' 60/35'
+  assert.equal(line2.childNodes[1].getAttribute('font-style'), 'italic');
+  assert.equal(line2.childNodes[1].textContent, 'ATXN3');
+  assert.equal(line2.childNodes[2].textContent, ' 60/35');
+
+  // Line 3 (ISCN): untouched single text node
+  assert.equal(line3.childNodes.length, 1);
+  assert.equal(line3.childNodes[0].nodeType, 3);
+  assert.equal(line3.textContent, '⧓\u00A046,XX');
+
+  // Verify SVGtoPDF maps nested <tspan font-style="italic"> to Helvetica-Oblique while suffix uses regular Helvetica
+  const PDFDocument = require('../public/vendor/pdfkit/pdfkit.standalone.js');
+  const SVGtoPDF = require('../public/vendor/pdfkit/svg-to-pdfkit.js');
+  const doc = new PDFDocument({ compress: false, size: 'A4' });
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((resolve) => doc.on('end', resolve));
+  SVGtoPDF(
+    doc,
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100" width="300" height="100">' +
+      '<text x="150" y="50" text-anchor="middle" font-family="Arial" font-size="20">' +
+      '<tspan dy="0"><tspan font-style="italic">CFTR</tspan> F508del / G542X P</tspan>' +
+      '</text></svg>',
+    0,
+    0,
+    { width: 300, height: 100 }
+  );
+  doc.end();
+  await done;
+  const pdfRaw = Buffer.concat(chunks).toString('latin1');
+  assert.match(pdfRaw, /\/BaseFont \/Helvetica-Oblique/, 'PDF embeds Helvetica-Oblique for italicized gene symbol');
+  assert.match(pdfRaw, /\/BaseFont \/Helvetica\b/, 'PDF embeds regular Helvetica for variant notation');
+
+  const css = fs.readFileSync(new URL('../src/style/editor.css', import.meta.url), 'utf8');
+  assert.match(css, /\.gene-legend-box\s+\.disorder-name\s*\{\s*font-style:\s*italic;/, 'on-screen GeneLegend CSS italicizes gene symbol');
+});
+
+test('GeneLegend marks legend box as genes and SVG/PDF legend export italicizes only gene symbols', async () => {
+  const { default: GeneLegend } = await import('../src/script/view/geneLegend.js');
+  const { default: PedigreeExport } = await import('../src/script/model/export.js');
+
+  domById.clear();
+  new FakeElement('div', { id: 'work-area' });
+  globalThis.editor = {
+    getWorkspace: () => ({ getWorkArea: () => $('work-area') }),
+    getView: () => ({ getNode: () => null })
+  };
+
+  const geneLegend = new GeneLegend();
+  const disorderLegend = new DisorderLegend();
+  assert.ok(geneLegend._legendBox.className.split(/\s+/).includes('gene-legend-box'));
+  assert.equal(geneLegend._legendBox.readAttribute('data-legend-kind'), 'genes');
+  assert.ok(!disorderLegend._legendBox.className.split(/\s+/).includes('gene-legend-box'));
+  assert.equal(disorderLegend._legendBox.readAttribute('data-legend-kind'), undefined);
+
+  // Build minimal DOM container matching legend-container structure for _readLegend()
+  const makeLegendDiv = (heading, isGenes, items) => ({
+    tagName: 'DIV',
+    style: { display: '' },
+    classList: { contains: (cls) => isGenes && cls === 'gene-legend-box' },
+    getAttribute: (k) => (k === 'data-legend-kind' && isGenes ? 'genes' : null),
+    getElementsByTagName: (tag) => {
+      if (tag === 'H2') return [{ textContent: heading }];
+      if (tag === 'li') {
+        return items.map((it) => ({
+          style: { display: '' },
+          getElementsByClassName: (cls) => {
+            if (cls === 'disorder-color') return [{ style: { backgroundColor: it.colour } }];
+            if (cls === 'disorder-name') return [{ textContent: it.name }];
+            if (cls === 'disorder-cases') return [{ textContent: it.cases }];
+            return [];
+          }
+        }));
+      }
+      return [];
+    }
+  });
+
+  const prevGetById = globalThis.document.getElementById;
+  const prevCreateEl = globalThis.document.createElement;
+  const prevDOMParser = globalThis.DOMParser;
+  const prevXMLSerializer = globalThis.XMLSerializer;
+
+  try {
+    globalThis.document.getElementById = (id) => (id === 'legend-container' ? {
+      childNodes: [
+        makeLegendDiv('Disorders', false, [{ colour: '#E11D48', name: 'Cystic fibrosis', cases: '1 case' }]),
+        makeLegendDiv('Genes', true, [{ colour: '#2563EB', name: 'CFTR', cases: '2 cases' }])
+      ]
+    } : null);
+
+    const parsedLegend = PedigreeExport._readLegend();
+    assert.equal(parsedLegend.length, 2);
+    assert.equal(parsedLegend[0].heading, 'Disorders');
+    assert.equal(parsedLegend[0].italic, false);
+    assert.equal(parsedLegend[1].heading, 'Genes');
+    assert.equal(parsedLegend[1].italic, true);
+
+    // Stub minimal canvas + SVG DOM for _addSvgLegend
+    globalThis.document.createElement = (tag) => {
+      if (tag === 'canvas') {
+        return {
+          getContext: () => ({
+            font: '',
+            measureText: (txt) => ({ width: String(txt).length * 10 })
+          })
+        };
+      }
+      return new FakeElement(tag);
+    };
+
+    function makeMiniXmlEl(tag) {
+      return {
+        tagName: tag,
+        attrs: {},
+        children: [],
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        getAttribute(k) { return this.attrs[k] || ''; },
+        getElementsByTagName() { return []; },
+        appendChild(c) { this.children.push(c); return c; },
+        set textContent(v) { this.children = [{ text: String(v) }]; }
+      };
+    }
+    function serializeMini(node) {
+      if (node.text !== undefined) return node.text;
+      const attrs = Object.entries(node.attrs).map(([k, v]) => `${k}="${v}"`).join(' ');
+      const open = attrs ? `<${node.tagName} ${attrs}>` : `<${node.tagName}>`;
+      return `${open}${node.children.map(serializeMini).join('')}</${node.tagName}>`;
+    }
+
+    globalThis.DOMParser = class {
+      parseFromString() {
+        const svgRoot = makeMiniXmlEl('svg');
+        svgRoot.setAttribute('viewBox', '0 0 400 300');
+        svgRoot.setAttribute('width', '400');
+        svgRoot.setAttribute('height', '300');
+        return {
+          documentElement: svgRoot,
+          getElementsByTagName: () => [],
+          createElementNS: (_ns, tag) => makeMiniXmlEl(tag),
+          createTextNode: (txt) => ({ text: String(txt) })
+        };
+      }
+    };
+    globalThis.XMLSerializer = class {
+      serializeToString(dom) { return serializeMini(dom.documentElement); }
+    };
+
+    const outSvg = PedigreeExport._addSvgLegend('<svg viewBox="0 0 400 300" width="400" height="300"></svg>', parsedLegend, 'TopRight', false);
+    assert.match(outSvg, /<tspan font-style="italic">CFTR<\/tspan> \(2 cases\)/, 'SVG legend italicizes gene symbol and keeps case count upright');
+    assert.match(outSvg, />Cystic fibrosis \(1 case\)<\/text>/, 'SVG legend keeps disorder name upright');
+  } finally {
+    globalThis.document.getElementById = prevGetById;
+    globalThis.document.createElement = prevCreateEl;
+    globalThis.DOMParser = prevDOMParser;
+    globalThis.XMLSerializer = prevXMLSerializer;
+  }
+});
+

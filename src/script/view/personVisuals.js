@@ -7,10 +7,46 @@ import { ChildlessBehaviorVisuals } from 'pedigree/view/abstractNodeVisuals';
 import PersonHoverbox from 'pedigree/view/personHoverbox';
 import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
-import { sector, moveTextFast, getTextMetrics } from 'pedigree/view/graphicHelpers';
+import { sector, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { testLabel as clinicalTestLabel, formatPersonTestsForChart, compactAge } from 'pedigree/model/clinicalData';
+import { testLabel as clinicalTestLabel, formatPersonTestEntriesForChart, compactAge } from 'pedigree/model/clinicalData';
 import { getLanguage, translate } from 'pedigree/i18n';
+
+function cancelLabelYAnim(label) {
+  if (label && label._shiftAnimId && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(label._shiftAnimId);
+    label._shiftAnimId = 0;
+  }
+}
+
+function animateLabelY(label, targetY) {
+  cancelLabelYAnim(label);
+  if (!label || !label.node) return;
+  var startY = (label.attrs && typeof label.attrs.y === 'number') ? label.attrs.y : (parseFloat(label.node.getAttribute('y')) || targetY);
+  if (Math.abs(targetY - startY) < 0.5 || typeof requestAnimationFrame !== 'function') {
+    moveTextFast(label, undefined, targetY);
+    return;
+  }
+  var startTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  var duration = 200;
+  var step = function (now) {
+    if (!label.node || !label.node.parentNode) {
+      label._shiftAnimId = 0;
+      return;
+    }
+    var t = ((typeof now === 'number' ? now : Date.now()) - startTime) / duration;
+    if (t >= 1) {
+      label._shiftAnimId = 0;
+      moveTextFast(label, undefined, targetY);
+      return;
+    }
+    if (t < 0) t = 0;
+    var eased = 1 - (1 - t) * (1 - t);
+    moveTextFast(label, undefined, startY + (targetY - startY) * eased);
+    label._shiftAnimId = requestAnimationFrame(step);
+  };
+  label._shiftAnimId = requestAnimationFrame(step);
+}
 
 /**
  * Class for organizing graphics for Person nodes.
@@ -864,7 +900,12 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     var shift = this._labelSelectionOffset();
     var labels = this.getLabels();
     for (var i = 0; i < labels.length; i++) {
-      labels[i].stop().animate({ 'y': labels[i].oy + shift }, 200, '>');
+      if (labels[i]._hasInlineTspans) {
+        labels[i].stop();
+        animateLabelY(labels[i], labels[i].oy + shift);
+      } else {
+        labels[i].stop().animate({ 'y': labels[i].oy + shift }, 200, '>');
+      }
     }
     if (this._labelsBox) {
       this._labelsBox.stop().animate({ 'y': this._labelsBox.oy + shift }, 200, '>');
@@ -880,7 +921,12 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     var labels = this.getLabels();
     var firstLable = this._childlessStatusLabel ? 1 : 0;
     for (var i = 0; i < labels.length; i++) {
-      labels[i].stop().animate({ 'y': labels[i].oy }, 200, '>');
+      if (labels[i]._hasInlineTspans) {
+        labels[i].stop();
+        animateLabelY(labels[i], labels[i].oy);
+      } else {
+        labels[i].stop().animate({ 'y': labels[i].oy }, 200, '>');
+      }
     }
     if (this._labelsBox) {
       this._labelsBox.stop().animate({ 'y': this._labelsBox.oy }, 200, '>');
@@ -1069,7 +1115,10 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
    * @method updateTestsLabel
    */
   updateTestsLabel: function () {
-    this._testsLabel && this._testsLabel.remove();
+    if (this._testsLabel) {
+      cancelLabelYAnim(this._testsLabel);
+      this._testsLabel.remove();
+    }
     this._testsLabel = null;
 
     var person = this.getNode();
@@ -1079,17 +1128,30 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
     var prefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '⧓ ' : '';
-    var lines = formatPersonTestsForChart(tests, {
+    var entries = formatPersonTestEntriesForChart(tests, {
       shortProtein: !!PedigreeEditorParameters.attributes.shortVariantLabels
     });
-    if (lines.length === 0) {
+    if (entries.length === 0) {
       this.drawLabels();
       return;
     }
-    var text = lines.map(function (line) { return this._wrapText(prefix + line, 24); }, this)
-      .join('\n');
+    var visualLines = [];
+    var lineGenes = [];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      var wrapped = this._wrapText(prefix + entry.text, 24).split('\n');
+      for (var w = 0; w < wrapped.length; w++) {
+        visualLines.push(wrapped[w]);
+        lineGenes.push((w === 0 && entry.gene) ? { prefix: prefix, gene: entry.gene } : null);
+      }
+    }
+    var text = visualLines.join('\n');
     this._testsLabel = editor.getPaper().text(this.getX(), this.getY(), text)
       .attr(PedigreeEditorParameters.attributes.testLabel || PedigreeEditorParameters.attributes.label);
+    if (this._testsLabel.node && lineGenes.some(Boolean)) {
+      italicizeGeneSpansOnSvgText(this._testsLabel.node, lineGenes);
+      this._testsLabel._hasInlineTspans = true;
+    }
     this._testsLabel.alignTop = true;
     this.drawLabels();
   },
@@ -1168,6 +1230,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       this._labelsBox.transform('');
     }
     for (var j = 0; j < labels.length; j++) {
+      cancelLabelYAnim(labels[j]);
       labels[j].stop();
       labels[j].transform('');
     }
@@ -1307,10 +1370,11 @@ PersonVisuals.addMethods(ChildlessBehaviorVisuals);
 
 PersonVisuals.getIndividualFullName = getIndividualFullName;
 PersonVisuals.formatIndividualName = formatIndividualName;
+PersonVisuals.italicizeGeneSpansOnSvgText = italicizeGeneSpansOnSvgText;
 if (typeof window !== 'undefined') {
   window.getIndividualFullName = getIndividualFullName;
   window.formatIndividualName = formatIndividualName;
 }
 
-export { getIndividualFullName, formatIndividualName };
+export { getIndividualFullName, formatIndividualName, italicizeGeneSpansOnSvgText };
 export default PersonVisuals;

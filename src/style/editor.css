@@ -1659,6 +1659,10 @@ body,
   cursor: pointer !important;
 }
 
+.gene-legend-box .disorder-name {
+  font-style: italic;
+}
+
 .condition-color-swatches {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

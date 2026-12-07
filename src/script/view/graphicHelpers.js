@@ -263,4 +263,42 @@ window.requestAnimFrame = (function(){
 })();
 
 
-export { sector, generateOrb, drawCornerCurve, drawLevelChangeCurve, findXInterceptGivenLineAndY, getElementHalfHeight, moveTextFast, getTextMetrics };
+/**
+ * Wraps the leading gene symbol of each line `<tspan>` in `<tspan font-style="italic">` while
+ * leaving Raphaël's line-level `x`/`dy` attributes and any variant/ISCN suffix upright.
+ */
+function italicizeGeneSpansOnSvgText(svgTextNode, lineGenes) {
+  if (!svgTextNode || !svgTextNode.childNodes || !Array.isArray(lineGenes)) return;
+  var doc = svgTextNode.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!doc || !doc.createElementNS) return;
+  var svgNs = 'http://www.w3.org/2000/svg';
+
+  var children = Array.prototype.slice.call(svgTextNode.childNodes);
+  for (var i = 0; i < children.length && i < lineGenes.length; i++) {
+    var meta = lineGenes[i];
+    var lineEl = children[i];
+    if (!meta || !meta.gene || !lineEl || lineEl.nodeType !== 1) continue;
+    var full = lineEl.textContent || '';
+    var pfx = meta.prefix || '';
+    var expected = pfx + meta.gene;
+    if (full.indexOf(expected) !== 0) continue;
+    var rest = full.slice(expected.length);
+    if (rest && rest.charAt(0) !== ' ') continue;
+
+    while (lineEl.firstChild) {
+      lineEl.removeChild(lineEl.firstChild);
+    }
+    if (pfx) {
+      lineEl.appendChild(doc.createTextNode(pfx));
+    }
+    var geneSpan = doc.createElementNS(svgNs, 'tspan');
+    geneSpan.setAttribute('font-style', 'italic');
+    geneSpan.appendChild(doc.createTextNode(meta.gene));
+    lineEl.appendChild(geneSpan);
+    if (rest) {
+      lineEl.appendChild(doc.createTextNode(rest));
+    }
+  }
+}
+
+export { sector, generateOrb, drawCornerCurve, drawLevelChangeCurve, findXInterceptGivenLineAndY, getElementHalfHeight, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText };
