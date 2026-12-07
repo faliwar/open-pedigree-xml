@@ -829,11 +829,46 @@ var PedigreeEditor = Class.create({
    * @method relayout
    */
   relayout: function () {
-    var changeSet = this.getGraph().relayout();
+    var graph = this.getGraph();
+    var view = this.getView();
+    var previous = graph.DG;
+    var previousScore = view.countLineCrossings();
+    var changeSet = graph.relayout();
     if (changeSet && changeSet.moved) {
-      this.getView().applyChanges(changeSet, false);
+      var baseline = graph.DG;
+      view.applyChanges(changeSet, false);
+      var bestScore = view.countLineCrossings();
+      var bestLayout = baseline;
+      if (previousScore < bestScore) {
+        bestScore = previousScore;
+        bestLayout = previous;
+      }
+      var couple = bestScore > 0 ? graph.findWidestSimpleCouple() : null;
+      if (couple) {
+        couple.parents.forEach(function(anchor) {
+          var candidate;
+          try {
+            candidate = graph.createCompactCoupleLayout(baseline, couple, anchor);
+          } catch (e) {
+            return;
+          }
+          graph.usePositionedLayout(candidate);
+          view.applyChanges(changeSet, false);
+          var score = view.countLineCrossings();
+          if (score < bestScore) {
+            bestScore = score;
+            bestLayout = candidate;
+          }
+        });
+      }
+      if (graph.DG !== bestLayout) {
+        graph.usePositionedLayout(bestLayout);
+        view.applyChanges(changeSet, false);
+      }
       this.getWorkspace().adjustSizeToScreen();
-      this.getActionStack().addState(null, null, this.getSaveLoadEngine().serialize());
+      if (bestLayout !== previous) {
+        this.getActionStack().addState(null, null, this.getSaveLoadEngine().serialize());
+      }
     }
   },
 

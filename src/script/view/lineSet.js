@@ -1,5 +1,3 @@
-import Helpers from 'pedigree/model/helpers';
-
 /**
  * LineSet is used to track existing lines in the graph and simplify line-crossing-line tracking
  *
@@ -10,6 +8,28 @@ var LineSet = Class.create({
   initialize: function() {
     this._lineCrossings   = {};  // { owner: {set of owners of lines crossing its lines} }
     this._lines           = [];  // array of sets {owner, x1, y1, x2, y2}
+  },
+
+  countCrossings: function () {
+    var seen = new Set();
+    var lines = [];
+    this._lines.forEach(function(line) {
+      var key = [line.owner, line.x1, line.y1, line.x2, line.y2].join(':');
+      if (!seen.has(key)) {
+        seen.add(key);
+        lines.push(line);
+      }
+    });
+    lines.sort(function(a, b) { return Math.min(a.x1, a.x2) - Math.min(b.x1, b.x2); });
+    var count = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var right = Math.max(lines[i].x1, lines[i].x2);
+      for (var j = i + 1; j < lines.length; j++) {
+        if (Math.min(lines[j].x1, lines[j].x2) > right) break;
+        if (lines[i].owner !== lines[j].owner && this._getLineCrossing(lines[i], lines[j])) count++;
+      }
+    }
+    return count;
   },
 
   replaceIDs: function( changedIdsSet ) {

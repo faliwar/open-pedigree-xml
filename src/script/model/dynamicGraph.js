@@ -1987,6 +1987,69 @@ DynamicPositionedGraph.prototype = {
     return { 'moved': movedNodes };
   },
 
+  /** Find a long union between two people on the same row who have no other partners. */
+  findWidestSimpleCouple: function () {
+    var dg = this.DG;
+    var graph = dg.GG;
+    var hidden = dg.getHiddenNodes();
+    var best = null;
+    var bestSpan = 0;
+    for (var rel = 0; rel <= graph.getMaxRealVertexId(); rel++) {
+      if (!graph.isRelationship(rel) || hidden[rel] || (graph.properties[rel] || {}).artLink) continue;
+      var parents = graph.getInEdges(rel);
+      if (parents.length !== 2 || !parents.every(function(p) {
+        return dg._isRealPerson(p) && !hidden[p] && dg.ranks[p] === dg.ranks[rel] && graph.getOutEdges(p).length === 1 &&
+          graph.getTwinGroupId(p) == null && !(graph.properties[p] || {}).artRole;
+      })) continue;
+
+      var left = Math.min(dg.order.vOrder[parents[0]], dg.order.vOrder[parents[1]]);
+      var right = Math.max(dg.order.vOrder[parents[0]], dg.order.vOrder[parents[1]]);
+      var row = dg.order.order[dg.ranks[rel]];
+      var peopleBetween = row.slice(left + 1, right).filter(function(v) {
+        return dg._isRealPerson(v) && !hidden[v];
+      }).length;
+      var span = Math.abs(dg.positions[parents[0]] - dg.positions[parents[1]]);
+      if (peopleBetween >= 6 && span > bestSpan) {
+        bestSpan = span;
+        best = { relationship: rel, parents: parents.slice() };
+      }
+    }
+    return best;
+  },
+
+  createCompactCoupleLayout: function (layout, couple, anchor) {
+    var candidate = Object.assign(Object.create(PositionedGraph.prototype), layout);
+    var original = layout.GG;
+    // The positioning heuristics can insert virtual segments. Give the
+    // candidate its own edges and width arrays so it can be discarded safely.
+    candidate.GG = Object.assign(new BaseGraph(), original, {
+      v: clone2DArray(original.v),
+      inedges: clone2DArray(original.inedges),
+      weights: original.weights.map(function(w) { return Object.assign({}, w); }),
+      type: original.type.slice(),
+      properties: original.properties.slice(),
+      vWidth: original.vWidth.slice()
+    });
+    candidate.ranks = layout.ranks.slice();
+    candidate.order = layout.order.copy();
+    var rel = couple.relationship;
+    var rank = layout.ranks[rel];
+    var other = couple.parents[0] === anchor ? couple.parents[1] : couple.parents[0];
+    var otherOnLeft = layout.order.vOrder[other] < layout.order.vOrder[anchor];
+    var row = layout.order.order[rank].filter(function(v) { return v !== rel && v !== other; });
+    row.splice(row.indexOf(anchor), 1, otherOnLeft ? other : anchor, rel, otherOnLeft ? anchor : other);
+    candidate.order.order[rank] = row;
+    row.forEach(function(v, i) { candidate.order.vOrder[v] = i; });
+    candidate.positions = candidate.position();
+    new Heuristics(candidate).improvePositioning();
+    return candidate;
+  },
+
+  usePositionedLayout: function (layout) {
+    this.DG = layout;
+    this._heuristics = new Heuristics(layout);
+  },
+
   clearAll: function() {
     var removedNodes = this._getAllNodes(1);  // all nodes from 1 and up
 
@@ -3888,9 +3951,141 @@ Heuristics.prototype = {
     timer.printSinceLast('=== Improvement runtime: ');
 
     this.DG.vertLevel = this.DG.positionVertically();
+    if (!ranksBefore) {
+      this._reduceLeafBranchCrossings(xcoord);
+    }
     this.DG.rankY     = this.DG.computeRankY(ranksBefore, rankYBefore);
 
     timer.printSinceLast('=== Vertical spacing runtime: ');
+  },
+
+  /**
+   * During a full layout, order terminal sibships by the visible origins of
+   * their descent lines. The slots stay fixed, so upper generations and
+   * people with their own relationships do not move in this pass.
+   */
+  _reduceLeafBranchCrossings: function (xcoord) {
+    var dg = this.DG;
+    var graph = dg.GG;
+    var positions = xcoord.xcoord;
+    var changes = [];
+
+    for (var rank = 2; rank < dg.maxRank; rank += 2) {
+      var hubs = dg.order.order[rank];
+      // Long edges and twin branches have different routing rules.
+      if (hubs.some(function(hub) { return graph.isVirtual(hub); })) continue;
+      var origins = new Map();
+      var routes = [];
+      var hasSpecialRoutes = false;
+
+      hubs.forEach(function(hub) {
+        var rel = graph.getInEdges(hub)[0];
+        var parents = graph.getParents(rel);
+        var children = graph.getOutEdges(hub);
+        if (xcoord.hidden[rel] || (graph.properties[rel] || {}).artLink ||
+            parents.some(function(parent) { return xcoord.hidden[parent]; }) ||
+            children.some(function(child) {
+              return !dg._isRealPerson(child) || xcoord.hidden[child] ||
+                graph.getTwinGroupId(child) != null || ((graph.properties[child] || {}).artLinks || []).length > 0;
+            })) {
+          hasSpecialRoutes = true;
+          return;
+        }
+        var visibleParents = parents.filter(dg._isRealPerson, dg);
+        if (!visibleParents.length) {
+          hasSpecialRoutes = true;
+          return;
+        }
+        var origin = positions[visibleParents.length === 1 ? visibleParents[0] : rel];
+        routes.push({ hub: hub, origin: origin, children: children });
+        if (children.every(function(child) { return graph.getOutEdges(child).length === 0; })) {
+          children.forEach(function(child) { origins.set(child, origin); });
+        }
+      });
+
+      if (hasSpecialRoutes || origins.size < 2) continue;
+      var row = dg.order.order[rank + 1];
+      var nextRow = row.slice();
+      // Relationships, virtual nodes, and families that continue below this
+      // row act as boundaries. Reuse slots of the same width within each run.
+      for (var start = 0; start < row.length;) {
+        if (!origins.has(row[start])) {
+          start++;
+          continue;
+        }
+        var end = start + 1;
+        while (end < row.length && origins.has(row[end]) &&
+            xcoord.halfWidth[row[end]] === xcoord.halfWidth[row[start]]) {
+          end++;
+        }
+        var sorted = row.slice(start, end).sort(function(a, b) {
+          return origins.get(a) - origins.get(b);
+        });
+        for (var i = 0; i < sorted.length; i++) nextRow[start + i] = sorted[i];
+        start = end;
+      }
+
+      if (nextRow.every(function(child, slot) { return row[slot] === child; })) continue;
+      var score = this._scoreChildRoutes(routes);
+      var slots = row.map(function(child) { return positions[child]; });
+      this._assignLeafRow(rank + 1, nextRow, slots);
+      changes.push({ rank: rank + 1, row: row, slots: slots, routes: routes, score: score });
+    }
+
+    if (!changes.length) return;
+    var previousLevels = dg.vertLevel;
+    dg.vertLevel = dg.positionVertically();
+    changes.forEach(function(change) {
+      var score = this._scoreChildRoutes(change.routes);
+      if (score.crossings > change.score.crossings ||
+          (score.crossings === change.score.crossings && score.span >= change.score.span)) {
+        this._assignLeafRow(change.rank, change.row, change.slots);
+        // Each descent band has its own levels. Restore the rejected band's
+        // levels alongside its horizontal placement.
+        dg.vertLevel.rankVerticalLevels[change.rank - 1] = previousLevels.rankVerticalLevels[change.rank - 1];
+        change.routes.forEach(function(route) {
+          dg.vertLevel.childEdgeLevel[route.hub] = previousLevels.childEdgeLevel[route.hub];
+        });
+      }
+    }, this);
+  },
+
+  _assignLeafRow: function (rank, row, positions) {
+    this.DG.order.order[rank] = row;
+    for (var i = 0; i < row.length; i++) {
+      this.DG.order.vOrder[row[i]] = i;
+      this.DG.positions[row[i]] = positions[i];
+    }
+  },
+
+  _scoreChildRoutes: function (routes) {
+    var dg = this.DG;
+    var lines = routes.map(function(route) {
+      var endpoints = route.children.map(function(child) { return dg.positions[child]; });
+      return {
+        start: route.origin,
+        endpoints: endpoints,
+        left: Math.min.apply(null, [route.origin].concat(endpoints)),
+        right: Math.max.apply(null, [route.origin].concat(endpoints)),
+        level: dg.vertLevel.childEdgeLevel[route.hub]
+      };
+    });
+    var crossings = 0;
+    var span = 0;
+    lines.forEach(function(line) {
+      span += line.right - line.left;
+      if (line.left === line.right) return;
+      var covers = function(x) { return line.left < x && x < line.right; };
+      lines.forEach(function(other) {
+        if (other === line) return;
+        if (other.level > line.level || other.left === other.right) {
+          if (covers(other.start)) crossings++;
+        } else if (other.level < line.level) {
+          other.endpoints.forEach(function(x) { if (covers(x)) crossings++; });
+        }
+      });
+    });
+    return { crossings: crossings, span: span };
   },
 
   /**

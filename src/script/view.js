@@ -29,6 +29,10 @@ var stableStringify = function (value) {
 
 var View = Class.create({
 
+  countLineCrossings: function () {
+    return this._lineSet.countCrossings();
+  },
+
   initialize: function () {
 
     this.preGenerateGraphics();

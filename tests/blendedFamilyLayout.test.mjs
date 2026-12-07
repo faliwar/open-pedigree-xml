@@ -14,6 +14,8 @@ globalThis.Class = {
 const { default: PedigreeImport } = await import('../src/script/model/import.js');
 const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
 const { default: DynamicPositionedGraph } = await import('../src/script/model/dynamicGraph.js');
+const { default: BaseGraph } = await import('../src/script/model/baseGraph.js');
+const { default: RelationshipTracker } = await import('../src/script/model/relationshipTracker.js');
 
 const ancestors = [
   'FAM grandfather 0 0 1 1',
@@ -80,4 +82,76 @@ test('routes the maternal branches without crossings when a half-uncle has a fam
   const id = name => GG.properties.findIndex(props => props?.externalID === name);
   assert.equal(pedigree.DG.edge_crossing(order, false, true), 0);
   assert.deepEqual(GG.getParents(id('cousin')).sort((a, b) => a - b), [id('halfUncleC'), id('aunt')].sort((a, b) => a - b));
+});
+
+test('keeps terminal descendants in the order of the visible descent stems after reorganizing', () => {
+  // A shared grandparent joins three branches. Two of the children have a
+  // couple as parents, and one of their fathers also has a single-parent branch.
+  const people = [
+    ['singleChild', 'father', null, 'F'],
+    ['partner0', null, null, 'F'],
+    ['coupleChild', 'father', 'cousin03', 'F'],
+    ['rootDad', null, null, 'M'],
+    ['parent0', 'rootDad', 'rootMom', 'M'],
+    ['partner2', null, null, 'F'],
+    ['father', 'parent2', 'partner2', 'M'],
+    ['parent2', 'rootDad', 'rootMom', 'M'],
+    ['partner1', null, null, 'F'],
+    ['cousin21', 'parent2', 'partner2', 'F'],
+    ['cousin01', 'parent0', 'partner0', 'F'],
+    ['cousin00', 'parent0', 'partner0', 'M'],
+    ['rootMom', null, null, 'F'],
+    ['cousin10', 'parent1', 'partner1', 'M'],
+    ['child21', null, 'cousin21', 'M'],
+    ['parent1', 'rootDad', 'rootMom', 'M'],
+    ['cousin23', 'parent2', 'partner2', 'F'],
+    ['cousin03', 'parent0', 'partner0', 'F'],
+    ['child23', null, 'cousin23', 'F'],
+    ['child01', 'father', 'cousin01', 'F'],
+    ['child00', 'cousin00', null, 'F']
+  ];
+  const base = new BaseGraph();
+  const ids = new Map(people.map(([name, , , gender]) => [
+    name, base._addVertex(null, BaseGraph.TYPE.PERSON, { externalID: name, gender }, base.defaultPersonNodeWidth)
+  ]));
+  const tracker = new RelationshipTracker(base, 1);
+  for (const [name, father, mother] of people) {
+    if (!father && !mother) continue;
+    const hub = father && mother
+      ? tracker.createOrGetChildhub(ids.get(mother), ids.get(father))
+      : tracker.createOrGetSingleParentChildhub(ids.get(father || mother));
+    base.addEdge(hub, ids.get(name), 1);
+  }
+  base.validate();
+
+  const pedigree = new DynamicPositionedGraph(new PositionedGraph(base));
+  assert.ok(pedigree.relayout().moved.length > 0);
+  const { GG, order } = pedigree.DG;
+  const singleChild = ids.get('singleChild');
+  const coupleChild = ids.get('coupleChild');
+  const father = ids.get('father');
+  const couple = GG.getProducingRelationship(coupleChild);
+  assert.ok(pedigree.getPosition(couple).x < pedigree.getPosition(father).x);
+  assert.ok(pedigree.getPosition(coupleChild).x < pedigree.getPosition(singleChild).x);
+  assert.ok(order.vOrder[coupleChild] < order.vOrder[singleChild]);
+  assert.deepEqual(GG.getParents(singleChild), [father]);
+  GG.validate();
+});
+
+test('trying a compact couple layout leaves the original order and family connections intact', () => {
+  const pedigree = buildPedigree(maternalFamily.concat(ancestors));
+  const baseline = pedigree.DG;
+  const relationship = baseline.GG.getProducingRelationship(0);
+  const parents = baseline.GG.getParents(relationship);
+  const orderBefore = baseline.order.order.map(row => row.slice());
+  const edgesBefore = baseline.GG.v.map(edges => edges.slice());
+  baseline.GG.vWidth[parents[0]] += 5;
+
+  const candidate = pedigree.createCompactCoupleLayout(baseline, { relationship, parents }, parents[0]);
+  assert.equal(pedigree.DG, baseline);
+  assert.deepEqual(baseline.order.order, orderBefore);
+  assert.deepEqual(baseline.GG.v, edgesBefore);
+  assert.deepEqual(candidate.GG.getParents(relationship).slice().sort(), parents.slice().sort());
+  assert.equal(candidate.GG.vWidth[parents[0]], baseline.GG.vWidth[parents[0]]);
+  candidate.GG.validate();
 });
