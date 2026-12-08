@@ -3982,6 +3982,9 @@ Heuristics.prototype = {
         var rel = graph.getInEdges(hub)[0];
         var parents = graph.getParents(rel);
         var children = graph.getOutEdges(hub);
+        // An entirely hidden descent route cannot cross a visible one.
+        // Keep partially visible routes on the conservative path below.
+        if (xcoord.hidden[rel] && children.every(function(child) { return xcoord.hidden[child]; })) return;
         if (xcoord.hidden[rel] || (graph.properties[rel] || {}).artLink ||
             parents.some(function(parent) { return xcoord.hidden[parent]; }) ||
             children.some(function(child) {

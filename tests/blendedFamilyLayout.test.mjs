@@ -84,7 +84,7 @@ test('routes the maternal branches without crossings when a half-uncle has a fam
   assert.deepEqual(GG.getParents(id('cousin')).sort((a, b) => a - b), [id('halfUncleC'), id('aunt')].sort((a, b) => a - b));
 });
 
-test('keeps terminal descendants in the order of the visible descent stems after reorganizing', () => {
+function buildTerminalDescendantPedigree() {
   // A shared grandparent joins three branches. Two of the children have a
   // couple as parents, and one of their fathers also has a single-parent branch.
   const people = [
@@ -124,7 +124,10 @@ test('keeps terminal descendants in the order of the visible descent stems after
   }
   base.validate();
 
-  const pedigree = new DynamicPositionedGraph(new PositionedGraph(base));
+  return { pedigree: new DynamicPositionedGraph(new PositionedGraph(base)), ids };
+}
+
+function assertTerminalDescendantOrder(pedigree, ids) {
   assert.ok(pedigree.relayout().moved.length > 0);
   const { GG, order } = pedigree.DG;
   const singleChild = ids.get('singleChild');
@@ -136,6 +139,34 @@ test('keeps terminal descendants in the order of the visible descent stems after
   assert.ok(order.vOrder[coupleChild] < order.vOrder[singleChild]);
   assert.deepEqual(GG.getParents(singleChild), [father]);
   GG.validate();
+}
+
+test('keeps terminal descendants in the order of the visible descent stems after reorganizing', () => {
+  const { pedigree, ids } = buildTerminalDescendantPedigree();
+  assertTerminalDescendantOrder(pedigree, ids);
+});
+
+test('reorganizes visible descent stems after collapsing an unrelated branch in the same generation', () => {
+  const { pedigree, ids } = buildTerminalDescendantPedigree();
+  const anchor = ids.get('cousin21');
+  const child = ids.get('child21');
+  const relationship = pedigree.DG.GG.getProducingRelationship(child);
+  const hiddenBefore = () => Object.keys(pedigree.DG.getHiddenNodes()).sort();
+
+  pedigree.setProperties(anchor, { ...pedigree.getProperties(anchor), collapsed: true });
+  assert.equal(pedigree.isHiddenBranch(anchor), false);
+  assert.equal(pedigree.isHiddenBranch(child), true);
+  assert.equal(pedigree.isHiddenBranch(relationship), true);
+  const collapsedNodes = hiddenBefore();
+
+  assertTerminalDescendantOrder(pedigree, ids);
+  assert.deepEqual(hiddenBefore(), collapsedNodes);
+  assert.equal(pedigree.getProperties(anchor).collapsed, true);
+  assert.deepEqual(pedigree.DG.GG.getParents(child), [anchor]);
+
+  pedigree.setProperties(anchor, { ...pedigree.getProperties(anchor), collapsed: false });
+  assert.equal(pedigree.isHiddenBranch(child), false);
+  assertTerminalDescendantOrder(pedigree, ids);
 });
 
 test('trying a compact couple layout leaves the original order and family connections intact', () => {
