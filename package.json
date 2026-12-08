@@ -28,5 +28,8 @@
     "webpack": "^5.113.0",
     "webpack-cli": "^7.3.2",
     "webpack-dev-server": "^6.2.0"
+  },
+  "dependencies": {
+    "pdfkit": "0.21.0"
   }
 }

@@ -1111,7 +1111,8 @@ function $w(string) {
   return string ? string.split(/\s+/) : [];
 }
 
-Array.from = $A;
+// Keep the native ES2015 API (including its map argument) when available.
+if (!Array.from) Array.from = $A;
 
 
 (function() {

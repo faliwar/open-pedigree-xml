@@ -53,6 +53,11 @@ module.exports = {
         ]
       },
       {
+        // PDFKit's small color profile must also work in the offline bundle.
+        test: /\.icc$/i,
+        type: 'asset/inline'
+      },
+      {
         test: /\.(png|svg|jpe?g|gif|eot|ttf|woff2?)$/i,
         type: 'asset/resource',
         generator: { filename: 'assets/[contenthash][ext][query]' }

@@ -1,7 +1,6 @@
 // Pedigree XML embedded in PDFs: standard embedded file (plain or compressed) and legacy comment.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import zlib from 'node:zlib';
 import { PEDIGREE_FILE_NAME, extractPedigreeXmlFromPdf, toBase64Utf8 } from '../src/script/model/pdfEmbed.js';
 
@@ -31,18 +30,20 @@ test('returns null for a PDF without pedigree data', async () => {
   assert.equal(await extractPedigreeXmlFromPdf(pdf), null);
 });
 
-test('round trip with the PDFKit build used by the application', async () => {
-  const require = createRequire(import.meta.url);
-  const PDFDocument = require('../public/vendor/pdfkit/pdfkit.standalone.js');
+test('round trip with the PDFKit browser entry and the OPX font registration', async () => {
+  const browserEntry = new URL('./pdfkit.browser.mjs', import.meta.resolve('pdfkit'));
+  const { default: PDFDocument, registerStdFonts } = await import(browserEntry);
+  const { registerPdfStandardFonts } = await import('../src/script/model/pdfFonts.js');
+  registerPdfStandardFonts(registerStdFonts);
+  const { toBlob } = await import('pdfkit/output');
   const doc = new PDFDocument({ compress: false });
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  const done = new Promise((resolve) => doc.on('end', resolve));
-  doc.text('pedigree');
+  const done = toBlob(doc);
+  doc.font('Helvetica-BoldOblique').text('pedigree');
   doc.file('data:application/xml;base64,' + toBase64Utf8(XML), { name: PEDIGREE_FILE_NAME, type: 'application/xml' });
   doc.end();
-  await done;
-  const pdf = new Uint8Array(Buffer.concat(chunks));
+  const blob = await done;
+  assert.equal(blob.type, 'application/pdf');
+  const pdf = new Uint8Array(await blob.arrayBuffer());
   assert.match(Buffer.from(pdf).toString('latin1'), /\/EmbeddedFiles/);
   assert.equal(await extractPedigreeXmlFromPdf(pdf), XML);
 });

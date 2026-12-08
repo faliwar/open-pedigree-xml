@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 
 globalThis.Class = globalThis.Class || {
   create(methods) {
@@ -151,8 +150,7 @@ test('collectUsedPedigreeSymbols detects rich clinical, relationship, twin, and 
 });
 
 test('measureSymbolLegend and drawSymbolLegend render all catalog symbols in PDFKit (color, B&W, and pt-BR) on a single page', async () => {
-  const require = createRequire(import.meta.url);
-  const PDFDocument = require('../public/vendor/pdfkit/pdfkit.standalone.js');
+  const { default: PDFDocument } = await import('pdfkit');
 
   for (const blackAndWhite of [false, true]) {
     const doc = new PDFDocument({
