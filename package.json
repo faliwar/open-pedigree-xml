@@ -10,9 +10,12 @@
   "scripts": {
     "start": "webpack serve --mode=development --open",
     "test": "node --import ./tests/setup.mjs --test \"tests/*.test.mjs\"",
-    "build": "webpack --mode=production",
-    "version": "npm run build && git add pedigree.min.js version.json src/script/llmInstructionsContent.js assets",
+    "build": "node scripts/build.cjs",
+    "version": "npm run build && git add pedigree.min.js pedigree.min.js.LICENSE.txt version.json src/script/llmInstructionsContent.js assets",
     "start-docker": "webpack serve --mode=development --host=0.0.0.0"
+  },
+  "engines": {
+    "node": ">=22.15.0"
   },
   "devDependencies": {
     "@babel/core": "^7.15.0",

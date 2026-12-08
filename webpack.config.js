@@ -1,6 +1,7 @@
 const webpack = require('webpack');
 const path = require('path');
 const TerserPlugin = require('terser-webpack-plugin');
+const appsScriptHtml = require('./scripts/apps-script-html.cjs');
 // XWiki's legacy styles refer to server-root assets that the standalone
 // editor does not vendor. Keep those URLs as-is instead of resolving them.
 const cssLoader = {
@@ -76,7 +77,7 @@ module.exports = {
     minimize: true,
     minimizer: [
       new TerserPlugin({
-        extractComments: false,
+        extractComments: true,
         terserOptions: {
           mangle: {
             reserved: ['$super'],
@@ -121,15 +122,19 @@ module.exports = {
           const path = require('path');
           const crypto = require('crypto');
           const distFile = path.resolve(__dirname, 'dist', 'pedigree.min.js');
+          const licenseFile = 'pedigree.min.js.LICENSE.txt';
           const targetFile = path.resolve(__dirname, 'pedigree.min.js');
           if (fs.existsSync(distFile)) {
+            const bundle = fs.readFileSync(distFile);
+            fs.writeFileSync(path.resolve(__dirname, 'dist', 'pedigree-js.html'), appsScriptHtml(bundle));
+            fs.copyFileSync(path.resolve(__dirname, 'dist', licenseFile), path.resolve(__dirname, licenseFile));
             fs.copyFileSync(distFile, targetFile);
-            console.log('\n[AutoCopyMinJsPlugin] Successfully copied dist/pedigree.min.js -> ./pedigree.min.js');
+            console.log('\n[AutoCopyMinJsPlugin] Updated pedigree.min.js and generated dist/pedigree-js.html');
 
             // Keep the static entry point's cache-busting manifest in sync with the
             // bundle. The URL in index.html changes automatically on every new build.
             const bundleHash = crypto.createHash('sha256')
-              .update(fs.readFileSync(distFile))
+              .update(bundle)
               .digest('hex')
               .slice(0, 12);
             const versionJson = JSON.stringify({ version: bundleHash }, null, 2) + '\n';

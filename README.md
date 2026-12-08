@@ -57,7 +57,7 @@ OPX (Open Pedigree X) is an enhanced fork of [Open Pedigree by PhenoTips](https:
 
 ### Local Development
 
-Use Node.js 22 or 24 with npm. The development server binds to loopback by default.
+Use Node.js 22.15 or later (Node.js 24 LTS recommended) with npm. The development server binds to loopback by default.
 
 ```bash
 git clone https://github.com/faliwar/open-pedigree-xml.git
@@ -67,9 +67,20 @@ npm start
 ```
 Open [http://localhost:9000/](http://localhost:9000/) in your browser.
 
+### Local Production Build
+
+The repository includes the compiled bundle. To regenerate it after changing the source:
+
+```bash
+npm ci --include=dev
+npm run build
+```
+
+`npm ci` replaces existing dependencies with the versions in `package-lock.json`, including Webpack 5. Run it again when the lockfile changes or the build reports a different Webpack version. The build updates `pedigree.min.js`, its license file, the asset files, and `version.json` in the repository root.
+
 ### Google Apps Script Deployment
 
-1. Run `npm ci && npm run build` to compile `pedigree.min.js`.
+1. Follow the local production build steps above to generate `dist/pedigree-js.html`.
 2. In your Apps Script editor, configure `index.html`:
 
 ```html
@@ -94,12 +105,13 @@ Open [http://localhost:9000/](http://localhost:9000/) in your browser.
 </html>
 ```
 
-3. Wrap each dependency in `<script>` tags inside separate HTML files:
+3. Wrap these dependencies in `<script>` tags inside separate HTML files:
    - `prototype-js.html` &larr; `public/vendor/prototype-1.7.3.js` (the patched copy from this repository)
    - `xwiki-js.html` &larr; `public/vendor/xwiki/xwiki-min.js`
    - `widgets-js.html` &larr; `public/vendor/phenotips/Widgets.js`
    - `datetime-js.html` &larr; `public/vendor/phenotips/DateTimePicker.js`
-   - `pedigree-js.html` &larr; `pedigree.min.js`
+
+   Copy `dist/pedigree-js.html` in full into the Apps Script file `pedigree-js.html`. Repeat this copy after each local build you want to deploy.
 
 4. Add `Code.gs`:
 
