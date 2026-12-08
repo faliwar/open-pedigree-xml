@@ -24,6 +24,7 @@ var LabelOptionsSelector = Class.create({
       PedigreeEditorParameters.attributes.showCommentsInLabel = saved.showComments !== undefined ? !!saved.showComments : true; // true by default
       PedigreeEditorParameters.attributes.showLabelPrefixes = !!saved.showPrefixes; // false by default
       PedigreeEditorParameters.attributes.showTestsInLabel = saved.showTests !== undefined ? !!saved.showTests : true; // true by default
+      PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel = !!saved.summarizeNegativeTests;
       PedigreeEditorParameters.attributes.showIdentifierInLabel = saved.showIdentifier !== undefined ? !!saved.showIdentifier : true; // true by default
       PedigreeEditorParameters.attributes.colorByDisorder = saved.colorByDisorder !== undefined ? !!saved.colorByDisorder : true; // true by default
       PedigreeEditorParameters.attributes.colorByGene = saved.colorByGene !== undefined ? !!saved.colorByGene : true; // true by default
@@ -48,6 +49,7 @@ var LabelOptionsSelector = Class.create({
     PedigreeEditorParameters.attributes.showCommentsInLabel = settings.showComments !== undefined ? !!settings.showComments : true;
     PedigreeEditorParameters.attributes.showLabelPrefixes = !!settings.showPrefixes;
     PedigreeEditorParameters.attributes.showTestsInLabel = settings.showTests !== undefined ? !!settings.showTests : true;
+    PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel = !!settings.summarizeNegativeTests;
     PedigreeEditorParameters.attributes.showIdentifierInLabel = settings.showIdentifier !== undefined ? !!settings.showIdentifier : true;
     PedigreeEditorParameters.attributes.showAncestryInLabel = !!settings.showAncestry;
     var colorByDisorder = settings.colorByDisorder !== undefined ? !!settings.colorByDisorder : true;
@@ -113,6 +115,10 @@ var LabelOptionsSelector = Class.create({
     var testsOpt = createOptionRow('cb-show-tests', 'Genetic tests',
       'Display each test result (e.g. BRCA1 c.68_69del P, MSH2 −) on tested individuals.',
       PedigreeEditorParameters.attributes.showTestsInLabel !== false);
+
+    var summarizeTestsOpt = createOptionRow('cb-summarize-negative-tests', 'Summarize normal/negative tests',
+      'Combine multiple normal or negative results into one line. Full results remain in the clinical test editor.',
+      PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel);
 
     var commentsOpt = createOptionRow('cb-show-comments', 'Comments',
       'Display free-text clinical notes or testing status (e.g. untested) on individuals.',
@@ -210,7 +216,7 @@ var LabelOptionsSelector = Class.create({
 
     optionsList.insert(nameCard);
     optionsList.insert(variantCard);
-    optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt]));
+    optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
     optionsList.insert(section('Chart', [colorDisorderOpt, colorGeneOpt, numberingOpt, inbreedingOpt]));
     mainDiv.insert(optionsList);
 
@@ -233,6 +239,7 @@ var LabelOptionsSelector = Class.create({
         showComments: commentsOpt.input.checked,
         showPrefixes: prefixesOpt.input.checked,
         showTests: testsOpt.input.checked,
+        summarizeNegativeTests: summarizeTestsOpt.input.checked,
         showAncestry: ancestryOpt.input.checked,
         colorByDisorder: colorDisorderOpt.input.checked,
         colorByGene: colorGeneOpt.input.checked
@@ -247,6 +254,7 @@ var LabelOptionsSelector = Class.create({
     genesOpt.input.observe('change', applyCurrentValues);
     commentsOpt.input.observe('change', applyCurrentValues);
     testsOpt.input.observe('change', applyCurrentValues);
+    summarizeTestsOpt.input.observe('change', applyCurrentValues);
     ancestryOpt.input.observe('change', applyCurrentValues);
     colorDisorderOpt.input.observe('change', applyCurrentValues);
     colorGeneOpt.input.observe('change', applyCurrentValues);

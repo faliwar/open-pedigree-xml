@@ -1,12 +1,20 @@
 const webpack = require('webpack');
 const path = require('path');
 const TerserPlugin = require('terser-webpack-plugin');
+// XWiki's legacy styles refer to server-root assets that the standalone
+// editor does not vendor. Keep those URLs as-is instead of resolving them.
+const cssLoader = {
+  loader: 'css-loader',
+  options: { url: { filter: (url) => !url.startsWith('/') } }
+};
 
 module.exports = {
   entry: './src/app.js',
 
   output: {
     filename: 'pedigree.min.js',
+    // Keep asset URLs relative, including when Apps Script inlines the bundle.
+    publicPath: '',
     path: path.resolve(__dirname, 'dist'),
   },
 
@@ -33,39 +41,42 @@ module.exports = {
         test: /\.css$/,
         use: [
           'style-loader',
-          'css-loader',
+          cssLoader,
         ]
       },
       {
         test: /\.scss$/,
         use: [
           'style-loader',
-          'css-loader',
+          cssLoader,
           'sass-loader',
         ]
       },
       {
-        test: /\.(png|svg|jpg|gif)$/,
-        use: [{
-         loader: 'file-loader',
-         options: {
-           outputPath: 'assets',
-           publicPath: 'assets',
-         }
-       }]
+        // PDFKit's small color profile must also work in the offline bundle.
+        test: /\.icc$/i,
+        type: 'asset/inline'
+      },
+      {
+        test: /\.(png|svg|jpe?g|gif|eot|ttf|woff2?)$/i,
+        type: 'asset/resource',
+        generator: { filename: 'assets/[contenthash][ext][query]' }
       }
     ]
   },
 
   devServer: {
-    contentBase: path.join(__dirname, '.'),
-    port: 9000
+    static: { directory: __dirname },
+    host: '127.0.0.1',
+    port: 9000,
+    devMiddleware: { publicPath: '/' }
   },
 
   optimization: {
     minimize: true,
     minimizer: [
       new TerserPlugin({
+        extractComments: false,
         terserOptions: {
           mangle: {
             reserved: ['$super'],
@@ -103,6 +114,9 @@ module.exports = {
         });
 
         compiler.hooks.afterEmit.tap('AutoCopyMinJsPlugin', (compilation) => {
+          // The dev server serves its own bundle in memory. Do not overwrite
+          // the checked-in production bundle, especially on a failed build.
+          if (compiler.options.mode !== 'production' || compilation.errors.length) return;
           const fs = require('fs');
           const path = require('path');
           const crypto = require('crypto');

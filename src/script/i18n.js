@@ -85,6 +85,9 @@ const translations = {
   'Equivocal': 'Equívoco', 'Not done': 'Não realizado', 'Edit…': 'Editar…', 'None recorded': 'Nenhum registro',
   'Genetic Test Results': 'Resultados de testes genéticos',
   'Display each test result (e.g. BRCA1 c.68_69del P, MSH2 −) on tested individuals.': 'Exibe cada resultado de teste (ex.: BRCA1 c.68_69del P, MSH2 −) nas pessoas testadas.',
+  'Summarize normal/negative tests': 'Resumir testes normais/negativos',
+  'Combine multiple normal or negative results into one line. Full results remain in the clinical test editor.': 'Agrupa resultados normais ou negativos em uma linha. Os resultados completos ficam no editor de testes clínicos.',
+  'normal/negative tests': 'normais/negativos',
   // Keyboard shortcuts
   'Shortcuts': 'Atalhos', 'Keyboard shortcuts': 'Atalhos de teclado', 'Tools': 'Ferramentas',
   'Person (under the mouse, or the proband)': 'Pessoa (sob o mouse, ou o probando)',

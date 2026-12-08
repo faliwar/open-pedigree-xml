@@ -1,17 +1,17 @@
-FROM docker.io/library/node:18
+FROM docker.io/library/node:22
 
 WORKDIR /usr/src/app
 
 COPY package*.json ./
 
-RUN npm install --production=false && npm cache clean --force
+RUN npm ci --include=dev && npm cache clean --force
 
 COPY . .
 
-RUN npm run build -- --display-error-details
+RUN npm run build
 
 # Copy static files into dist/ so serve can find them
-RUN cp index.html dist/ && cp -r public dist/
+RUN cp index.html manifest.webmanifest sw.js dist/ && cp -r assets public dist/
 
 RUN npm install -g serve@14
 

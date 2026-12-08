@@ -1,4 +1,5 @@
 import { translate } from 'pedigree/i18n';
+import { checkChromosomalSexDiscordance } from 'pedigree/model/iscnLookup';
 
 /**
  * Structured clinical data of a person: genetic/cytogenetic test results and diagnosis details.
@@ -633,6 +634,18 @@ var formatPersonTestEntriesForChart = function(tests, options) {
   if (!Array.isArray(tests) || !tests.length) return [];
   var slots = [];
   var groupsByLocus = {};
+  var summarizedCount = 0;
+
+  if (options && options.summarizeNegativeTests) {
+    var remaining = tests.filter(function(t) {
+      return !t || t.classification !== 'NEG' ||
+        (t.testType === 'cytogenetics' && checkChromosomalSexDiscordance(t.variant, options.gender, options.sexAtBirth));
+    });
+    if (tests.length - remaining.length > 1) {
+      summarizedCount = tests.length - remaining.length;
+      tests = remaining;
+    }
+  }
 
   tests.forEach(function(t) {
     t = t || {};
@@ -655,7 +668,7 @@ var formatPersonTestEntriesForChart = function(tests, options) {
     groupsByLocus[key].items.push(desc);
   });
 
-  return slots.map(function(slot) {
+  var entries = slots.map(function(slot) {
     if (!slot.grouped) return { gene: slot.gene || '', text: slot.text };
     var g = slot.group;
     if (g.items.length === 1) {
@@ -672,6 +685,10 @@ var formatPersonTestEntriesForChart = function(tests, options) {
     }).join(' / ');
     return { gene: g.locus, text: g.locus + ' ' + perAllele };
   }).filter(function(entry) { return !!entry.text; });
+  if (summarizedCount) {
+    entries.push({ gene: '', text: summarizedCount + ' ' + translate('normal/negative tests') });
+  }
+  return entries;
 };
 
 /**

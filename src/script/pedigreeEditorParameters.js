@@ -54,6 +54,7 @@ PedigreeEditorParameters.attributes = {
   showHPOInLabel: false,
   showGenesInLabel: false,
   showTestsInLabel: true,
+  summarizeNegativeTestsInLabel: false,
   showAncestryInLabel: false,
   showIdentifierInLabel: true,
   colorByDisorder: true,

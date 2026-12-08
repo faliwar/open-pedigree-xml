@@ -57,17 +57,19 @@ OPX (Open Pedigree X) is an enhanced fork of [Open Pedigree by PhenoTips](https:
 
 ### Local Development
 
+Use Node.js 22 or 24 with npm. The development server binds to loopback by default.
+
 ```bash
 git clone https://github.com/faliwar/open-pedigree-xml.git
 cd open-pedigree-xml
-npm install
+npm ci
 npm start
 ```
 Open [http://localhost:9000/](http://localhost:9000/) in your browser.
 
 ### Google Apps Script Deployment
 
-1. Run `npm install && npm run build` to compile `pedigree.min.js`.
+1. Run `npm ci && npm run build` to compile `pedigree.min.js`.
 2. In your Apps Script editor, configure `index.html`:
 
 ```html
@@ -77,7 +79,7 @@ Open [http://localhost:9000/](http://localhost:9000/) in your browser.
     <meta charset="UTF-8">
     <base target="_top">
     <title>OPX · Pedigree editor</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/prototype/1.7.3/prototype.js"></script>
+    <?!= include('prototype-js'); ?>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/scriptaculous/1.9.0/effects.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/scriptaculous/1.9.0/dragdrop.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/scriptaculous/1.9.0/slider.js"></script>
@@ -93,6 +95,7 @@ Open [http://localhost:9000/](http://localhost:9000/) in your browser.
 ```
 
 3. Wrap each dependency in `<script>` tags inside separate HTML files:
+   - `prototype-js.html` &larr; `public/vendor/prototype-1.7.3.js` (the patched copy from this repository)
    - `xwiki-js.html` &larr; `public/vendor/xwiki/xwiki-min.js`
    - `widgets-js.html` &larr; `public/vendor/phenotips/Widgets.js`
    - `datetime-js.html` &larr; `public/vendor/phenotips/DateTimePicker.js`

@@ -393,4 +393,23 @@ test('formatPersonTestEntriesForChart separates HGNC gene symbols for italic cha
   ]);
 });
 
+test('chart can summarize multiple negative tests while keeping findings and discordant ISCN visible', () => {
+  const tests = normalizeTests([
+    { testType: 'cytogenetics', variant: 'arr(1-22,X)x2', classification: 'NEG' },
+    { testType: 'cytogenetics', variant: '46,XX', classification: 'NEG' },
+    { gene: 'MECP2', classification: 'NEG' },
+    { testType: 'cytogenetics', variant: '46,XY', classification: 'NEG' },
+    { gene: 'CFTR', variant: 'c.1521_1523del', classification: 'P' },
+    { gene: 'CFTR', variant: 'c.350G>A', classification: 'VUS' },
+    { gene: 'BRCA1', classification: 'DECLINED' }
+  ]);
+  const before = structuredClone(tests);
+  const options = { summarizeNegativeTests: true, gender: 'M', sexAtBirth: 'AFAB' };
 
+  assert.deepEqual(formatPersonTestsForChart(tests, options), [
+    '46,XY', 'CFTR c.1521_1523del P / c.350G>A VUS', 'BRCA1 declined', '3 normal/negative tests'
+  ]);
+  assert.deepEqual(tests, before);
+  assert.deepEqual(formatPersonTestsForChart(tests.slice(2, 3), options), ['MECP2 −']);
+  assert.deepEqual(formatPersonTestsForChart(tests.slice(0, 3)), ['arr(1-22,X)x2 −', '46,XX', 'MECP2 −']);
+});

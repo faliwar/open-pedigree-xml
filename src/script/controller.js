@@ -232,6 +232,7 @@ var Controller = Class.create({
     var reconcileTwinSex = false;
     var needUpdateAncestors = false;
     var needRelayout = false;
+    var branchOnlyRelayout = false;
     var needUpdateRelationship = false;
     var needUpdateAllRelationships = false;
 
@@ -385,8 +386,9 @@ var Controller = Class.create({
         }
 
         if (propertySetFunction == 'setCollapsed') {
-          // hiding or showing a branch changes how much room it takes: arrange the chart again
+          // Hiding or showing a branch changes how much room it takes.
           needRelayout = true;
+          branchOnlyRelayout = Object.keys(properties).length === 1;
         }
 
         if (propertySetFunction == 'setLostContact' || propertySetFunction == 'setProband') {
@@ -430,7 +432,7 @@ var Controller = Class.create({
     if (needRelayout) {
       var relayoutChanges = editor.getGraph().relayout();
       if (relayoutChanges && relayoutChanges.moved) {
-        editor.getView().applyChanges(relayoutChanges, false);
+        editor.getView().applyChanges(relayoutChanges, false, branchOnlyRelayout);
         editor.getWorkspace().adjustSizeToScreen();
       }
     }

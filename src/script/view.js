@@ -29,6 +29,10 @@ var stableStringify = function (value) {
 
 var View = Class.create({
 
+  countLineCrossings: function () {
+    return this._lineSet.countCrossings();
+  },
+
   initialize: function () {
 
     this.preGenerateGraphics();
@@ -445,7 +449,7 @@ var View = Class.create({
       (graph.isRelationship(id) ? relationships : persons).push(id);
     }
     if (persons.length == 0 && relationships.length == 0) {
-      return;
+      return false;
     }
     var i;
     for (i = 0; i < persons.length; i++) {
@@ -463,6 +467,7 @@ var View = Class.create({
       }
     }
     this.applyChanges({ 'moved': allRelationships }, false);
+    return true;
   },
 
   /** The node's data changed: its drawing no longer matches the data it was created from */
@@ -827,7 +832,7 @@ var View = Class.create({
     });
   },
 
-  applyChanges: function (changeSet, markNew) {
+  applyChanges: function (changeSet, markNew, branchOnlyRelayout) {
     // applies change set of the form {"new": {list of nodes}, "moved": {list of nodes} }
 
     var timer = new Timer();
@@ -1014,8 +1019,16 @@ var View = Class.create({
 
       timer.printSinceLast('=== New persons runtime: ');
 
-      for (var i = 0; i < movedRelationships.length; i++) {
-        this.moveNode(movedRelationships[i]);
+      // A branch-only relayout keeps the same nodes and relationships. After
+      // moving people, sync their visibility before drawing lines: that sync
+      // already redraws every relationship when any node changes visibility.
+      var checkedBranchVisibility = branchOnlyRelayout && !changeSet.new.length &&
+        !changeSet.removed.length && !changeSet.removedInternally.length;
+      var redrewRelationships = checkedBranchVisibility && this._syncBranchVisibility();
+      if (!redrewRelationships) {
+        for (var i = 0; i < movedRelationships.length; i++) {
+          this.moveNode(movedRelationships[i]);
+        }
       }
 
       timer.printSinceLast('=== Move rels runtime: ');
@@ -1052,8 +1065,10 @@ var View = Class.create({
         }
       }
 
-      // nodes of branches that were just hidden or shown are drawn again
-      this._syncBranchVisibility();
+      // Other edits still sync visibility after applying their changes.
+      if (!checkedBranchVisibility) {
+        this._syncBranchVisibility();
+      }
       this._syncLegends();
 
       timer.printSinceLast('=== highlight & update handles runtime: ');

@@ -1,6 +1,7 @@
-import PDFDocument from 'vendor/pdfkit/pdfkit.standalone';
+import PDFDocument, { registerStdFonts } from 'pdfkit';
+import { registerPdfStandardFonts } from './pdfFonts';
 import SVGtoPDF from 'vendor/pdfkit/svg-to-pdfkit';
-import blobStream from 'vendor/pdfkit/blob-stream';
+import { toBlob } from 'pdfkit/output';
 import GA4GHFHIRConverter from 'pedigree/GA4GHFHIRConverter';
 import InvitaeConverter from 'pedigree/InvitaeConverter';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
@@ -1133,6 +1134,8 @@ PedigreeExport.copyAsPNG = function (pedigree, privacySetting = 'all', options =
   return navigator.clipboard.write([item]).then(function () { return png; });
 };
 
+registerPdfStandardFonts(registerStdFonts);
+
 PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSize = 'A4', layout = 'landscape', legendPos = 'TopRight', embedXML = false, showNumbers = false, includeHeader = true, blackAndWhite = false, includeSymbolLegend = false) {
   var pedigreeImage = PedigreeExport.exportAsSVG(pedigree, privacySetting);
   pedigreeImage = PedigreeExport._processPdfSvg(pedigreeImage, showNumbers);
@@ -1154,9 +1157,9 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
   // Margins 0 prevents PDFKit from adding accidental extra pages when elements are near margins
   let doc = new PDFDocument({ compress: compress, size: pageSize, layout: layout, margins: { top: 0, bottom: 0, left: 0, right: 0 } });
 
-  let stream = doc.pipe(blobStream());
-  stream.on('finish', function () {
-    let blob = stream.toBlob('application/pdf');
+  // The current PDFKit browser build emits Uint8Array chunks. Use its
+  // supported collector instead of the legacy Buffer-only blob stream.
+  toBlob(doc).then(function (blob) {
     if (embeddedXml !== null) {
       // legacy copy as a trailing comment, read by earlier versions of the editor
       let finalBlob = new Blob([blob, '\n% PedigreeXML: ', toBase64Utf8(embeddedXml)], { type: 'application/pdf' });
@@ -1164,6 +1167,9 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
     } else {
       saveAs(blob, 'open-pedigree.pdf');
     }
+  }).catch(function (err) {
+    console.error('Could not create the PDF:', err);
+    window.alert(translate('Could not create the PDF.'));
   });
 
   let headingCount = legend.length;

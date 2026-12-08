@@ -1,7 +1,5 @@
 import Disorder from 'pedigree/disorder';
 import HPOTerm from 'pedigree/hpoTerm';
-import Helpers from 'pedigree/model/helpers';
-import GraphicHelpers from 'pedigree/view/graphicHelpers';
 import AgeCalc from 'pedigree/view/ageCalc';
 import { translate } from 'pedigree/i18n';
 import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';

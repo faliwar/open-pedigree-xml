@@ -544,8 +544,6 @@ test('SearchPanel ("Find people") places "Name, ID or comment" first and selects
 
 test('italicizeGeneSpansOnSvgText wraps only gene symbols in italic <tspan> and renders Helvetica-Oblique in PDF', async () => {
   const fs = await import('node:fs');
-  const { createRequire } = await import('node:module');
-  const require = createRequire(import.meta.url);
   const { italicizeGeneSpansOnSvgText } = await import('../src/script/view/graphicHelpers.js');
 
   function makeSvgNode(tag, text = '') {
@@ -622,8 +620,8 @@ test('italicizeGeneSpansOnSvgText wraps only gene symbols in italic <tspan> and 
   assert.equal(line3.textContent, '⧓\u00A046,XX');
 
   // Verify SVGtoPDF maps nested <tspan font-style="italic"> to Helvetica-Oblique while suffix uses regular Helvetica
-  const PDFDocument = require('../public/vendor/pdfkit/pdfkit.standalone.js');
-  const SVGtoPDF = require('../public/vendor/pdfkit/svg-to-pdfkit.js');
+  const { default: PDFDocument } = await import('pdfkit');
+  const { default: SVGtoPDF } = await import('../public/vendor/pdfkit/svg-to-pdfkit.js');
   const doc = new PDFDocument({ compress: false, size: 'A4' });
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));

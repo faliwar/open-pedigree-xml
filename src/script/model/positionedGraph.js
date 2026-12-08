@@ -86,12 +86,43 @@ PositionedGraph.prototype = {
 
     var timer = new Timer();
 
-    // 1)
-    this.ranks = this.rank(baseG, suggestedRanks);
-
-    this.maxRank = Math.max.apply(null, this.ranks);
+    var initialRanks = this.rank(baseG, suggestedRanks);
 
     timer.printSinceLast('=== Ranking runtime: ');
+
+    var hasBlendedFamilies = this._orderVertices(baseG, initialRanks, true);
+    // Re-ranking can introduce crossings that were invisible during the search.
+    // If there are any left, compare against the usual rootless-partner ordering.
+    if (hasBlendedFamilies) {
+      var crossings = this.edge_crossing(this.order, false, true);
+      if (crossings > 0) {
+        var blendedLayout = { GG: this.GG, ranks: this.ranks, maxRank: this.maxRank, order: this.order };
+        this._orderVertices(baseG, initialRanks, false);
+        if (crossings <= this.edge_crossing(this.order, false, true)) {
+          Object.assign(this, blendedLayout);
+        }
+      }
+    }
+    timer.printSinceLast('=== Ordering and re-ranking runtime: ');
+
+    var ancestors = this.findAllAncestors();
+    this.ancestors = ancestors.ancestors;
+    this.consangr = ancestors.consangr;
+    timer.printSinceLast('=== Ancestors runtime: ');
+
+    this.positions = this.position();
+    timer.printSinceLast('=== Positioning runtime: ');
+
+    if (performVerticalPositioning) {
+      this.vertLevel = this.positionVertically();
+      this.rankY = this.computeRankY();
+      timer.printSinceLast('=== Vertical spacing runtime: ');
+    }
+  },
+
+  _orderVertices: function(baseG, initialRanks, keepBlendedFamilies) {
+    this.ranks = initialRanks.slice();
+    this.maxRank = Math.max.apply(null, this.ranks);
 
     // 1.1)
     // ordering algorithms needs all edges to connect nodes on neighbouring ranks only;
@@ -99,7 +130,7 @@ PositionedGraph.prototype = {
     // "virtual" nodes on intermediate ranks, and the resulting graph is use in all
     // further algorithms
     this.GG = baseG.makeGWithSplitMultiRankEdges(this.ranks);
-
+    var blendedRelationships = keepBlendedFamilies ? this.relationshipsInBlendedFamilies() : new Set();
 
     // 1.2)
     // twins should always be next to each other. The easiest and fastest way to accomodate that is by
@@ -107,12 +138,7 @@ PositionedGraph.prototype = {
     // the group connect to. This reduces the size of the graph and keeps twins together
     var disconnectedTwins = this.disconnectTwins();
 
-    // 2)
-    timer.restart();
-
-    this.order = this.ordering(this.maxInitOrderingBuckets, this.maxOrderingIterations, disconnectedTwins);
-
-    timer.printSinceLast('=== Ordering runtime: ');
+    this.order = this.ordering(this.maxInitOrderingBuckets, this.maxOrderingIterations, disconnectedTwins, blendedRelationships);
 
     // 2.1)
     // once ordering is known need to re-rank relationship nodes to be on the same level as the
@@ -127,25 +153,7 @@ PositionedGraph.prototype = {
     // order; put them (and their children) in the order of their parents
     this.orderSingleParentRelsByParent();
 
-    // 2.2)
-    var ancestors = this.findAllAncestors();
-
-    this.ancestors = ancestors.ancestors;
-    this.consangr  = ancestors.consangr;
-
-    timer.printSinceLast('=== Ancestors + re-ranking runtime: ');
-
-    // 3)
-    this.positions = this.position();
-
-    timer.printSinceLast('=== Positioning runtime: ');
-
-    // 4)
-    if (performVerticalPositioning) {
-      this.vertLevel = this.positionVertically();
-      this.rankY     = this.computeRankY();
-      timer.printSinceLast('=== Vertical spacing runtime: ');
-    }
+    return blendedRelationships.size > 0;
   },
 
   //=[rank]============================================================================
@@ -403,7 +411,7 @@ PositionedGraph.prototype = {
 
 
   //=[ordering]========================================================================
-  ordering: function(maxInitOrderingBuckets, maxOrderingIterations, disconnectedTwins) {
+  ordering: function(maxInitOrderingBuckets, maxOrderingIterations, disconnectedTwins, blendedRelationships) {
     if (this.GG.v.length == 0) {
       return new Ordering([],[]);
     }  // empty graph
@@ -418,7 +426,7 @@ PositionedGraph.prototype = {
     //  partner once everything else is positioned, and removing nodes speed all the graph-traversal & edge-cross-computation algorithms)
     var leafAndRootlessInfo = this.GG.getLeafAndParentlessNodes();
 
-    var rootlessPartners = this.findAllRootlessPartners(leafAndRootlessInfo);
+    var rootlessPartners = this.findAllRootlessPartners(leafAndRootlessInfo, blendedRelationships);
     this.disconnectRootlessPartners(rootlessPartners);
 
     var leafSiblings = this.findLeafSiblings(leafAndRootlessInfo);
@@ -557,17 +565,61 @@ PositionedGraph.prototype = {
     return best;
   },
 
-  findAllRootlessPartners: function (leafAndRootlessInfo) {
+  relationshipsInBlendedFamilies: function () {
+    var graph = this.GG;
+    var familyParents = new Map();
+    var familyCount = [];
+    for (var rel = 0; rel <= graph.getMaxRealVertexId(); rel++) {
+      if (!graph.isRelationship(rel) || (graph.properties[rel] || {}).artLink) {
+        continue;
+      }
+      var parents = graph.getInEdges(rel);
+      if (parents.length !== 2 || !parents.every(this._isRealPerson, this)) {
+        continue;
+      }
+      var children = graph.getOutEdges(graph.getRelationshipChildhub(rel));
+      if (!children.some(this._isRealPerson, this)) {
+        continue;
+      }
+      familyParents.set(rel, parents);
+      parents.forEach(function(parent) {
+        familyCount[parent] = (familyCount[parent] || 0) + 1;
+      });
+    }
+
+    var parentsWithOtherFamilies = new Set();
+    familyParents.forEach(function(parents) {
+      if (parents.every(function(parent) { return familyCount[parent] > 1; })) {
+        parents.forEach(function(parent) { parentsWithOtherFamilies.add(parent); });
+      }
+    });
+
+    var relationships = new Set();
+    familyParents.forEach(function(parents, rel) {
+      if (parents.some(function(parent) { return parentsWithOtherFamilies.has(parent); })) {
+        relationships.add(rel);
+      }
+    });
+    return relationships;
+  },
+
+  findAllRootlessPartners: function (leafAndRootlessInfo, blendedRelationships) {
     // finds all people without parents which are only connected to one non-rootless node.
     // we know it should be placed right next to that partner in any optimal ordering
 
     var rootlessPartners = {};
+    // When both parents have children with other partners, the side chosen for
+    // each additional partner affects the whole arrangement. Keep these families
+    // in the ordering search so the reconnection heuristic cannot split the couple.
 
     for (var i = 0; i < leafAndRootlessInfo.parentlessNodes.length; i++) {
       var v = leafAndRootlessInfo.parentlessNodes[i];
 
-      if ( this.GG.getOutEdges(v).length == 1 && this.GG.getOutEdges(v).length > 0) {
+      if ( this.GG.getOutEdges(v).length == 1 ) {
         var relationShipNode = this.GG.getOutEdges(v)[0];
+        if (blendedRelationships.has(relationShipNode)) {
+          continue;
+        }
 
         var parents = this.GG.getInEdges(relationShipNode);
 

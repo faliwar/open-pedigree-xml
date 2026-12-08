@@ -3,6 +3,7 @@ import { sexOfProperties, canShareSex } from 'pedigree/model/twinSex';
 import { ChildlessBehavior } from 'pedigree/view/abstractNode';
 import AbstractPerson from 'pedigree/view/abstractPerson';
 import PersonVisuals from 'pedigree/view/personVisuals';
+import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import HPOTerm from 'pedigree/hpoTerm';
 import Disorder from 'pedigree/disorder';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
@@ -424,6 +425,14 @@ var Person = Class.create(AbstractPerson, {
       return;
     }
     this._lostContact = lostContact;
+  },
+
+  setGender: function ($super, gender) {
+    var previous = this.getGender();
+    $super(gender);
+    if (previous !== this.getGender() && PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel) {
+      this.getGraphics().updateTestsLabel();
+    }
   },
 
   /**

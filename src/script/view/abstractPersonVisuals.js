@@ -1,6 +1,5 @@
 import PedigreeEditor from 'pedigree/pedigree';
 import AbstractNodeVisuals from 'pedigree/view/abstractNodeVisuals';
-import GraphicHelpers from 'pedigree/view/graphicHelpers';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 
 /**

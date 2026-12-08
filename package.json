@@ -8,29 +8,28 @@
     "url": "git+https://github.com/faliwar/open-pedigree-xml.git"
   },
   "scripts": {
-    "start": "webpack-dev-server --mode=development --open",
+    "start": "webpack serve --mode=development --open",
     "test": "node --import ./tests/setup.mjs --test \"tests/*.test.mjs\"",
-    "build": "webpack --mode=production && powershell -Command \"Copy-Item -Path dist\\pedigree.min.js -Destination .\\ -Force; New-Item -ItemType Directory -Force -Path assets; if (Test-Path dist\\assets) { Copy-Item -Path dist\\assets\\* -Destination assets\\ -Recurse -Force }\"",
+    "build": "webpack --mode=production",
     "version": "npm run build && git add pedigree.min.js version.json src/script/llmInstructionsContent.js assets",
-    "start-docker": "webpack-dev-server --mode=production --output-public-path=dist --host=0.0.0.0"
+    "start-docker": "webpack serve --mode=development --host=0.0.0.0"
   },
   "devDependencies": {
     "@babel/core": "^7.15.0",
     "@babel/preset-env": "^7.15.0",
     "@fortawesome/fontawesome-free": "^5.15.4",
-    "babel-loader": "^8.2.2",
-    "css-loader": "^3.6.0",
-    "eslint": "^5.0.0",
-    "file-loader": "^1.1.11",
-    "html-webpack-plugin": "^3.2.0",
-    "mini-css-extract-plugin": "^0.9.0",
+    "babel-loader": "^10.0.0",
+    "css-loader": "^7.1.5",
     "raphael": "^2.3.0",
     "sass": "^1.50.0",
-    "sass-loader": "^7.0.1",
-    "style-loader": "^0.21.0",
-    "terser-webpack-plugin": "^2.3.8",
-    "webpack": "^4.46.0",
-    "webpack-cli": "^3.3.12",
-    "webpack-dev-server": "^3.11.2"
+    "sass-loader": "^16.0.0",
+    "style-loader": "^4.0.0",
+    "terser-webpack-plugin": "^5.6.1",
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.2",
+    "webpack-dev-server": "^6.2.0"
+  },
+  "dependencies": {
+    "pdfkit": "0.21.0"
   }
 }
