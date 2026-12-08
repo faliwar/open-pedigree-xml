@@ -57,17 +57,19 @@ OPX (Open Pedigree X) is an enhanced fork of [Open Pedigree by PhenoTips](https:
 
 ### Local Development
 
+Use Node.js 22 or 24 with npm. The development server binds to loopback by default.
+
 ```bash
 git clone https://github.com/faliwar/open-pedigree-xml.git
 cd open-pedigree-xml
-npm install
+npm ci
 npm start
 ```
 Open [http://localhost:9000/](http://localhost:9000/) in your browser.
 
 ### Google Apps Script Deployment
 
-1. Run `npm install && npm run build` to compile `pedigree.min.js`.
+1. Run `npm ci && npm run build` to compile `pedigree.min.js`.
 2. In your Apps Script editor, configure `index.html`:
 
 ```html
