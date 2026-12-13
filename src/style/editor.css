@@ -4920,6 +4920,69 @@ div.suggestItems .hide-button-wrapper {
   margin-top: 4px;
 }
 
+.menu-box .ancestry-suggestions {
+  margin-top: 6px;
+  padding: 6px 7px;
+  border-radius: 6px;
+  background: #F8FAFC;
+  border: 1px dashed #CBD5E1;
+}
+
+.menu-box .ancestry-suggestions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.menu-box .ancestry-suggestions-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.menu-box .ancestry-import-all {
+  padding: 1px 7px;
+  border: 1px solid #93C5FD;
+  border-radius: 999px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.menu-box .ancestry-import-all:hover {
+  background: #DBEAFE;
+  border-color: #60A5FA;
+}
+
+.menu-box .ancestry-suggestion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.menu-box .ancestry-suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px dashed #7DD3FC;
+  background: #F0F9FF;
+  color: #0369A1;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.menu-box .ancestry-suggestion-chip:hover {
+  background: #E0F2FE;
+  border-style: solid;
+  border-color: #38BDF8;
+}
+
 /* ===== Pedigree appears with a short fade after loading ===== */
 #canvas.canvas-reveal>svg {
   animation: canvasReveal 0.22s ease-out;
