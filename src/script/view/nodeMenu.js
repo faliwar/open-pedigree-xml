@@ -5,6 +5,7 @@ import { translate } from 'pedigree/i18n';
 import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
 import { showVariantInfoCard, closeVariantInfoCard, canShowTestInfoCard } from 'pedigree/view/variantInfoCard';
 import { checkChromosomalSexDiscordance, formatSexDiscordanceWarning } from 'pedigree/model/iscnLookup';
+import { suggestAncestryFromAncestors, formatAncestrySuggestionHint } from 'pedigree/model/ancestryInheritance';
 
 /**
  * NodeMenu is a UI Element containing options for AbstractNode elements
@@ -986,7 +987,14 @@ var NodeMenu = Class.create({
       chips._onRemove = function(value) {
         commit(current().filter(function(a) { return a !== value; }));
       };
-      result.inputsContainer.insert(chips).insert(select).insert(other);
+      var suggestions = new Element('div', {'class' : 'ancestry-suggestions'});
+      suggestions.hide();
+      suggestions._onAdd = function(list) {
+        if (list && list.length) {
+          commit(current().concat(list));
+        }
+      };
+      result.inputsContainer.insert(chips).insert(select).insert(other).insert(suggestions);
       return result;
     },
     // Read-only computed value (e.g. Wright's F of a couple's children) with an optional hint
@@ -1353,6 +1361,55 @@ var NodeMenu = Class.create({
         }
       });
       select.insert(new Element('option', {'value' : '__other'}).update(translate('Other (type)…')));
+
+      var suggestionsBox = container.down('.ancestry-suggestions');
+      if (suggestionsBox) {
+        suggestionsBox.update('');
+        suggestionsBox.hide();
+        var target = this.targetNode;
+        var graph = (typeof editor !== 'undefined' && editor && editor.getGraph) ? editor.getGraph() : null;
+        if (target && graph && typeof target.getID === 'function') {
+          var targetId = target.getID();
+          var view = (editor.getView && editor.getView()) || null;
+          var suggested = suggestAncestryFromAncestors(graph, targetId, {
+            getAncestry: function(id) {
+              if (id === targetId) return values;
+              var n = (view && view.getNode) ? view.getNode(id) : null;
+              return (n && n.getAncestry) ? n.getAncestry() : null;
+            }
+          });
+          if (suggested.length > 0) {
+            var head = new Element('div', {'class' : 'ancestry-suggestions-head'});
+            head.insert(new Element('span', {'class' : 'ancestry-suggestions-label'}).update(translate('From ancestors:').escapeHTML()));
+            if (suggested.length > 1) {
+              var importAllBtn = new Element('button', {'type' : 'button', 'class' : 'ancestry-import-all'}).update(translate('Import all').escapeHTML());
+              importAllBtn.observe('click', function(e) {
+                e.stop();
+                suggestionsBox._onAdd && suggestionsBox._onAdd(suggested.map(function(item) { return item.ancestry; }));
+              });
+              head.insert(importAllBtn);
+            }
+            suggestionsBox.insert(head);
+
+            var listEl = new Element('div', {'class' : 'ancestry-suggestion-chips'});
+            suggested.forEach(function(item) {
+              var hint = formatAncestrySuggestionHint(item, translate);
+              var btn = new Element('button', {
+                'type' : 'button',
+                'class' : 'ancestry-suggestion-chip',
+                'title' : hint
+              }).update('+ ' + translate(item.ancestry).escapeHTML());
+              btn.observe('click', function(e) {
+                e.stop();
+                suggestionsBox._onAdd && suggestionsBox._onAdd([item.ancestry]);
+              });
+              listEl.insert(btn);
+            });
+            suggestionsBox.insert(listEl);
+            suggestionsBox.show();
+          }
+        }
+      }
     },
     'info-text' : function (container, value) {
       var text = container.down('.menu-info-text'), hint = container.down('.menu-info-hint');
