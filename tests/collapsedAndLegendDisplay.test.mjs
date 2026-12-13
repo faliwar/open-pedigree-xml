@@ -768,3 +768,50 @@ test('GeneLegend marks legend box as genes and SVG/PDF legend export italicizes 
   }
 });
 
+test('partitionDisordersByCancer separates cancer conditions from non-cancer disorders and LabelOptionsSelector toggles them independently', async () => {
+  const { isCancer, partitionDisordersByCancer } = await import('../src/script/model/clinicalData.js');
+
+  assert.equal(isCancer('Breast cancer'), true);
+  assert.equal(isCancer('Câncer de ovário'), true);
+  assert.equal(isCancer('Linfoma de Hodgkin'), true);
+  assert.equal(isCancer('Leucemia mieloide aguda'), true);
+  assert.equal(isCancer('Feocromocitoma'), true);
+  assert.equal(isCancer('DCIS'), true);
+  assert.equal(isCancer('Fabry disease'), false);
+  assert.equal(isCancer('Hypertension'), false);
+
+  const grouped = partitionDisordersByCancer([
+    { id: '1', name: 'Fabry disease' },
+    { id: '2', name: 'Breast cancer' },
+    { id: '3', name: 'Hypertension' },
+    { id: '4', name: 'Câncer de ovário' }
+  ]);
+  assert.deepEqual(grouped.disorders.map((d) => d.name), ['Fabry disease', 'Hypertension']);
+  assert.deepEqual(grouped.cancers.map((d) => d.name), ['Breast cancer', 'Câncer de ovário']);
+
+  // Independent persistence + legacy migration in LabelOptionsSelector
+  localStorage.clear();
+  localStorage.setItem('openpedigree_label_options_v2', JSON.stringify({ showDisorders: true }));
+  globalThis.editor = {
+    getDisorderLegend: () => ({ setEnabled() {} }),
+    getGeneLegend: () => ({ setEnabled() {} }),
+    getView: () => ({ updateAllNodeColors() {}, updateAllLabels() {} })
+  };
+
+  const selector = new LabelOptionsSelector();
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, true);
+  assert.equal(PedigreeEditorParameters.attributes.showCancersInLabel, true, 'legacy saved showDisorders:true keeps cancers enabled');
+
+  // Show only cancers, hide non-cancer diagnoses
+  selector.saveSettings({ showDisorders: false, showCancers: true });
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, false);
+  assert.equal(PedigreeEditorParameters.attributes.showCancersInLabel, true);
+
+  const reloaded = new LabelOptionsSelector();
+  assert.ok(reloaded);
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, false);
+  assert.equal(PedigreeEditorParameters.attributes.showCancersInLabel, true);
+  assert.equal(toPortuguese('Cancers'), 'Cânceres');
+});
+
+

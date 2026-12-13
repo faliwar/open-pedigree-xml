@@ -427,10 +427,30 @@ var compactAge = function(value) {
   return m ? m[1] + 'y' : v;
 };
 
-var CANCER_PATTERN = /cancer|carcinoma|\bca\b|tumou?r|neoplas|sarcoma|lymphoma|leuka?emia|melanoma|glioma|blastoma|myeloma|adenoma|mesothelioma/i;
+var CANCER_PATTERN = /c[aâ]ncer|carcinoma|\bca\b|\bdcis\b|\blcis\b|tumou?r|neoplas|sarcoma|osteossarcoma|rabdomiossarcoma|lymphoma|linfoma|leuka?emia|leucemia|melanoma|glioma|blastoma|myeloma|mieloma|adenoma|mesothelioma|pheochromocytoma|feocromocitoma|paraganglioma|schwannoma|meningioma|seminoma|teratoma/i;
 
 var isCancer = function(name) {
   return CANCER_PATTERN.test(str(name));
+};
+
+/**
+ * Splits a list of disorder entries (`{ id, name }` or strings) into non-cancer disorders
+ * and cancer conditions, preserving original order.
+ * @param {Array} items
+ * @return {{ disorders: Array, cancers: Array }}
+ */
+var partitionDisordersByCancer = function(items) {
+  var disorders = [];
+  var cancers = [];
+  (Array.isArray(items) ? items : []).forEach(function(item) {
+    var name = (item && typeof item === 'object') ? item.name : item;
+    if (isCancer(name)) {
+      cancers.push(item);
+    } else {
+      disorders.push(item);
+    }
+  });
+  return { disorders: disorders, cancers: cancers };
 };
 
 /**
@@ -735,7 +755,7 @@ export {
   testTypeInfo, classificationsForTestType, isMitochondrialTest,
   classificationInfo, testResult, normalizeTest, normalizeTests, isNonEmptyTest,
   normalizeDetail, normalizeDetails, isEmptyDetail, clone, toInvitaeAge, compactAge,
-  isCancer, suggestedFields, toShortProtein, extractStrAlleles, testLabel,
+  isCancer, partitionDisordersByCancer, suggestedFields, toShortProtein, extractStrAlleles, testLabel,
   formatPersonTestEntriesForChart, formatPersonTestsForChart,
   toInvitaeValue, fromInvitaeValue, needsClassificationAttribute
 };

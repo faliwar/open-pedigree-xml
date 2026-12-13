@@ -19,6 +19,7 @@ var LabelOptionsSelector = Class.create({
       PedigreeEditorParameters.attributes.nameDisplayFormat = saved.nameDisplayFormat || 'full';
       PedigreeEditorParameters.attributes.shortVariantLabels = !!saved.shortVariantLabels; // false by default
       PedigreeEditorParameters.attributes.showDisordersInLabel = !!saved.showDisorders; // false by default
+      PedigreeEditorParameters.attributes.showCancersInLabel = saved.showCancers !== undefined ? !!saved.showCancers : !!saved.showDisorders; // false by default; inherits legacy showDisorders
       PedigreeEditorParameters.attributes.showHPOInLabel = !!saved.showHPO; // false by default
       PedigreeEditorParameters.attributes.showGenesInLabel = !!saved.showGenes; // false by default
       PedigreeEditorParameters.attributes.showCommentsInLabel = saved.showComments !== undefined ? !!saved.showComments : true; // true by default
@@ -44,6 +45,7 @@ var LabelOptionsSelector = Class.create({
     PedigreeEditorParameters.attributes.nameDisplayFormat = settings.nameDisplayFormat || 'full';
     PedigreeEditorParameters.attributes.shortVariantLabels = !!settings.shortVariantLabels;
     PedigreeEditorParameters.attributes.showDisordersInLabel = !!settings.showDisorders;
+    PedigreeEditorParameters.attributes.showCancersInLabel = settings.showCancers !== undefined ? !!settings.showCancers : !!settings.showDisorders;
     PedigreeEditorParameters.attributes.showHPOInLabel = !!settings.showHPO;
     PedigreeEditorParameters.attributes.showGenesInLabel = !!settings.showGenes;
     PedigreeEditorParameters.attributes.showCommentsInLabel = settings.showComments !== undefined ? !!settings.showComments : true;
@@ -105,8 +107,12 @@ var LabelOptionsSelector = Class.create({
       PedigreeEditorParameters.attributes.showIdentifierInLabel !== false);
 
     var disordersOpt = createOptionRow('cb-show-disorders', 'Diagnoses',
-      'Display clinical diagnoses (e.g. Fabry disease, Down syndrome) on affected individuals.',
+      'Display non-cancer clinical diagnoses (e.g. Fabry disease, Down syndrome) on affected individuals.',
       PedigreeEditorParameters.attributes.showDisordersInLabel === true);
+
+    var cancersOpt = createOptionRow('cb-show-cancers', 'Cancers',
+      'Display cancer diagnoses (e.g. Breast cancer dx 51y, Ovarian cancer) in a separate group under each person.',
+      PedigreeEditorParameters.attributes.showCancersInLabel === true);
 
     var hpoOpt = createOptionRow('cb-show-hpo', 'Phenotypes (HPO)',
       'Display Human Phenotype Ontology terms (e.g. Microcephaly, Seizures) on individuals.',
@@ -133,7 +139,7 @@ var LabelOptionsSelector = Class.create({
       PedigreeEditorParameters.attributes.showGenesInLabel);
 
     var prefixesOpt = createOptionRow('cb-show-prefixes', 'Category symbols',
-      'Prefix entries with compact visual indicators (⬢ Diagnosis, ◈ Phenotype, ⧓ Gene, 🗎︎ Comment) for clarity.',
+      'Prefix entries with compact visual indicators (⬢ Diagnosis, ◆ Cancer, ◈ Phenotype, ⧓ Gene, 🗎︎ Comment) for clarity.',
       PedigreeEditorParameters.attributes.showLabelPrefixes);
 
     var colorDisorderOpt = createOptionRow('cb-color-by-disorder', 'Colour by disorder',
@@ -216,7 +222,7 @@ var LabelOptionsSelector = Class.create({
 
     optionsList.insert(nameCard);
     optionsList.insert(variantCard);
-    optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
+    optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, cancersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
     optionsList.insert(section('Chart', [colorDisorderOpt, colorGeneOpt, numberingOpt, inbreedingOpt]));
     mainDiv.insert(optionsList);
 
@@ -234,6 +240,7 @@ var LabelOptionsSelector = Class.create({
         shortVariantLabels: varVal === 'short_protein',
         showIdentifier: identifierOpt.input.checked,
         showDisorders: disordersOpt.input.checked,
+        showCancers: cancersOpt.input.checked,
         showHPO: hpoOpt.input.checked,
         showGenes: genesOpt.input.checked,
         showComments: commentsOpt.input.checked,
@@ -250,6 +257,7 @@ var LabelOptionsSelector = Class.create({
     variantSelect.observe('change', applyCurrentValues);
     identifierOpt.input.observe('change', applyCurrentValues);
     disordersOpt.input.observe('change', applyCurrentValues);
+    cancersOpt.input.observe('change', applyCurrentValues);
     hpoOpt.input.observe('change', applyCurrentValues);
     genesOpt.input.observe('change', applyCurrentValues);
     commentsOpt.input.observe('change', applyCurrentValues);
