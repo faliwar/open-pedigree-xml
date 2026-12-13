@@ -2,7 +2,9 @@ import Raphael from 'pedigree/raphael';
 import { isInt } from 'pedigree/model/helpers';
 import Disorder from 'pedigree/disorder';
 import Legend from 'pedigree/view/legend';
+import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { INVITAE_PALETTE, AUTO_ORDER, normalizeHex } from 'pedigree/model/conditionColors';
+import { isCancer } from 'pedigree/model/clinicalData';
 import { translate } from 'pedigree/i18n';
 
 /**
@@ -19,6 +21,26 @@ var DisorgerLegend = Class.create(Legend, {
     $super('Disorders');
 
     this._disorderCache = {};
+    this._groupCancers = !!PedigreeEditorParameters.attributes.groupCancersInLegend;
+
+    this._cancerLegendBox = new Element('div', {
+      'class': 'legend-box cancer-legend-box',
+      'data-legend-kind': 'cancers'
+    });
+    this._cancerLegendBox.hide();
+    var legendContainer = $('legend-container');
+    if (legendContainer) {
+      legendContainer.insert(this._cancerLegendBox);
+    }
+    this._cancerLegendBox.insert(new Element('h2', { 'class': 'legend-title' }).update('Cancers'));
+    this._cancerList = new Element('ul', { 'class': 'disorder-list' });
+    this._cancerLegendBox.insert(this._cancerList);
+    Element.observe(this._cancerLegendBox, 'mouseover', function () {
+      $$('.menu-box').invoke('setOpacity', .1);
+    });
+    Element.observe(this._cancerLegendBox, 'mouseout', function () {
+      $$('.menu-box').invoke('setOpacity', 1);
+    });
 
     this._specialDisordersRegexps = [new RegExp('^1BrCa', 'i'),
     new RegExp('^2BrCa', 'i'),
@@ -283,6 +305,97 @@ var DisorgerLegend = Class.create(Legend, {
     $super(enabled);
   },
 
+  setGroupCancers: function (enabled) {
+    this._groupCancers = !!enabled;
+    var _this = this;
+    Object.keys(this._affectedNodes).forEach(function (id) {
+      _this._placeItem(id);
+    });
+    this._applyVisibility();
+  },
+
+  isGroupingCancers: function () {
+    return !!this._groupCancers;
+  },
+
+  _isCancerDisorder: function (disorderID) {
+    var d = this._disorderCache && this._disorderCache[disorderID];
+    var name = (d && d.getName && d.getName() !== 'loading...') ? d.getName() : Disorder.desanitizeID(disorderID);
+    return isCancer(name);
+  },
+
+  _targetListFor: function (disorderID) {
+    return (this._groupCancers && this._cancerList && this._isCancerDisorder(disorderID))
+      ? this._cancerList
+      : this._list;
+  },
+
+  _placeItem: function (disorderID) {
+    var item = this._getListElementForObjectWithID(disorderID);
+    var targetList = this._targetListFor(disorderID);
+    if (!item || !targetList || item.parentNode === targetList) {
+      return;
+    }
+    if (item.parentNode) {
+      if (typeof item.parentNode.removeChild === 'function') {
+        item.parentNode.removeChild(item);
+      } else if (typeof item.remove === 'function') {
+        item.remove();
+      }
+    }
+    targetList.insert(item);
+  },
+
+  _getListElementForObjectWithID: function ($super, id) {
+    var el = $super(id);
+    if (el) return el;
+    var targetId = this._getPrefix() + '-' + id;
+    var children = (this._cancerList && this._cancerList.childElements) ? this._cancerList.childElements() : [];
+    for (var i = 0; i < children.length; i++) {
+      if (children[i].id === targetId) return children[i];
+    }
+    return null;
+  },
+
+  _applyVisibility: function () {
+    if (!this.isEnabled()) {
+      this._legendBox.hide();
+      this._cancerLegendBox && this._cancerLegendBox.hide();
+      return;
+    }
+    if (!this._groupCancers || !this._cancerLegendBox) {
+      this._cancerLegendBox && this._cancerLegendBox.hide();
+      if (this._hasVisibleCases()) {
+        this._legendBox.show();
+      } else {
+        this._legendBox.hide();
+      }
+      return;
+    }
+    var hasDisorders = false;
+    var hasCancers = false;
+    for (var id in this._affectedNodes) {
+      if (!this._affectedNodes.hasOwnProperty(id)) continue;
+      if (this._visibleNodes(id).length > 0) {
+        if (this._isCancerDisorder(id)) {
+          hasCancers = true;
+        } else {
+          hasDisorders = true;
+        }
+      }
+    }
+    if (hasDisorders) {
+      this._legendBox.show();
+    } else {
+      this._legendBox.hide();
+    }
+    if (hasCancers) {
+      this._cancerLegendBox.show();
+    } else {
+      this._cancerLegendBox.hide();
+    }
+  },
+
   _getPrefix: function (id) {
     return 'disorder';
   },
@@ -331,6 +444,8 @@ var DisorgerLegend = Class.create(Legend, {
     }
 
     $super(disorderID, disorderName, nodeID);
+    this._placeItem(disorderID);
+    this._applyVisibility();
   },
 
   /**
@@ -346,6 +461,8 @@ var DisorgerLegend = Class.create(Legend, {
     if (name) {
       name.update(this.getDisorder(disorderID).getName());
     }
+    this._placeItem(disorderID);
+    this._applyVisibility();
     var chosen = this._getChosenColor(disorderID);
     if (chosen) {
       this._setColor(disorderID, chosen);

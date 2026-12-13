@@ -28,10 +28,14 @@ var LabelOptionsSelector = Class.create({
       PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel = !!saved.summarizeNegativeTests;
       PedigreeEditorParameters.attributes.showIdentifierInLabel = saved.showIdentifier !== undefined ? !!saved.showIdentifier : true; // true by default
       PedigreeEditorParameters.attributes.colorByDisorder = saved.colorByDisorder !== undefined ? !!saved.colorByDisorder : true; // true by default
+      PedigreeEditorParameters.attributes.groupCancersInLegend = !!saved.groupCancersInLegend; // false by default
       PedigreeEditorParameters.attributes.colorByGene = saved.colorByGene !== undefined ? !!saved.colorByGene : true; // true by default
       PedigreeEditorParameters.attributes.showAncestryInLabel = !!saved.showAncestry; // false by default
       if (window.editor && editor.getDisorderLegend && editor.getDisorderLegend()) {
         editor.getDisorderLegend().setEnabled(PedigreeEditorParameters.attributes.colorByDisorder);
+        if (editor.getDisorderLegend().setGroupCancers) {
+          editor.getDisorderLegend().setGroupCancers(PedigreeEditorParameters.attributes.groupCancersInLegend);
+        }
       }
       if (window.editor && editor.getGeneLegend && editor.getGeneLegend()) {
         editor.getGeneLegend().setEnabled(PedigreeEditorParameters.attributes.colorByGene);
@@ -57,8 +61,13 @@ var LabelOptionsSelector = Class.create({
     var colorByDisorder = settings.colorByDisorder !== undefined ? !!settings.colorByDisorder : true;
     var disorderColorChanged = colorByDisorder !== (PedigreeEditorParameters.attributes.colorByDisorder !== false);
     PedigreeEditorParameters.attributes.colorByDisorder = colorByDisorder;
+    var groupCancersInLegend = !!settings.groupCancersInLegend;
+    PedigreeEditorParameters.attributes.groupCancersInLegend = groupCancersInLegend;
     if (window.editor && editor.getDisorderLegend && editor.getDisorderLegend()) {
       editor.getDisorderLegend().setEnabled(colorByDisorder);
+      if (editor.getDisorderLegend().setGroupCancers) {
+        editor.getDisorderLegend().setGroupCancers(groupCancersInLegend);
+      }
     }
 
     var colorByGene = settings.colorByGene !== undefined ? !!settings.colorByGene : true;
@@ -146,6 +155,10 @@ var LabelOptionsSelector = Class.create({
       'Fill the symbol of affected people with the disorder colour, and show the disorders legend.',
       PedigreeEditorParameters.attributes.colorByDisorder !== false);
 
+    var groupCancersLegendOpt = createOptionRow('cb-group-cancers-legend', 'Group cancers in legend',
+      'Show cancer conditions in a separate "Cancers" section in the legend (and in SVG/PNG/PDF exports).',
+      PedigreeEditorParameters.attributes.groupCancersInLegend === true);
+
     var colorGeneOpt = createOptionRow('cb-color-by-gene', 'Colour by gene',
       'Fill the symbol of people with a positive test (and candidate genes from older files) with the gene colour, and show the gene legend.',
       PedigreeEditorParameters.attributes.colorByGene !== false);
@@ -223,7 +236,7 @@ var LabelOptionsSelector = Class.create({
     optionsList.insert(nameCard);
     optionsList.insert(variantCard);
     optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, cancersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
-    optionsList.insert(section('Chart', [colorDisorderOpt, colorGeneOpt, numberingOpt, inbreedingOpt]));
+    optionsList.insert(section('Chart', [colorDisorderOpt, groupCancersLegendOpt, colorGeneOpt, numberingOpt, inbreedingOpt]));
     mainDiv.insert(optionsList);
 
     numberingOpt.input.observe('change', function () {
@@ -249,6 +262,7 @@ var LabelOptionsSelector = Class.create({
         summarizeNegativeTests: summarizeTestsOpt.input.checked,
         showAncestry: ancestryOpt.input.checked,
         colorByDisorder: colorDisorderOpt.input.checked,
+        groupCancersInLegend: groupCancersLegendOpt.input.checked,
         colorByGene: colorGeneOpt.input.checked
       });
     };
@@ -265,6 +279,7 @@ var LabelOptionsSelector = Class.create({
     summarizeTestsOpt.input.observe('change', applyCurrentValues);
     ancestryOpt.input.observe('change', applyCurrentValues);
     colorDisorderOpt.input.observe('change', applyCurrentValues);
+    groupCancersLegendOpt.input.observe('change', applyCurrentValues);
     colorGeneOpt.input.observe('change', applyCurrentValues);
     prefixesOpt.input.observe('change', applyCurrentValues);
 

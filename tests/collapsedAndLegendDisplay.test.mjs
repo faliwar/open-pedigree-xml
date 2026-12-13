@@ -814,4 +814,76 @@ test('partitionDisordersByCancer separates cancer conditions from non-cancer dis
   assert.equal(toPortuguese('Cancers'), 'Cânceres');
 });
 
+test('DisorderLegend groups cancer conditions into a separate Cancers legend section when enabled', () => {
+  domById.clear();
+  localStorage.clear();
+  PedigreeEditorParameters.attributes.groupCancersInLegend = false;
+  new FakeElement('div', { id: 'work-area' });
+
+  const graph = {
+    isValidID: () => true,
+    isPerson: () => true,
+    isVirtualParent: () => false,
+    isVirtualDummyChild: () => false,
+    isPlaceholder: () => false,
+    isHiddenBranch: () => false
+  };
+
+  let legend;
+  globalThis.editor = {
+    getWorkspace: () => ({ getWorkArea: () => $('work-area') }),
+    getGraph: () => graph,
+    getView: () => ({ getNode: () => null, updateAllNodeColors() {}, updateAllLabels() {} }),
+    getDisorderLegend: () => legend,
+    getGeneLegend: () => ({ setEnabled() {} })
+  };
+
+  legend = new DisorderLegend();
+  legend.addCase('glaucoma', 'glaucoma', 1);
+  legend.addCase('glaucoma', 'glaucoma', 2);
+  legend.addCase('type_2_diabetes_mellitus', 'type 2 diabetes mellitus', 3);
+  legend.addCase('breast_cancer', 'breast cancer', 4);
+  legend.addCase('head_and_neck_cancer', 'head and neck cancer', 5);
+  legend.addCase('melanoma', 'melanoma', 6);
+
+  // Off by default: all 5 conditions live under Disorders; Cancers box is hidden
+  assert.equal(legend._list.childElements().length, 5);
+  assert.equal(legend._cancerList.childElements().length, 0);
+  assert.equal(legend._legendBox.visible(), true);
+  assert.equal(legend._cancerLegendBox.visible(), false);
+
+  // Enable grouping via LabelOptionsSelector
+  const selector = new LabelOptionsSelector();
+  selector.saveSettings({ colorByDisorder: true, groupCancersInLegend: true });
+
+  assert.deepEqual(legend._list.childElements().map((el) => el.id).sort(), ['disorder-glaucoma', 'disorder-type_2_diabetes_mellitus']);
+  assert.deepEqual(legend._cancerList.childElements().map((el) => el.id).sort(), ['disorder-breast_cancer', 'disorder-head_and_neck_cancer', 'disorder-melanoma']);
+  assert.equal(legend._legendBox.visible(), true);
+  assert.equal(legend._cancerLegendBox.visible(), true);
+
+  // Disabling Colour by disorder hides both boxes
+  legend.setEnabled(false);
+  assert.equal(legend._legendBox.visible(), false);
+  assert.equal(legend._cancerLegendBox.visible(), false);
+  legend.setEnabled(true);
+  assert.equal(legend._legendBox.visible(), true);
+  assert.equal(legend._cancerLegendBox.visible(), true);
+
+  // Removing all non-cancer disorders hides Disorders box while keeping Cancers box visible
+  legend.removeCase('glaucoma', 1);
+  legend.removeCase('glaucoma', 2);
+  legend.removeCase('type_2_diabetes_mellitus', 3);
+  assert.equal(legend._legendBox.visible(), false);
+  assert.equal(legend._cancerLegendBox.visible(), true);
+
+  // Turning grouping back off merges cancer items back into Disorders
+  selector.saveSettings({ colorByDisorder: true, groupCancersInLegend: false });
+  assert.equal(legend._list.childElements().length, 3);
+  assert.equal(legend._cancerList.childElements().length, 0);
+  assert.equal(legend._legendBox.visible(), true);
+  assert.equal(legend._cancerLegendBox.visible(), false);
+  assert.equal(toPortuguese('Group cancers in legend'), 'Agrupar cânceres na legenda');
+});
+
+
 

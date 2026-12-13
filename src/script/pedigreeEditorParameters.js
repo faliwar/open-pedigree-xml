@@ -60,6 +60,7 @@ PedigreeEditorParameters.attributes = {
   showAncestryInLabel: false,
   showIdentifierInLabel: true,
   colorByDisorder: true,
+  groupCancersInLegend: false,
   colorByGene: true,
   showCommentsInLabel: true,
   showLabelPrefixes: false,

@@ -84,6 +84,8 @@ const translations = {
   'Candidate genes (old files)': 'Genes candidatos (arquivos antigos)', 'Category symbols': 'Símbolos de categoria',
   'Colour by disorder': 'Colorir por condição',
   'Fill the symbol of affected people with the disorder colour, and show the disorders legend.': 'Preenche o símbolo das pessoas afetadas com a cor da condição e mostra a legenda de condições.',
+  'Group cancers in legend': 'Agrupar cânceres na legenda',
+  'Show cancer conditions in a separate "Cancers" section in the legend (and in SVG/PNG/PDF exports).': 'Exibir condições oncológicas em uma seção separada "Cânceres" na legenda (e nas exportações SVG/PNG/PDF).',
   'Colour by gene': 'Colorir por gene', 'Numbering (I-1, II-3)': 'Numeração (I-1, II-3)',
   "Choose how much of each individual's name to display on the pedigree chart.": 'Escolha quanto do nome de cada pessoa exibir no heredograma.',
   'Colour Individuals by Gene': 'Colorir pessoas por gene',
