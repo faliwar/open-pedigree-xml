@@ -1,5 +1,5 @@
 import PedigreeExport from 'pedigree/model/export';
-import { exportAsCanRisk } from 'pedigree/model/canRiskExport';
+import { exportAsCanRisk, checkCanRiskReadiness } from 'pedigree/model/canRiskExport';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { translate } from 'pedigree/i18n';
 
@@ -201,8 +201,14 @@ var ExportSelector = Class.create({
     configListElementCanRisk.insert(crLabel.wrap('td').wrap('tr'));
     var targetRow = new Element('tr');
     var targetSelect = new Element('select', { 'name': 'canrisk-target', 'id': 'canrisk-target' });
+    targetSelect.observe('change', function() {
+      ExportSelector.updateCanRiskChecklist();
+    });
     targetRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert('Calculate risk for ').insert(targetSelect).wrap('td'));
     configListElementCanRisk.insert(targetRow);
+    var canRiskChecklist = new Element('div', { 'id': 'canrisk-checklist', 'class': 'canrisk-checklist' });
+    canRiskChecklist.hide();
+    configListElementCanRisk.insert(canRiskChecklist.wrap('td').wrap('tr'));
     configListElementCanRisk.insert(new Element('label', { 'class': 'export-subconfig-label canrisk-note' })
       .insert('Names are replaced by generation identifiers (I-1, II-3) and dates by age and year of birth, because the file is uploaded to canrisk.org.')
       .wrap('td').wrap('tr'));
@@ -458,6 +464,59 @@ ExportSelector.fillCanRiskTargets = function() {
   if (previous === '' || !ids.some(function(id) { return String(id) === previous; })) {
     select.value = String(proband);
   }
+  ExportSelector.updateCanRiskChecklist();
+};
+
+/**
+ * Updates the pre-export CanRisk readiness checklist showing missing ages, cancer ages,
+ * breast tumor receptors, and optional data to consider before exporting.
+ */
+ExportSelector.updateCanRiskChecklist = function() {
+  var box = $('canrisk-checklist');
+  if (!box || typeof editor === 'undefined') {
+    return;
+  }
+  var checkedRadio = $$('input:checked[type=radio][name="export-type"]')[0];
+  if (checkedRadio && checkedRadio.value !== 'canrisk') {
+    box.hide();
+    return;
+  }
+  var targetSel = $('canrisk-target');
+  var targetId = (targetSel && targetSel.value !== '') ? parseInt(targetSel.value, 10) : undefined;
+  var report;
+  try {
+    report = checkCanRiskReadiness({ targetId: targetId });
+  } catch (e) {
+    box.hide();
+    return;
+  }
+  if (!report || !report.items || !report.items.length) {
+    box.hide();
+    return;
+  }
+  var hasActionable = report.items.some(function(it) { return it.severity === 'error' || it.severity === 'warn'; });
+  box.update('');
+  if (hasActionable) {
+    box.removeClassName('is-ready');
+  } else {
+    box.addClassName('is-ready');
+  }
+  var title = new Element('div', { 'class': 'canrisk-checklist-title' }).update(
+    translate(hasActionable ? 'Before exporting to CanRisk, check these items:' : 'Ready for CanRisk export').escapeHTML()
+  );
+  box.insert(title);
+  var list = new Element('ul');
+  report.items.forEach(function(it) {
+    var li = new Element('li', { 'class': 'canrisk-item-' + it.severity });
+    var html = translate(it.text).escapeHTML();
+    if (it.detail) {
+      html += ': <span class="canrisk-item-detail">' + String(it.detail).escapeHTML() + '</span>';
+    }
+    li.update(html);
+    list.insert(li);
+  });
+  box.insert(list);
+  box.show();
 };
 
 /** Short message at the bottom of the chart (falls back to an alert) */

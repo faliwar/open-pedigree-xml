@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.Class = globalThis.Class || {
+  create(methods) {
+    const fn = function () {
+      if (this.initialize) {
+        this.initialize.apply(this, arguments);
+      }
+    };
+    fn.prototype = methods;
+    return fn;
+  }
+};
+
+if (typeof globalThis.document === 'undefined') {
+  globalThis.document = {
+    documentElement: { getAttribute: () => 'en' },
+    observe() {},
+    fire() {}
+  };
+}
+
+const { default: PedigreeImport } = await import('../src/script/model/import.js');
+const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
+const { default: DynamicPositionedGraph } = await import('../src/script/model/dynamicGraph.js');
+const { checkCanRiskReadiness } = await import('../src/script/model/canRiskExport.js');
+const { toPortuguese } = await import('../src/script/i18n.js');
+
+function setupMockEditor(pedLines, nodeMetaByExt = {}) {
+  const baseG = PedigreeImport.initFromPED(pedLines.join('\n'), true, false, true);
+  const dg = new DynamicPositionedGraph(new PositionedGraph(baseG));
+  const byExternalId = {};
+  const nodes = {};
+
+  for (let v = 0; v <= dg.getMaxNodeId(); v++) {
+    if (!dg.isPerson(v)) continue;
+    const props = dg.getProperties(v) || {};
+    const ext = props.externalID || String(v);
+    byExternalId[ext] = v;
+    const meta = nodeMetaByExt[ext] || {};
+    nodes[v] = {
+      getID: () => v,
+      getX: () => (dg.getPositionX ? dg.getPositionX(v) : v * 10),
+      getY: () => (dg.getPositionY ? dg.getPositionY(v) : 0),
+      isVirtual: () => false,
+      isHiddenBranch: () => false,
+      getName: () => meta.name || ext,
+      getLifeStatus: () => meta.lifeStatus || 'alive',
+      getBirthDate: () => meta.birthDate || null,
+      getDeathDate: () => meta.deathDate || null,
+      getAgeAtDeath: () => meta.ageAtDeath || '',
+      getDisorders: () => meta.disorders || [],
+      getDisorderDetail: (d) => (meta.disorderDetails && meta.disorderDetails[d]) || null,
+      getGeneticTests: () => meta.geneticTests || [],
+      getAshkenazi: () => !!meta.ashkenazi,
+      isAdopted: () => !!meta.isAdopted
+    };
+  }
+
+  globalThis.editor = {
+    getGraph: () => dg,
+    getNode: (id) => nodes[id] || null,
+    getDisorderLegend: () => ({
+      getDisorder: (id) => ({ getName: () => String(id).replace(/__/g, ' ') })
+    })
+  };
+  return { dg, idOf: (ext) => byExternalId[ext] };
+}
+
+test('checkCanRiskReadiness reports missing target age, cancer diagnosis age, breast receptors, and relative ages', () => {
+  const { idOf } = setupMockEditor(
+    [
+      'FAM prob dad mom 2 1',
+      'FAM dad 0 0 1 1',
+      'FAM mom 0 0 2 2'
+    ],
+    {
+      mom: {
+        disorders: ['Breast__cancer'],
+        disorderDetails: {}
+      }
+    }
+  );
+
+  const report = checkCanRiskReadiness({ targetId: idOf('prob') });
+  const keys = report.items.map((i) => i.key);
+  assert.ok(keys.includes('target_missing_age'), 'flags missing target age as error');
+  assert.equal(report.items.find((i) => i.key === 'target_missing_age').severity, 'error');
+  assert.ok(keys.includes('missing_cancer_age'), 'flags breast cancer without diagnosis age');
+  assert.ok(keys.includes('missing_breast_receptors'), 'flags breast cancer without ER/PR/HER2');
+  assert.ok(keys.includes('missing_relative_ages'), 'flags relatives without age / birth date');
+  assert.ok(keys.includes('optional_data_reminder'), 'reminds about Ashkenazi ancestry & genetic tests');
+});
+
+test('checkCanRiskReadiness reports ready (no errors or warnings) when key CanRisk data is complete', () => {
+  const { idOf } = setupMockEditor(
+    [
+      'FAM prob dad mom 2 1',
+      'FAM dad 0 0 1 1',
+      'FAM mom 0 0 2 2'
+    ],
+    {
+      prob: {
+        birthDate: new Date(1990, 4, 10),
+        ashkenazi: true,
+        geneticTests: [{ gene: 'BRCA1', classification: 'NEG', testType: '' }]
+      },
+      dad: {
+        lifeStatus: 'deceased',
+        ageAtDeath: '72'
+      },
+      mom: {
+        birthDate: new Date(1960, 2, 15),
+        disorders: ['Breast__cancer'],
+        disorderDetails: {
+          Breast__cancer: {
+            atdiag: '48',
+            fields: [
+              { name: 'ER', value: 'Negative' },
+              { name: 'PR', value: 'Negative' },
+              { name: 'HER2', value: 'Negative' }
+            ]
+          }
+        }
+      }
+    }
+  );
+
+  const report = checkCanRiskReadiness({ targetId: idOf('prob') });
+  const actionable = report.items.filter((i) => i.severity === 'error' || i.severity === 'warn');
+  assert.deepEqual(actionable, [], 'no errors or warnings when ages, cancer ages, and receptors are filled in');
+  assert.equal(report.items[0].key, 'canrisk_site_reminder');
+
+  // Verify Portuguese translations exist
+  assert.equal(toPortuguese('Before exporting to CanRisk, check these items:'), 'Antes de exportar para o CanRisk, confira estes itens:');
+  assert.equal(toPortuguese('Ready for CanRisk export'), 'Pronto para exportação CanRisk');
+  assert.equal(toPortuguese('Add breast tumor receptors (ER, PR, HER2) in Clinical details'), 'Informe os receptores do tumor de mama (ER, PR, HER2) em Detalhes clínicos');
+});
