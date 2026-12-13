@@ -830,10 +830,11 @@ test('DisorderLegend groups cancer conditions into a separate Cancers legend sec
   };
 
   let legend;
+  let labelUpdates = 0;
   globalThis.editor = {
     getWorkspace: () => ({ getWorkArea: () => $('work-area') }),
     getGraph: () => graph,
-    getView: () => ({ getNode: () => null, updateAllNodeColors() {}, updateAllLabels() {} }),
+    getView: () => ({ getNode: () => null, updateAllNodeColors() {}, updateAllLabels() { labelUpdates++; } }),
     getDisorderLegend: () => legend,
     getGeneLegend: () => ({ setEnabled() {} })
   };
@@ -852,9 +853,10 @@ test('DisorderLegend groups cancer conditions into a separate Cancers legend sec
   assert.equal(legend._legendBox.visible(), true);
   assert.equal(legend._cancerLegendBox.visible(), false);
 
-  // Enable grouping via LabelOptionsSelector
+  // Enable grouping via LabelOptionsSelector (only legend changes -> no full updateAllLabels redraw)
   const selector = new LabelOptionsSelector();
   selector.saveSettings({ colorByDisorder: true, groupCancersInLegend: true });
+  assert.equal(labelUpdates, 0, 'toggling legend grouping alone does not trigger updateAllLabels');
 
   assert.deepEqual(legend._list.childElements().map((el) => el.id).sort(), ['disorder-glaucoma', 'disorder-type_2_diabetes_mellitus']);
   assert.deepEqual(legend._cancerList.childElements().map((el) => el.id).sort(), ['disorder-breast_cancer', 'disorder-head_and_neck_cancer', 'disorder-melanoma']);

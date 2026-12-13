@@ -46,23 +46,52 @@ var LabelOptionsSelector = Class.create({
   },
 
   saveSettings: function (settings) {
-    PedigreeEditorParameters.attributes.nameDisplayFormat = settings.nameDisplayFormat || 'full';
-    PedigreeEditorParameters.attributes.shortVariantLabels = !!settings.shortVariantLabels;
-    PedigreeEditorParameters.attributes.showDisordersInLabel = !!settings.showDisorders;
-    PedigreeEditorParameters.attributes.showCancersInLabel = settings.showCancers !== undefined ? !!settings.showCancers : !!settings.showDisorders;
-    PedigreeEditorParameters.attributes.showHPOInLabel = !!settings.showHPO;
-    PedigreeEditorParameters.attributes.showGenesInLabel = !!settings.showGenes;
-    PedigreeEditorParameters.attributes.showCommentsInLabel = settings.showComments !== undefined ? !!settings.showComments : true;
-    PedigreeEditorParameters.attributes.showLabelPrefixes = !!settings.showPrefixes;
-    PedigreeEditorParameters.attributes.showTestsInLabel = settings.showTests !== undefined ? !!settings.showTests : true;
-    PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel = !!settings.summarizeNegativeTests;
-    PedigreeEditorParameters.attributes.showIdentifierInLabel = settings.showIdentifier !== undefined ? !!settings.showIdentifier : true;
-    PedigreeEditorParameters.attributes.showAncestryInLabel = !!settings.showAncestry;
+    var attrs = PedigreeEditorParameters.attributes;
+    var nextNameFormat = settings.nameDisplayFormat || 'full';
+    var nextShortVariants = !!settings.shortVariantLabels;
+    var nextShowDisorders = !!settings.showDisorders;
+    var nextShowCancers = settings.showCancers !== undefined ? !!settings.showCancers : !!settings.showDisorders;
+    var nextShowHPO = !!settings.showHPO;
+    var nextShowGenes = !!settings.showGenes;
+    var nextShowComments = settings.showComments !== undefined ? !!settings.showComments : true;
+    var nextShowPrefixes = !!settings.showPrefixes;
+    var nextShowTests = settings.showTests !== undefined ? !!settings.showTests : true;
+    var nextSummarizeNeg = !!settings.summarizeNegativeTests;
+    var nextShowId = settings.showIdentifier !== undefined ? !!settings.showIdentifier : true;
+    var nextShowAncestry = !!settings.showAncestry;
+
+    var labelsChanged =
+      nextNameFormat !== (attrs.nameDisplayFormat || 'full') ||
+      nextShortVariants !== !!attrs.shortVariantLabels ||
+      nextShowDisorders !== !!attrs.showDisordersInLabel ||
+      nextShowCancers !== !!attrs.showCancersInLabel ||
+      nextShowHPO !== !!attrs.showHPOInLabel ||
+      nextShowGenes !== !!attrs.showGenesInLabel ||
+      nextShowComments !== (attrs.showCommentsInLabel !== false) ||
+      nextShowPrefixes !== !!attrs.showLabelPrefixes ||
+      nextShowTests !== (attrs.showTestsInLabel !== false) ||
+      nextSummarizeNeg !== !!attrs.summarizeNegativeTestsInLabel ||
+      nextShowId !== (attrs.showIdentifierInLabel !== false) ||
+      nextShowAncestry !== !!attrs.showAncestryInLabel;
+
+    attrs.nameDisplayFormat = nextNameFormat;
+    attrs.shortVariantLabels = nextShortVariants;
+    attrs.showDisordersInLabel = nextShowDisorders;
+    attrs.showCancersInLabel = nextShowCancers;
+    attrs.showHPOInLabel = nextShowHPO;
+    attrs.showGenesInLabel = nextShowGenes;
+    attrs.showCommentsInLabel = nextShowComments;
+    attrs.showLabelPrefixes = nextShowPrefixes;
+    attrs.showTestsInLabel = nextShowTests;
+    attrs.summarizeNegativeTestsInLabel = nextSummarizeNeg;
+    attrs.showIdentifierInLabel = nextShowId;
+    attrs.showAncestryInLabel = nextShowAncestry;
+
     var colorByDisorder = settings.colorByDisorder !== undefined ? !!settings.colorByDisorder : true;
-    var disorderColorChanged = colorByDisorder !== (PedigreeEditorParameters.attributes.colorByDisorder !== false);
-    PedigreeEditorParameters.attributes.colorByDisorder = colorByDisorder;
+    var disorderColorChanged = colorByDisorder !== (attrs.colorByDisorder !== false);
+    attrs.colorByDisorder = colorByDisorder;
     var groupCancersInLegend = !!settings.groupCancersInLegend;
-    PedigreeEditorParameters.attributes.groupCancersInLegend = groupCancersInLegend;
+    attrs.groupCancersInLegend = groupCancersInLegend;
     if (window.editor && editor.getDisorderLegend && editor.getDisorderLegend()) {
       editor.getDisorderLegend().setEnabled(colorByDisorder);
       if (editor.getDisorderLegend().setGroupCancers) {
@@ -71,8 +100,8 @@ var LabelOptionsSelector = Class.create({
     }
 
     var colorByGene = settings.colorByGene !== undefined ? !!settings.colorByGene : true;
-    var geneColorChanged = colorByGene !== (PedigreeEditorParameters.attributes.colorByGene !== false);
-    PedigreeEditorParameters.attributes.colorByGene = colorByGene;
+    var geneColorChanged = colorByGene !== (attrs.colorByGene !== false);
+    attrs.colorByGene = colorByGene;
     if (window.editor && editor.getGeneLegend && editor.getGeneLegend()) {
       editor.getGeneLegend().setEnabled(colorByGene);
     }
@@ -85,7 +114,7 @@ var LabelOptionsSelector = Class.create({
       localStorage.setItem('openpedigree_label_options_v2', JSON.stringify(settings));
     } catch (e) { }
 
-    if (window.editor && editor.getView && editor.getView().updateAllLabels) {
+    if (labelsChanged && window.editor && editor.getView && editor.getView().updateAllLabels) {
       editor.getView().updateAllLabels();
     }
   },

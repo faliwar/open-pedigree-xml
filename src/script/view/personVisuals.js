@@ -994,16 +994,17 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     }
 
     var grouped = partitionDisordersByCancer(items);
+    var _this = this;
     var formatGroup = function (groupItems, prefix) {
       var formattedLines = [];
       for (var j = 0; j < groupItems.length; j++) {
         // standard notation: age at diagnosis after the condition, e.g. "Breast cancer dx 51y"
         var detail = person.getDisorderDetail ? person.getDisorderDetail(groupItems[j].id) : null;
         var line = prefix + groupItems[j].name + (detail && detail.atdiag ? ' dx ' + compactAge(detail.atdiag) : '');
-        formattedLines.push(this._wrapText(line, 20));
+        formattedLines.push(_this._wrapText(line, 20));
       }
       return formattedLines.join('\n');
-    }.bind(this);
+    };
 
     if (showDisorders && grouped.disorders.length > 0) {
       var disorderPrefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '\u2B22\u00A0' : '';

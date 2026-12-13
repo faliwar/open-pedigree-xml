@@ -334,7 +334,7 @@ var DisorgerLegend = Class.create(Legend, {
     var item = this._getListElementForObjectWithID(disorderID);
     var targetList = this._targetListFor(disorderID);
     if (!item || !targetList || item.parentNode === targetList) {
-      return;
+      return false;
     }
     if (item.parentNode) {
       if (typeof item.parentNode.removeChild === 'function') {
@@ -344,6 +344,7 @@ var DisorgerLegend = Class.create(Legend, {
       }
     }
     targetList.insert(item);
+    return true;
   },
 
   _getListElementForObjectWithID: function ($super, id) {
@@ -355,6 +356,15 @@ var DisorgerLegend = Class.create(Legend, {
       if (children[i].id === targetId) return children[i];
     }
     return null;
+  },
+
+  _hasVisibleNode: function (id) {
+    var nodes = this._affectedNodes[id];
+    if (!nodes || !nodes.length) return false;
+    for (var i = 0; i < nodes.length; i++) {
+      if (this._isNodeVisibleOnChart(nodes[i])) return true;
+    }
+    return false;
   },
 
   _applyVisibility: function () {
@@ -376,12 +386,13 @@ var DisorgerLegend = Class.create(Legend, {
     var hasCancers = false;
     for (var id in this._affectedNodes) {
       if (!this._affectedNodes.hasOwnProperty(id)) continue;
-      if (this._visibleNodes(id).length > 0) {
+      if (this._hasVisibleNode(id)) {
         if (this._isCancerDisorder(id)) {
           hasCancers = true;
         } else {
           hasDisorders = true;
         }
+        if (hasDisorders && hasCancers) break;
       }
     }
     if (hasDisorders) {
@@ -444,8 +455,9 @@ var DisorgerLegend = Class.create(Legend, {
     }
 
     $super(disorderID, disorderName, nodeID);
-    this._placeItem(disorderID);
-    this._applyVisibility();
+    if (this._groupCancers && this._placeItem(disorderID)) {
+      this._applyVisibility();
+    }
   },
 
   /**
@@ -461,8 +473,9 @@ var DisorgerLegend = Class.create(Legend, {
     if (name) {
       name.update(this.getDisorder(disorderID).getName());
     }
-    this._placeItem(disorderID);
-    this._applyVisibility();
+    if (this._groupCancers && this._placeItem(disorderID)) {
+      this._applyVisibility();
+    }
     var chosen = this._getChosenColor(disorderID);
     if (chosen) {
       this._setColor(disorderID, chosen);
