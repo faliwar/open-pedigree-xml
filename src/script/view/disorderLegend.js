@@ -303,17 +303,6 @@ var DisorgerLegend = Class.create(Legend, {
       this._closePicker();
     }
     $super(enabled);
-    if (typeof editor !== 'undefined' && editor && editor.getHPOLegend && editor.getHPOLegend() && editor.getHPOLegend().syncCancerGrouping) {
-      editor.getHPOLegend().syncCancerGrouping();
-    }
-  },
-
-  getCancerList: function () {
-    return this._cancerList;
-  },
-
-  updateCancerBoxVisibility: function () {
-    this._applyVisibility();
   },
 
   setGroupCancers: function (enabled) {
@@ -405,9 +394,6 @@ var DisorgerLegend = Class.create(Legend, {
         }
         if (hasDisorders && hasCancers) break;
       }
-    }
-    if (!hasCancers && typeof editor !== 'undefined' && editor && editor.getHPOLegend && editor.getHPOLegend() && editor.getHPOLegend().hasVisibleCancerTerms) {
-      hasCancers = editor.getHPOLegend().hasVisibleCancerTerms();
     }
     if (hasDisorders) {
       this._legendBox.show();

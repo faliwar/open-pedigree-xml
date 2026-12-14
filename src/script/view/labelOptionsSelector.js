@@ -37,9 +37,6 @@ var LabelOptionsSelector = Class.create({
           editor.getDisorderLegend().setGroupCancers(PedigreeEditorParameters.attributes.groupCancersInLegend);
         }
       }
-      if (window.editor && editor.getHPOLegend && editor.getHPOLegend() && editor.getHPOLegend().setGroupCancers) {
-        editor.getHPOLegend().setGroupCancers(PedigreeEditorParameters.attributes.groupCancersInLegend);
-      }
       if (window.editor && editor.getGeneLegend && editor.getGeneLegend()) {
         editor.getGeneLegend().setEnabled(PedigreeEditorParameters.attributes.colorByGene);
       }
@@ -100,9 +97,6 @@ var LabelOptionsSelector = Class.create({
       if (editor.getDisorderLegend().setGroupCancers) {
         editor.getDisorderLegend().setGroupCancers(groupCancersInLegend);
       }
-    }
-    if (window.editor && editor.getHPOLegend && editor.getHPOLegend() && editor.getHPOLegend().setGroupCancers) {
-      editor.getHPOLegend().setGroupCancers(groupCancersInLegend);
     }
 
     var colorByGene = settings.colorByGene !== undefined ? !!settings.colorByGene : true;

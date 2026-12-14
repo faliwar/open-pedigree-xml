@@ -1099,9 +1099,6 @@ var Person = Class.create(AbstractPerson, {
       editor.getHPOLegend().addCase(hpo.getID(), hpo.getName(), this.getID());
       this.getHPO().push(hpo.getID());
       this.getGraphics().updateHPOLabel && this.getGraphics().updateHPOLabel();
-      if (PedigreeEditorParameters.attributes.showCancersInLabel && this.getGraphics().updateDisordersLabel) {
-        this.getGraphics().updateDisordersLabel();
-      }
     } else {
       alert('This person already has the specified phenotype');
     }
@@ -1118,9 +1115,6 @@ var Person = Class.create(AbstractPerson, {
       editor.getHPOLegend().removeCase(hpoID, this.getID());
       this._hpo = this.getHPO().without(hpoID);
       this.getGraphics().updateHPOLabel && this.getGraphics().updateHPOLabel();
-      if (PedigreeEditorParameters.attributes.showCancersInLabel && this.getGraphics().updateDisordersLabel) {
-        this.getGraphics().updateDisordersLabel();
-      }
     } else {
       alert('This person doesn\'t have the specified HPO term');
     }
@@ -1140,9 +1134,6 @@ var Person = Class.create(AbstractPerson, {
       this.addHPO(hpos[i]);
     }
     this.getGraphics().updateHPOLabel && this.getGraphics().updateHPOLabel();
-    if (PedigreeEditorParameters.attributes.showCancersInLabel && this.getGraphics().updateDisordersLabel) {
-      this.getGraphics().updateDisordersLabel();
-    }
   },
 
   /**

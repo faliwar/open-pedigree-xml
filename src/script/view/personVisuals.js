@@ -9,7 +9,7 @@ import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { sector, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { formatPersonTestEntriesForChart, compactAge, isCancer, partitionDisordersByCancer } from 'pedigree/model/clinicalData';
+import { formatPersonTestEntriesForChart, compactAge, partitionDisordersByCancer } from 'pedigree/model/clinicalData';
 import { getLanguage, translate } from 'pedigree/i18n';
 
 function cancelLabelYAnim(label) {
@@ -968,13 +968,12 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
 
     var person = this.getNode();
     var disorders = person.getDisorders ? person.getDisorders() : [];
-    var hpos = (showCancers && person.getHPO) ? person.getHPO() : [];
-    if (disorders.length === 0 && hpos.length === 0) {
+    if (disorders.length === 0) {
       this.drawLabels();
       return;
     }
 
-    var seenLower = {};
+    var seenNames = [];
     var items = [];
     for (var i = 0; i < disorders.length; i++) {
       var dId = disorders[i];
@@ -983,38 +982,24 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       if (name === 'affected') {
         name = 'Affected';
       }
-      var lower = name ? name.toLowerCase() : '';
-      if (lower && !seenLower[lower]) {
-        seenLower[lower] = true;
+      if (name && seenNames.indexOf(name) === -1) {
+        seenNames.push(name);
         items.push({ id: dId, name: name });
       }
     }
 
-    var grouped = partitionDisordersByCancer(items);
-    if (showCancers && hpos.length > 0) {
-      for (var h = 0; h < hpos.length; h++) {
-        var hId = hpos[h];
-        var term = editor.getHPOLegend ? editor.getHPOLegend().getTerm(hId) : null;
-        var hName = (term && term.getName && term.getName() !== 'loading...') ? term.getName() : HPOTerm.desanitizeID(hId);
-        var hLower = hName ? hName.toLowerCase() : '';
-        if (hLower && !seenLower[hLower] && isCancer(hName)) {
-          seenLower[hLower] = true;
-          grouped.cancers.push({ id: null, name: hName });
-        }
-      }
-    }
-
-    if (grouped.disorders.length === 0 && grouped.cancers.length === 0) {
+    if (items.length === 0) {
       this.drawLabels();
       return;
     }
 
+    var grouped = partitionDisordersByCancer(items);
     var _this = this;
     var formatGroup = function (groupItems, prefix) {
       var formattedLines = [];
       for (var j = 0; j < groupItems.length; j++) {
         // standard notation: age at diagnosis after the condition, e.g. "Breast cancer dx 51y"
-        var detail = (groupItems[j].id !== null && person.getDisorderDetail) ? person.getDisorderDetail(groupItems[j].id) : null;
+        var detail = person.getDisorderDetail ? person.getDisorderDetail(groupItems[j].id) : null;
         var line = prefix + groupItems[j].name + (detail && detail.atdiag ? ' dx ' + compactAge(detail.atdiag) : '');
         formattedLines.push(_this._wrapText(line, 20));
       }
@@ -1061,13 +1046,12 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
 
-    var excludeCancers = !!PedigreeEditorParameters.attributes.showCancersInLabel;
     var names = [];
     for (var i = 0; i < hpos.length; i++) {
       var hId = hpos[i];
       var term = editor.getHPOLegend ? editor.getHPOLegend().getTerm(hId) : null;
       var name = (term && term.getName && term.getName() !== 'loading...') ? term.getName() : HPOTerm.desanitizeID(hId);
-      if (name && !(excludeCancers && isCancer(name)) && names.indexOf(name) === -1) {
+      if (name && names.indexOf(name) === -1) {
         names.push(name);
       }
     }
