@@ -9,7 +9,7 @@ import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { sector, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { formatPersonTestEntriesForChart, compactAge, partitionDisordersByCancer } from 'pedigree/model/clinicalData';
+import { formatPersonTestEntriesForChart, compactAge, isCancer } from 'pedigree/model/clinicalData';
 import { getLanguage, translate } from 'pedigree/i18n';
 
 function cancelLabelYAnim(label) {
@@ -165,7 +165,6 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     this._carrierGraphic = null;
     this._evalLabel = null;
     this._disordersLabel = null;
-    this._cancersLabel = null;
     this._hpoLabel = null;
     this._genesLabel = null;
     this._testsLabel = null;
@@ -949,19 +948,13 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     return this._disordersLabel;
   },
 
-  getCancersLabel: function () {
-    return this._cancersLabel;
-  },
-
   updateDisordersLabel: function () {
     this._disordersLabel && this._disordersLabel.remove();
     this._disordersLabel = null;
-    this._cancersLabel && this._cancersLabel.remove();
-    this._cancersLabel = null;
 
-    var showDisorders = !!PedigreeEditorParameters.attributes.showDisordersInLabel;
-    var showCancers = !!PedigreeEditorParameters.attributes.showCancersInLabel;
-    if (!showDisorders && !showCancers) {
+    var mode = PedigreeEditorParameters.attributes.disordersLabelMode ||
+      (PedigreeEditorParameters.attributes.showDisordersInLabel ? 'all' : 'none');
+    if (mode === 'none') {
       this.drawLabels();
       return;
     }
@@ -973,6 +966,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
 
+    var cancersOnly = mode === 'cancers_only';
     var seenNames = [];
     var items = [];
     for (var i = 0; i < disorders.length; i++) {
@@ -981,6 +975,9 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       var name = (disorder && disorder.getName && disorder.getName() !== 'loading...') ? disorder.getName() : Disorder.desanitizeID(dId);
       if (name === 'affected') {
         name = 'Affected';
+      }
+      if (cancersOnly && !isCancer(name)) {
+        continue;
       }
       if (name && seenNames.indexOf(name) === -1) {
         seenNames.push(name);
@@ -993,35 +990,19 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
 
-    var grouped = partitionDisordersByCancer(items);
-    var _this = this;
-    var formatGroup = function (groupItems, prefix) {
-      var formattedLines = [];
-      for (var j = 0; j < groupItems.length; j++) {
-        // standard notation: age at diagnosis after the condition, e.g. "Breast cancer dx 51y"
-        var detail = person.getDisorderDetail ? person.getDisorderDetail(groupItems[j].id) : null;
-        var line = prefix + groupItems[j].name + (detail && detail.atdiag ? ' dx ' + compactAge(detail.atdiag) : '');
-        formattedLines.push(_this._wrapText(line, 20));
-      }
-      return formattedLines.join('\n');
-    };
-
-    if (showDisorders && grouped.disorders.length > 0) {
-      var disorderPrefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '\u2B22\u00A0' : '';
-      var disorderText = formatGroup(grouped.disorders, disorderPrefix);
-      this._disordersLabel = editor.getPaper().text(this.getX(), this.getY(), disorderText)
-        .attr(PedigreeEditorParameters.attributes.disorderLabel || PedigreeEditorParameters.attributes.label);
-      this._disordersLabel.alignTop = true;
+    var prefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '\u2B22\u00A0' : '';
+    var formattedLines = [];
+    for (var j = 0; j < items.length; j++) {
+      // standard notation: age at diagnosis after the condition, e.g. "Breast cancer dx 51y"
+      var detail = person.getDisorderDetail ? person.getDisorderDetail(items[j].id) : null;
+      var line = prefix + items[j].name + (detail && detail.atdiag ? ' dx ' + compactAge(detail.atdiag) : '');
+      formattedLines.push(this._wrapText(line, 20));
     }
+    var text = formattedLines.join('\n');
 
-    if (showCancers && grouped.cancers.length > 0) {
-      var cancerPrefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '\u25C6\u00A0' : '';
-      var cancerText = formatGroup(grouped.cancers, cancerPrefix);
-      this._cancersLabel = editor.getPaper().text(this.getX(), this.getY(), cancerText)
-        .attr(PedigreeEditorParameters.attributes.cancerLabel || PedigreeEditorParameters.attributes.disorderLabel || PedigreeEditorParameters.attributes.label);
-      this._cancersLabel.alignTop = true;
-    }
-
+    this._disordersLabel = editor.getPaper().text(this.getX(), this.getY(), text)
+      .attr(PedigreeEditorParameters.attributes.disorderLabel || PedigreeEditorParameters.attributes.label);
+    this._disordersLabel.alignTop = true;
     this.drawLabels();
   },
 
@@ -1196,7 +1177,6 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     this._sexAtBirthLabel && labels.push(this._sexAtBirthLabel);
     this.getExternalIDLabel() && labels.push(this.getExternalIDLabel());
     this.getDisordersLabel() && labels.push(this.getDisordersLabel());
-    this.getCancersLabel() && labels.push(this.getCancersLabel());
     this.getHPOLabel() && labels.push(this.getHPOLabel());
     this.getGenesLabel() && labels.push(this.getGenesLabel());
     this.getTestsLabel() && labels.push(this.getTestsLabel());

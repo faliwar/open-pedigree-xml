@@ -789,29 +789,31 @@ test('partitionDisordersByCancer separates cancer conditions from non-cancer dis
   assert.deepEqual(grouped.disorders.map((d) => d.name), ['Fabry disease', 'Hypertension']);
   assert.deepEqual(grouped.cancers.map((d) => d.name), ['Breast cancer', 'Câncer de ovário']);
 
-  // Independent persistence + legacy migration in LabelOptionsSelector
+  // Independent persistence + legacy migration in LabelOptionsSelector (3-mode Diagnoses selector)
   localStorage.clear();
   localStorage.setItem('openpedigree_label_options_v2', JSON.stringify({ showDisorders: true }));
   globalThis.editor = {
-    getDisorderLegend: () => ({ setEnabled() {} }),
+    getDisorderLegend: () => ({ setEnabled() {}, setGroupCancers() {} }),
     getGeneLegend: () => ({ setEnabled() {} }),
     getView: () => ({ updateAllNodeColors() {}, updateAllLabels() {} })
   };
 
   const selector = new LabelOptionsSelector();
+  assert.equal(PedigreeEditorParameters.attributes.disordersLabelMode, 'all', 'legacy saved showDisorders:true migrates to all');
   assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, true);
-  assert.equal(PedigreeEditorParameters.attributes.showCancersInLabel, true, 'legacy saved showDisorders:true keeps cancers enabled');
 
-  // Show only cancers, hide non-cancer diagnoses
-  selector.saveSettings({ showDisorders: false, showCancers: true });
-  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, false);
-  assert.equal(PedigreeEditorParameters.attributes.showCancersInLabel, true);
+  // Switch to Cancers only
+  selector.saveSettings({ disordersLabelMode: 'cancers_only' });
+  assert.equal(PedigreeEditorParameters.attributes.disordersLabelMode, 'cancers_only');
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, true);
 
   const reloaded = new LabelOptionsSelector();
   assert.ok(reloaded);
-  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, false);
-  assert.equal(PedigreeEditorParameters.attributes.showCancersInLabel, true);
+  assert.equal(PedigreeEditorParameters.attributes.disordersLabelMode, 'cancers_only');
   assert.equal(toPortuguese('Cancers'), 'Cânceres');
+  assert.equal(toPortuguese('Cancers only'), 'Apenas cânceres');
+  assert.equal(toPortuguese('All diagnoses'), 'Todos os diagnósticos');
+  assert.equal(toPortuguese('Hide (legend only)'), 'Ocultar (apenas legenda)');
 });
 
 test('DisorderLegend groups cancer conditions into a separate Cancers legend section when enabled', () => {
