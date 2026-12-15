@@ -9,7 +9,7 @@ import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { sector, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { formatPersonTestEntriesForChart, compactAge, isCancer } from 'pedigree/model/clinicalData';
+import { formatPersonTestEntriesForChart, compactAge } from 'pedigree/model/clinicalData';
 import { getLanguage, translate } from 'pedigree/i18n';
 
 function cancelLabelYAnim(label) {
@@ -952,9 +952,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     this._disordersLabel && this._disordersLabel.remove();
     this._disordersLabel = null;
 
-    var mode = PedigreeEditorParameters.attributes.disordersLabelMode ||
-      (PedigreeEditorParameters.attributes.showDisordersInLabel ? 'all' : 'none');
-    if (mode === 'none') {
+    if (!PedigreeEditorParameters.attributes.showDisordersInLabel) {
       this.drawLabels();
       return;
     }
@@ -966,7 +964,6 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
 
-    var cancersOnly = mode === 'cancers_only';
     var seenNames = [];
     var items = [];
     for (var i = 0; i < disorders.length; i++) {
@@ -975,9 +972,6 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       var name = (disorder && disorder.getName && disorder.getName() !== 'loading...') ? disorder.getName() : Disorder.desanitizeID(dId);
       if (name === 'affected') {
         name = 'Affected';
-      }
-      if (cancersOnly && !isCancer(name)) {
-        continue;
       }
       if (name && seenNames.indexOf(name) === -1) {
         seenNames.push(name);

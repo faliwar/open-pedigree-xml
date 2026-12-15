@@ -3298,6 +3298,14 @@ div.suggestItems .hide-button-wrapper {
   margin-bottom: 6px;
 }
 
+.label-options-group .label-option-name-row {
+  margin-bottom: 6px;
+}
+
+.label-options-group .label-option-name-row .label-option-section {
+  margin-bottom: 0;
+}
+
 .label-options-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -13,23 +13,24 @@ var LabelOptionsSelector = Class.create({
     this.loadSettings();
   },
 
-  _resolveDisordersMode: function (obj) {
-    if (obj && (obj.disordersLabelMode === 'none' || obj.disordersLabelMode === 'all' || obj.disordersLabelMode === 'cancers_only')) {
-      return obj.disordersLabelMode;
+  _resolveChartDisorderMode: function (obj) {
+    if (obj && (obj.disorderChartMode === 'all' || obj.disorderChartMode === 'cancers_only' || obj.disorderChartMode === 'none')) {
+      return obj.disorderChartMode;
     }
-    if (obj && obj.showDisorders) return 'all';
-    if (obj && obj.showCancers) return 'cancers_only';
-    return 'none';
+    if (obj && obj.colorByDisorder === false) return 'none';
+    return 'all';
   },
 
   loadSettings: function () {
     try {
       var saved = JSON.parse(localStorage.getItem('openpedigree_label_options_v2') || '{}');
-      var disordersMode = this._resolveDisordersMode(saved);
+      var chartMode = this._resolveChartDisorderMode(saved);
+      var showDisorders = saved.showDisorders !== undefined
+        ? !!saved.showDisorders
+        : (saved.disordersLabelMode === 'all' || saved.disordersLabelMode === 'cancers_only');
       PedigreeEditorParameters.attributes.nameDisplayFormat = saved.nameDisplayFormat || 'full';
       PedigreeEditorParameters.attributes.shortVariantLabels = !!saved.shortVariantLabels; // false by default
-      PedigreeEditorParameters.attributes.disordersLabelMode = disordersMode;
-      PedigreeEditorParameters.attributes.showDisordersInLabel = disordersMode !== 'none';
+      PedigreeEditorParameters.attributes.showDisordersInLabel = showDisorders; // false by default
       PedigreeEditorParameters.attributes.showHPOInLabel = !!saved.showHPO; // false by default
       PedigreeEditorParameters.attributes.showGenesInLabel = !!saved.showGenes; // false by default
       PedigreeEditorParameters.attributes.showCommentsInLabel = saved.showComments !== undefined ? !!saved.showComments : true; // true by default
@@ -37,12 +38,17 @@ var LabelOptionsSelector = Class.create({
       PedigreeEditorParameters.attributes.showTestsInLabel = saved.showTests !== undefined ? !!saved.showTests : true; // true by default
       PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel = !!saved.summarizeNegativeTests;
       PedigreeEditorParameters.attributes.showIdentifierInLabel = saved.showIdentifier !== undefined ? !!saved.showIdentifier : true; // true by default
-      PedigreeEditorParameters.attributes.colorByDisorder = saved.colorByDisorder !== undefined ? !!saved.colorByDisorder : true; // true by default
+      PedigreeEditorParameters.attributes.disorderChartMode = chartMode;
+      PedigreeEditorParameters.attributes.colorByDisorder = chartMode !== 'none';
       PedigreeEditorParameters.attributes.groupCancersInLegend = !!saved.groupCancersInLegend; // false by default
       PedigreeEditorParameters.attributes.colorByGene = saved.colorByGene !== undefined ? !!saved.colorByGene : true; // true by default
       PedigreeEditorParameters.attributes.showAncestryInLabel = !!saved.showAncestry; // false by default
       if (window.editor && editor.getDisorderLegend && editor.getDisorderLegend()) {
-        editor.getDisorderLegend().setEnabled(PedigreeEditorParameters.attributes.colorByDisorder);
+        if (editor.getDisorderLegend().setDisplayMode) {
+          editor.getDisorderLegend().setDisplayMode(chartMode);
+        } else {
+          editor.getDisorderLegend().setEnabled(chartMode !== 'none');
+        }
         if (editor.getDisorderLegend().setGroupCancers) {
           editor.getDisorderLegend().setGroupCancers(PedigreeEditorParameters.attributes.groupCancersInLegend);
         }
@@ -59,7 +65,7 @@ var LabelOptionsSelector = Class.create({
     var attrs = PedigreeEditorParameters.attributes;
     var nextNameFormat = settings.nameDisplayFormat || 'full';
     var nextShortVariants = !!settings.shortVariantLabels;
-    var nextDisordersMode = this._resolveDisordersMode(settings);
+    var nextShowDisorders = !!settings.showDisorders;
     var nextShowHPO = !!settings.showHPO;
     var nextShowGenes = !!settings.showGenes;
     var nextShowComments = settings.showComments !== undefined ? !!settings.showComments : true;
@@ -72,7 +78,7 @@ var LabelOptionsSelector = Class.create({
     var labelsChanged =
       nextNameFormat !== (attrs.nameDisplayFormat || 'full') ||
       nextShortVariants !== !!attrs.shortVariantLabels ||
-      nextDisordersMode !== (attrs.disordersLabelMode || 'none') ||
+      nextShowDisorders !== !!attrs.showDisordersInLabel ||
       nextShowHPO !== !!attrs.showHPOInLabel ||
       nextShowGenes !== !!attrs.showGenesInLabel ||
       nextShowComments !== (attrs.showCommentsInLabel !== false) ||
@@ -84,8 +90,7 @@ var LabelOptionsSelector = Class.create({
 
     attrs.nameDisplayFormat = nextNameFormat;
     attrs.shortVariantLabels = nextShortVariants;
-    attrs.disordersLabelMode = nextDisordersMode;
-    attrs.showDisordersInLabel = nextDisordersMode !== 'none';
+    attrs.showDisordersInLabel = nextShowDisorders;
     attrs.showHPOInLabel = nextShowHPO;
     attrs.showGenesInLabel = nextShowGenes;
     attrs.showCommentsInLabel = nextShowComments;
@@ -95,13 +100,19 @@ var LabelOptionsSelector = Class.create({
     attrs.showIdentifierInLabel = nextShowId;
     attrs.showAncestryInLabel = nextShowAncestry;
 
-    var colorByDisorder = settings.colorByDisorder !== undefined ? !!settings.colorByDisorder : true;
-    var disorderColorChanged = colorByDisorder !== (attrs.colorByDisorder !== false);
-    attrs.colorByDisorder = colorByDisorder;
+    var chartMode = this._resolveChartDisorderMode(settings);
+    var prevChartMode = attrs.disorderChartMode || (attrs.colorByDisorder === false ? 'none' : 'all');
+    var disorderColorChanged = chartMode !== prevChartMode;
+    attrs.disorderChartMode = chartMode;
+    attrs.colorByDisorder = chartMode !== 'none';
     var groupCancersInLegend = !!settings.groupCancersInLegend;
     attrs.groupCancersInLegend = groupCancersInLegend;
     if (window.editor && editor.getDisorderLegend && editor.getDisorderLegend()) {
-      editor.getDisorderLegend().setEnabled(colorByDisorder);
+      if (editor.getDisorderLegend().setDisplayMode) {
+        editor.getDisorderLegend().setDisplayMode(chartMode);
+      } else {
+        editor.getDisorderLegend().setEnabled(chartMode !== 'none');
+      }
       if (editor.getDisorderLegend().setGroupCancers) {
         editor.getDisorderLegend().setGroupCancers(groupCancersInLegend);
       }
@@ -152,6 +163,10 @@ var LabelOptionsSelector = Class.create({
       'Display the external identifier (e.g. [ID-123]) under each person.',
       PedigreeEditorParameters.attributes.showIdentifierInLabel !== false);
 
+    var disordersOpt = createOptionRow('cb-show-disorders', 'Diagnoses',
+      'Display clinical diagnoses (e.g. Fabry disease, Down syndrome) on affected individuals.',
+      PedigreeEditorParameters.attributes.showDisordersInLabel === true);
+
     var hpoOpt = createOptionRow('cb-show-hpo', 'Phenotypes (HPO)',
       'Display Human Phenotype Ontology terms (e.g. Microcephaly, Seizures) on individuals.',
       PedigreeEditorParameters.attributes.showHPOInLabel);
@@ -179,10 +194,6 @@ var LabelOptionsSelector = Class.create({
     var prefixesOpt = createOptionRow('cb-show-prefixes', 'Category symbols',
       'Prefix entries with compact visual indicators (⬢ Diagnosis, ◈ Phenotype, ⧓ Gene, 🗎︎ Comment) for clarity.',
       PedigreeEditorParameters.attributes.showLabelPrefixes);
-
-    var colorDisorderOpt = createOptionRow('cb-color-by-disorder', 'Colour by disorder',
-      'Fill the symbol of affected people with the disorder colour, and show the disorders legend.',
-      PedigreeEditorParameters.attributes.colorByDisorder !== false);
 
     var groupCancersLegendOpt = createOptionRow('cb-group-cancers-legend', 'Group cancers in legend',
       'Show cancer conditions in a separate "Cancers" section in the legend (and in SVG/PNG/PDF exports).',
@@ -253,34 +264,47 @@ var LabelOptionsSelector = Class.create({
     variantCard.insert(variantTitle);
     variantCard.insert(variantSelect);
 
-    var diagnosesCard = new Element('label', {
-      'class': 'label-option-name-row', 'for': 'select-diagnoses-mode',
-      'title': 'Choose whether to display all clinical diagnoses, only cancers (e.g. Breast cancer dx 51y), or hide them under each person.'
+    var chartDiagnosesCard = new Element('label', {
+      'class': 'label-option-name-row', 'for': 'select-chart-diagnoses',
+      'title': 'Choose which diagnoses colour the symbols and appear in the legend.'
     });
-    var diagnosesTitle = new Element('span', { 'class': 'label-option-section' }).update('Diagnoses');
-    var diagnosesSelect = new Element('select', {
-      'id': 'select-diagnoses-mode',
+    var chartDiagnosesTitle = new Element('span', { 'class': 'label-option-section' }).update('Diagnoses');
+    var chartDiagnosesSelect = new Element('select', {
+      'id': 'select-chart-diagnoses',
       'class': 'label-option-select'
     });
-    var diagnosesOptions = [
-      { value: 'none', text: 'Hide (legend only)' },
+    var chartDiagnosesOptions = [
       { value: 'all', text: 'All diagnoses' },
-      { value: 'cancers_only', text: 'Cancers only' }
+      { value: 'cancers_only', text: 'Cancers only' },
+      { value: 'none', text: 'Hide' }
     ];
-    var currentDiagMode = PedigreeEditorParameters.attributes.disordersLabelMode || (PedigreeEditorParameters.attributes.showDisordersInLabel ? 'all' : 'none');
-    diagnosesOptions.forEach(function (opt) {
+    var currentChartDiagMode = PedigreeEditorParameters.attributes.disorderChartMode ||
+      (PedigreeEditorParameters.attributes.colorByDisorder === false ? 'none' : 'all');
+    chartDiagnosesOptions.forEach(function (opt) {
       var optEl = new Element('option', { 'value': opt.value }).update(opt.text);
-      if (opt.value === currentDiagMode) {
+      if (opt.value === currentChartDiagMode) {
         optEl.selected = true;
       }
-      diagnosesSelect.insert(optEl);
+      chartDiagnosesSelect.insert(optEl);
     });
-    diagnosesCard.insert(diagnosesTitle);
-    diagnosesCard.insert(diagnosesSelect);
+    chartDiagnosesCard.insert(chartDiagnosesTitle);
+    chartDiagnosesCard.insert(chartDiagnosesSelect);
 
-    var section = function (title, rows) {
+    var syncGroupCancersVisibility = function (mode) {
+      if (mode === 'all') {
+        groupCancersLegendOpt.row.show();
+      } else {
+        groupCancersLegendOpt.row.hide();
+      }
+    };
+    syncGroupCancersVisibility(currentChartDiagMode);
+
+    var section = function (title, rows, topControl) {
       var box = new Element('div', { 'class': 'label-options-group' });
       box.insert(new Element('div', { 'class': 'label-option-section' }).update(title));
+      if (topControl) {
+        box.insert(topControl);
+      }
       var grid = new Element('div', { 'class': 'label-options-grid' });
       rows.forEach(function (r) { grid.insert(r.row); });
       box.insert(grid);
@@ -289,9 +313,8 @@ var LabelOptionsSelector = Class.create({
 
     optionsList.insert(nameCard);
     optionsList.insert(variantCard);
-    optionsList.insert(diagnosesCard);
-    optionsList.insert(section('Show under each person', [identifierOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
-    optionsList.insert(section('Chart', [colorDisorderOpt, groupCancersLegendOpt, colorGeneOpt, numberingOpt, inbreedingOpt]));
+    optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
+    optionsList.insert(section('Chart', [groupCancersLegendOpt, colorGeneOpt, numberingOpt, inbreedingOpt], chartDiagnosesCard));
     mainDiv.insert(optionsList);
 
     numberingOpt.input.observe('change', function () {
@@ -303,12 +326,13 @@ var LabelOptionsSelector = Class.create({
 
     var applyCurrentValues = function () {
       var varVal = variantSelect.value || (variantSelect.getValue ? variantSelect.getValue() : 'hgvs');
-      var diagVal = diagnosesSelect.value || (diagnosesSelect.getValue ? diagnosesSelect.getValue() : 'none');
+      var chartDiagVal = chartDiagnosesSelect.value || (chartDiagnosesSelect.getValue ? chartDiagnosesSelect.getValue() : 'all');
+      syncGroupCancersVisibility(chartDiagVal);
       _this.saveSettings({
         nameDisplayFormat: nameSelect.value || (nameSelect.getValue ? nameSelect.getValue() : 'full'),
         shortVariantLabels: varVal === 'short_protein',
-        disordersLabelMode: diagVal,
         showIdentifier: identifierOpt.input.checked,
+        showDisorders: disordersOpt.input.checked,
         showHPO: hpoOpt.input.checked,
         showGenes: genesOpt.input.checked,
         showComments: commentsOpt.input.checked,
@@ -316,7 +340,8 @@ var LabelOptionsSelector = Class.create({
         showTests: testsOpt.input.checked,
         summarizeNegativeTests: summarizeTestsOpt.input.checked,
         showAncestry: ancestryOpt.input.checked,
-        colorByDisorder: colorDisorderOpt.input.checked,
+        disorderChartMode: chartDiagVal,
+        colorByDisorder: chartDiagVal !== 'none',
         groupCancersInLegend: groupCancersLegendOpt.input.checked,
         colorByGene: colorGeneOpt.input.checked
       });
@@ -324,15 +349,15 @@ var LabelOptionsSelector = Class.create({
 
     nameSelect.observe('change', applyCurrentValues);
     variantSelect.observe('change', applyCurrentValues);
-    diagnosesSelect.observe('change', applyCurrentValues);
+    chartDiagnosesSelect.observe('change', applyCurrentValues);
     identifierOpt.input.observe('change', applyCurrentValues);
+    disordersOpt.input.observe('change', applyCurrentValues);
     hpoOpt.input.observe('change', applyCurrentValues);
     genesOpt.input.observe('change', applyCurrentValues);
     commentsOpt.input.observe('change', applyCurrentValues);
     testsOpt.input.observe('change', applyCurrentValues);
     summarizeTestsOpt.input.observe('change', applyCurrentValues);
     ancestryOpt.input.observe('change', applyCurrentValues);
-    colorDisorderOpt.input.observe('change', applyCurrentValues);
     groupCancersLegendOpt.input.observe('change', applyCurrentValues);
     colorGeneOpt.input.observe('change', applyCurrentValues);
     prefixesOpt.input.observe('change', applyCurrentValues);

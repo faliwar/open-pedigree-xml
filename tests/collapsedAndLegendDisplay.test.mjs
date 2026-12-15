@@ -430,15 +430,16 @@ test('DisorderLegend hides conditions of collapsed or deleted/renumbered individ
   assert.equal(fabryItem.down('.disorder-cases').textContent, '1&nbsp;case');
 });
 
-test('LabelOptionsSelector supports hiding and restoring Colour by disorder (colour by disorder)', () => {
+test('LabelOptionsSelector supports Diagnoses chart display modes (all, cancers_only, none) and legacy migration', () => {
   domById.clear();
   storage.clear();
   const workArea = new FakeElement('div', { id: 'work-area' });
   let colorUpdates = 0;
+  let labelUpdates = 0;
 
   const graph = {
-    isValidID: (id) => id === 0,
-    isPerson: (id) => id === 0,
+    isValidID: (id) => id === 0 || id === 1,
+    isPerson: (id) => id === 0 || id === 1,
     isVirtualParent: () => false,
     isVirtualDummyChild: () => false,
     isPlaceholder: () => false,
@@ -454,46 +455,81 @@ test('LabelOptionsSelector supports hiding and restoring Colour by disorder (col
     getDisorderLegend: () => disorderLegend,
     getGeneLegend: () => geneLegend,
     getView: () => ({
-      getNode: () => ({
-        getDisorders: () => ['Fabry__disease'],
+      getNode: (id) => ({
+        getDisorders: () => (id === 1 ? ['Breast__cancer'] : ['Fabry__disease']),
         isVirtual: () => false
       }),
       updateAllNodeColors() { colorUpdates++; },
-      updateAllLabels() {}
+      updateAllLabels() { labelUpdates++; }
     }),
     getPedigreeInfo: () => null
   };
 
   disorderLegend = new DisorderLegend();
   disorderLegend.addCase('Fabry__disease', 'Fabry disease', 0);
+  disorderLegend.addCase('Breast__cancer', 'Breast cancer', 1);
   assert.equal(disorderLegend.isEnabled(), true);
+  assert.equal(disorderLegend.getDisplayMode(), 'all');
+  assert.equal(disorderLegend.isDisorderVisible('Fabry__disease'), true);
+  assert.equal(disorderLegend.isDisorderVisible('Breast__cancer'), true);
   assert.equal(disorderLegend._legendBox.style.display, '');
 
   const selector = new LabelOptionsSelector();
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'all');
   assert.equal(PedigreeEditorParameters.attributes.colorByDisorder, true);
 
-  // Turn off Colour by disorder
-  selector.saveSettings({ colorByDisorder: false, colorByGene: true });
+  // Switch Chart Diagnoses to Hide ('none')
+  selector.saveSettings({ disorderChartMode: 'none', colorByGene: true });
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'none');
   assert.equal(PedigreeEditorParameters.attributes.colorByDisorder, false);
   assert.equal(disorderLegend.isEnabled(), false);
-  assert.equal(disorderLegend._legendBox.style.display, 'none', 'Disorders legend box is hidden when colour by disorder is off');
+  assert.equal(disorderLegend.isDisorderVisible('Fabry__disease'), false);
+  assert.equal(disorderLegend.isDisorderVisible('Breast__cancer'), false);
+  assert.equal(disorderLegend._legendBox.style.display, 'none', 'Disorders legend box is hidden when mode is none');
+  assert.equal(disorderLegend._cancerLegendBox.style.display, 'none', 'Cancers legend box is hidden when mode is none');
   assert.equal(colorUpdates, 1, 'triggers node colour refresh');
+  assert.equal(labelUpdates, 0, 'does not trigger full label refresh');
 
-  // Reloading settings from localStorage preserves colorByDisorder = false
+  // Reloading settings from localStorage preserves disorderChartMode = 'none'
   const reloaded = new LabelOptionsSelector();
   assert.ok(reloaded);
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'none');
   assert.equal(PedigreeEditorParameters.attributes.colorByDisorder, false);
   assert.equal(disorderLegend.isEnabled(), false);
 
-  // Turn Colour by disorder back on
-  selector.saveSettings({ colorByDisorder: true, colorByGene: true });
+  // Switch Chart Diagnoses to Cancers only while keeping Diagnoses under person enabled
+  selector.saveSettings({ disorderChartMode: 'cancers_only', showDisorders: true, colorByGene: true });
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'cancers_only');
   assert.equal(PedigreeEditorParameters.attributes.colorByDisorder, true);
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, true);
   assert.equal(disorderLegend.isEnabled(), true);
-  assert.equal(disorderLegend._legendBox.style.display, '', 'Disorders legend box reappears when colour by disorder is turned back on');
+  assert.equal(disorderLegend.isDisorderVisible('Fabry__disease'), false, 'non-cancer disorder is excluded from colours in cancers_only mode');
+  assert.equal(disorderLegend.isDisorderVisible('Breast__cancer'), true, 'cancer disorder remains visible in cancers_only mode');
+  assert.equal(disorderLegend._legendBox.style.display, 'none', 'Disorders box is hidden in cancers_only mode');
+  assert.equal(disorderLegend._cancerLegendBox.style.display, '', 'Cancers box is shown in cancers_only mode');
   assert.equal(colorUpdates, 2);
+  assert.equal(labelUpdates, 1, 'showDisorders toggle updates labels');
 
-  // Verify Portuguese translation exists
-  assert.equal(toPortuguese('Colour by disorder'), 'Colorir por condição');
+  // Switch Chart Diagnoses back to All diagnoses
+  selector.saveSettings({ disorderChartMode: 'all', showDisorders: true, colorByGene: true });
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'all');
+  assert.equal(disorderLegend.isDisorderVisible('Fabry__disease'), true);
+  assert.equal(disorderLegend._legendBox.style.display, '', 'Disorders legend box reappears in all mode');
+  assert.equal(disorderLegend._cancerLegendBox.style.display, 'none', 'Cancers box hides when groupCancersInLegend is false');
+  assert.equal(colorUpdates, 3);
+  assert.equal(labelUpdates, 1);
+
+  // Legacy localStorage with colorByDisorder: false migrates to disorderChartMode: 'none'
+  localStorage.setItem('openpedigree_label_options_v2', JSON.stringify({ colorByDisorder: false }));
+  const migrated = new LabelOptionsSelector();
+  assert.ok(migrated);
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'none');
+  assert.equal(PedigreeEditorParameters.attributes.colorByDisorder, false);
+
+  // Verify Portuguese translations
+  assert.equal(toPortuguese('All diagnoses'), 'Todos os diagnósticos');
+  assert.equal(toPortuguese('Cancers only'), 'Apenas cânceres');
+  assert.equal(toPortuguese('Hide'), 'Ocultar');
 });
 
 test('SearchPanel ("Find people") places "Name, ID or comment" first and selects it by default', async () => {
@@ -789,36 +825,39 @@ test('partitionDisordersByCancer separates cancer conditions from non-cancer dis
   assert.deepEqual(grouped.disorders.map((d) => d.name), ['Fabry disease', 'Hypertension']);
   assert.deepEqual(grouped.cancers.map((d) => d.name), ['Breast cancer', 'Câncer de ovário']);
 
-  // Independent persistence + legacy migration in LabelOptionsSelector (3-mode Diagnoses selector)
+  // Independent persistence + legacy migration in LabelOptionsSelector
   localStorage.clear();
-  localStorage.setItem('openpedigree_label_options_v2', JSON.stringify({ showDisorders: true }));
+  localStorage.setItem('openpedigree_label_options_v2', JSON.stringify({ disordersLabelMode: 'cancers_only' }));
   globalThis.editor = {
-    getDisorderLegend: () => ({ setEnabled() {}, setGroupCancers() {} }),
+    getDisorderLegend: () => ({ setDisplayMode() {}, setEnabled() {}, setGroupCancers() {} }),
     getGeneLegend: () => ({ setEnabled() {} }),
     getView: () => ({ updateAllNodeColors() {}, updateAllLabels() {} })
   };
 
   const selector = new LabelOptionsSelector();
-  assert.equal(PedigreeEditorParameters.attributes.disordersLabelMode, 'all', 'legacy saved showDisorders:true migrates to all');
-  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, true);
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, true, 'legacy disordersLabelMode migrates to showDisordersInLabel');
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'all');
 
-  // Switch to Cancers only
-  selector.saveSettings({ disordersLabelMode: 'cancers_only' });
-  assert.equal(PedigreeEditorParameters.attributes.disordersLabelMode, 'cancers_only');
-  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, true);
+  // Switch Chart Diagnoses to Cancers only while toggling Diagnoses under person off
+  selector.saveSettings({ disorderChartMode: 'cancers_only', showDisorders: false });
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'cancers_only');
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, false);
 
   const reloaded = new LabelOptionsSelector();
   assert.ok(reloaded);
-  assert.equal(PedigreeEditorParameters.attributes.disordersLabelMode, 'cancers_only');
+  assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'cancers_only');
+  assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, false);
   assert.equal(toPortuguese('Cancers'), 'Cânceres');
   assert.equal(toPortuguese('Cancers only'), 'Apenas cânceres');
   assert.equal(toPortuguese('All diagnoses'), 'Todos os diagnósticos');
-  assert.equal(toPortuguese('Hide (legend only)'), 'Ocultar (apenas legenda)');
+  assert.equal(toPortuguese('Hide'), 'Ocultar');
 });
 
 test('DisorderLegend groups cancer conditions into a separate Cancers legend section when enabled', () => {
   domById.clear();
   localStorage.clear();
+  PedigreeEditorParameters.attributes.disorderChartMode = 'all';
+  PedigreeEditorParameters.attributes.colorByDisorder = true;
   PedigreeEditorParameters.attributes.groupCancersInLegend = false;
   new FakeElement('div', { id: 'work-area' });
 
@@ -855,9 +894,18 @@ test('DisorderLegend groups cancer conditions into a separate Cancers legend sec
   assert.equal(legend._legendBox.visible(), true);
   assert.equal(legend._cancerLegendBox.visible(), false);
 
-  // Enable grouping via LabelOptionsSelector (only legend changes -> no full updateAllLabels redraw)
+  // Cancers only mode hides Disorders box and shows only Cancers box even when groupCancersInLegend is false
   const selector = new LabelOptionsSelector();
-  selector.saveSettings({ colorByDisorder: true, groupCancersInLegend: true });
+  selector.saveSettings({ disorderChartMode: 'cancers_only', groupCancersInLegend: false });
+  assert.equal(legend._legendBox.visible(), false);
+  assert.equal(legend._cancerLegendBox.visible(), true);
+  assert.deepEqual(legend._cancerList.childElements().map((el) => el.id).sort(), ['disorder-breast_cancer', 'disorder-head_and_neck_cancer', 'disorder-melanoma']);
+  assert.equal(legend.isDisorderVisible('glaucoma'), false);
+  assert.equal(legend.isDisorderVisible('breast_cancer'), true);
+  assert.equal(labelUpdates, 0);
+
+  // Enable grouping under All diagnoses via LabelOptionsSelector (only legend changes -> no full updateAllLabels redraw)
+  selector.saveSettings({ disorderChartMode: 'all', groupCancersInLegend: true });
   assert.equal(labelUpdates, 0, 'toggling legend grouping alone does not trigger updateAllLabels');
 
   assert.deepEqual(legend._list.childElements().map((el) => el.id).sort(), ['disorder-glaucoma', 'disorder-type_2_diabetes_mellitus']);
@@ -865,11 +913,11 @@ test('DisorderLegend groups cancer conditions into a separate Cancers legend sec
   assert.equal(legend._legendBox.visible(), true);
   assert.equal(legend._cancerLegendBox.visible(), true);
 
-  // Disabling Colour by disorder hides both boxes
-  legend.setEnabled(false);
+  // Hide ('none') hides both boxes
+  legend.setDisplayMode('none');
   assert.equal(legend._legendBox.visible(), false);
   assert.equal(legend._cancerLegendBox.visible(), false);
-  legend.setEnabled(true);
+  legend.setDisplayMode('all');
   assert.equal(legend._legendBox.visible(), true);
   assert.equal(legend._cancerLegendBox.visible(), true);
 
@@ -881,7 +929,7 @@ test('DisorderLegend groups cancer conditions into a separate Cancers legend sec
   assert.equal(legend._cancerLegendBox.visible(), true);
 
   // Turning grouping back off merges cancer items back into Disorders
-  selector.saveSettings({ colorByDisorder: true, groupCancersInLegend: false });
+  selector.saveSettings({ disorderChartMode: 'all', groupCancersInLegend: false });
   assert.equal(legend._list.childElements().length, 3);
   assert.equal(legend._cancerList.childElements().length, 0);
   assert.equal(legend._legendBox.visible(), true);
