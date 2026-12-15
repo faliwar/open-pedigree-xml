@@ -1,4 +1,5 @@
 import { isInt } from 'pedigree/model/helpers';
+import { mondoId, omimId } from 'pedigree/model/conditionIds';
 import OntologyLookup from 'pedigree/ontologyLookup';
 import Disorder from 'pedigree/disorder';
 import HPOTerm from 'pedigree/hpoTerm';
@@ -61,10 +62,10 @@ var DefaultFhirTerminologyHelper = Class.create( FhirTerminologyHelper, {
     return null;
   },
 
-  getCodeableConceptFromDisorder: function(disorder) {
+  getCodeableConceptFromDisorder: function(disorder, detail) {
     var raw = String(disorder == null ? '' : disorder);
     var desanitized = Disorder.desanitizeID(raw);
-    var cachedName = this._lookupCachedDisorderName(raw);
+    var cachedName = (detail && detail.ontologyLabel) || this._lookupCachedDisorderName(raw);
     var oboID = OntologyLookup.toOboID(raw);
 
     if (oboID) {
@@ -76,7 +77,10 @@ var DefaultFhirTerminologyHelper = Class.create( FhirTerminologyHelper, {
       if (cachedName && cachedName !== oboID) {
         codingEntry['display'] = cachedName;
       }
-      return { 'coding': [codingEntry] };
+      var coding = [codingEntry];
+      var secondary = mondoId(oboID) && omimId(detail && detail.omim);
+      if (secondary) coding.push({ system: this._disorderCS, code: secondary });
+      return { coding: coding };
     }
 
     var orphaMatch = /^(?:ORPHA|ORPHANET)[:_\s]*(\d+)$/i.exec(desanitized.trim());
@@ -178,6 +182,31 @@ var DefaultFhirTerminologyHelper = Class.create( FhirTerminologyHelper, {
       return null;
     }
     return code;
+  },
+
+  // Only combine identifiers explicitly supplied on this same condition.
+  // Multiple different codes in one system do not establish a unique mapping.
+  getConditionIdentifiers: function(concept) {
+    var mondo = new Map();
+    var omim = new Map();
+    for (const entry of (Array.isArray(concept.coding) ? concept.coding : [])) {
+      if (!entry) continue;
+      if (entry.system === this._mondoCS || entry.system === 'http://purl.obolibrary.org/obo/mondo.fhir') {
+        var m = mondoId(entry.code);
+        if (m) mondo.set(m, entry.display);
+      } else if (/^https?:\/\/(?:www\.omim\.org|purl\.bioontology\.org\/ontology\/OMIM)\/?$/.test(entry.system)) {
+        var o = omimId(entry.code);
+        if (o) omim.set(o, entry.display);
+      }
+    }
+    if (mondo.size > 1 || (!mondo.size && omim.size !== 1)) return null;
+    var primary = mondo.size ? mondo : omim;
+    var id = primary.keys().next().value;
+    return {
+      id: id,
+      label: primary.get(id) || concept.text || '',
+      omim: mondo.size && omim.size === 1 ? omim.keys().next().value : null
+    };
   },
 
   getDisorderFromCodeableConcept: function(codeableConcept, returnNullOnNoMatch ) {

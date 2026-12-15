@@ -428,3 +428,108 @@ test('GA4GH import accepts external GA4GH Pedigree FHIR IG Bundles using HTTP fu
   const parents = G.getParents(0);
   assert.equal(parents.length, 2);
 });
+
+function addSibship(graph, tracker, children) {
+  const virtual = graph._addVertex(null, BaseGraph.TYPE.PERSON,
+    { gender: 'U', isVirtualParent: true }, graph.defaultPersonNodeWidth);
+  const hub = tracker.createOrGetSingleParentChildhub(virtual);
+  for (const child of children) graph.addEdge(hub, child, 1);
+}
+
+test('GA4GH round-trip keeps separate sibships without drawn parents, including twins and descendants', () => {
+  const G = new BaseGraph();
+  const tracker = new RelationshipTracker(G, 1);
+  const person = (fName, props = {}) => G._addVertex(null, BaseGraph.TYPE.PERSON,
+    { gender: 'U', fName, ...props }, G.defaultPersonNodeWidth);
+  const a = person('A');
+  const b = person('B', { twinGroup: 1, monozygotic: true });
+  const c = person('C', { twinGroup: 1, monozygotic: true, probandFlag: true });
+  const d = person('D');
+  const e = person('E');
+  const f = person('F');
+  const child = person('Child');
+  addSibship(G, tracker, [a, b, c, d]);
+  addSibship(G, tracker, [e, f]);
+  G.addEdge(tracker.createOrGetChildhub(a, e), child, 1);
+  G.validate();
+
+  for (const privacy of ['all', 'nopersonal']) {
+    const json = GA4GHFHIRConverter.exportAsFHIR({ GG: G }, privacy);
+    const entries = JSON.parse(json).entry;
+    assert.equal(entries.filter(e => e.resource.resourceType === 'Patient').length, 7);
+    const result = GA4GHFHIRConverter.initFromFHIR(json);
+    result.validate();
+    const virtualParents = result.properties.flatMap((p, i) => p.isVirtualParent ? [i] : []);
+    assert.equal(virtualParents.length, 2);
+    const [parent] = result.getParents(0);
+    assert.ok(virtualParents.includes(parent));
+    const siblingsOf = p => result.getOutEdges(result.getRelationshipChildhub(result.getAllRelationships(p)[0]));
+    assert.equal(siblingsOf(parent).length, 4);
+    assert.equal(siblingsOf(virtualParents.find(p => p !== parent)).length, 2);
+    assert.equal(result.getAllTwinsOf(0).length, 2);
+    assert.equal(result.properties[0].monozygotic, true);
+    if (privacy === 'all') {
+      assert.equal(result.properties[0].fName, 'C');
+      assert.deepEqual(siblingsOf(parent).map(i => result.properties[i].fName).sort(), ['A', 'B', 'C', 'D']);
+      const childId = result.properties.findIndex(p => p.fName === 'Child');
+      assert.deepEqual(result.getParents(childId).map(i => result.properties[i].fName).sort(), ['A', 'E']);
+    }
+  }
+});
+
+function siblingComposition(links) {
+  const patients = ['a', 'b', 'c'].map(id => ({ resourceType: 'Patient', id, gender: 'female' }));
+  const relations = links.map(([a, b, code], i) => ({
+    resourceType: 'FamilyMemberHistory', id: 'r' + i, status: 'completed',
+    patient: { reference: '#' + a },
+    extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/familymemberhistory-patient-record',
+      valueReference: { reference: '#' + b } }],
+    relationship: { coding: [{ system: 'http://purl.org/ga4gh/kin.fhir', code }] }
+  }));
+  return JSON.stringify({ resourceType: 'Composition', type: { coding: [{ code: '422432008' }] },
+    subject: { reference: '#c' }, contained: [...patients, ...relations] });
+}
+
+test('GA4GH import groups transitive and reciprocal full-sibling links without making everyone a twin', () => {
+  const graph = GA4GHFHIRConverter.initFromFHIR(siblingComposition([
+    ['b', 'c', 'KIN:009'], ['a', 'b', 'KIN:008'], ['b', 'a', 'KIN:008']
+  ]));
+  assert.ok(graph.properties[graph.getParents(0)[0]].isVirtualParent);
+  assert.deepEqual(graph.getParents(1), graph.getParents(0));
+  assert.deepEqual(graph.getParents(2), graph.getParents(0));
+  assert.deepEqual(graph.getAllTwinsOf(0).sort(), [0, 2]);
+  assert.equal(graph.properties[0].zygosityUnknown, true);
+});
+
+test('GA4GH import never guesses full siblings for missing, ambiguous or half-sibling links', () => {
+  for (const links of [[], [['a', 'c', 'KIN:007']], [['a', 'c', 'KIN:012']]]) {
+    assert.throws(() => GA4GHFHIRConverter.initFromFHIR(siblingComposition([
+      ['a', 'b', 'KIN:008'], ...links
+    ])), /disconnected component/);
+  }
+});
+
+test('GA4GH encodes the four siblings without drawn parents in sample.xml with three explicit links', () => {
+  const graph = new BaseGraph();
+  const children = [0, 1, 2, 3].map(i => graph._addVertex(i, BaseGraph.TYPE.PERSON,
+    { gender: 'U' }, graph.defaultPersonNodeWidth));
+  addSibship(graph, new RelationshipTracker(graph, 1), children);
+  const json = GA4GHFHIRConverter.exportAsFHIR({ GG: graph });
+  const entries = JSON.parse(json).entry;
+  const links = entries.filter(e => e.resource.resourceType === 'FamilyMemberHistory');
+  assert.equal(links.length, 3);
+  assert.ok(links.every(e => e.resource.relationship.coding[0].code === 'KIN:008'));
+  const result = GA4GHFHIRConverter.initFromFHIR(json);
+  const [parent] = result.getParents(0);
+  assert.ok(result.properties[parent].isVirtualParent);
+  for (const child of children) assert.deepEqual(result.getParents(child), [parent]);
+});
+
+test('GA4GH leaves recorded parents intact when the full sibling link is redundant', () => {
+  const graph = GA4GHFHIRConverter.initFromFHIR(siblingComposition([
+    ['a', 'c', 'KIN:027'], ['b', 'c', 'KIN:027'], ['a', 'b', 'KIN:008']
+  ]));
+  assert.deepEqual(graph.getParents(1), [0]);
+  assert.deepEqual(graph.getParents(2), [0]);
+  assert.ok(!graph.properties.some(p => p.isVirtualParent));
+});

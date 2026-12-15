@@ -19,6 +19,7 @@ import { checkChromosomalSexDiscordance } from 'pedigree/model/iscnLookup';
  *   disorderDetails: { disorderName: {
  *     type (basis of diagnosis), onset (age at onset), atdiag (age at diagnosis), note,
  *     fields: [{name, value}]  (e.g. laterality, histology, ER/PR/HER2, grade, stage),
+ *     ontologyLabel (offline display name), omim (secondary code for a MONDO diagnosis),
  *     code, shortTitle, status (kept from imported Invitae/Progeny XML)
  *   } }
  */
@@ -387,14 +388,14 @@ var normalizeDetail = function(d) {
       .map(function(f) { return { name: str(f && f.name), value: str(f && f.value) }; })
       .filter(function(f) { return f.name !== ''; })
   };
-  ['code', 'shortTitle', 'status'].forEach(function(k) {
+  ['code', 'shortTitle', 'status', 'ontologyLabel', 'omim'].forEach(function(k) {
     if (str(d[k]) !== '') out[k] = str(d[k]);
   });
   return out;
 };
 
 var isEmptyDetail = function(d) {
-  return !d || (!d.type && !d.onset && !d.atdiag && !d.note && !d.code && !d.shortTitle && !d.status &&
+  return !d || (!d.type && !d.onset && !d.atdiag && !d.note && !d.code && !d.shortTitle && !d.status && !d.ontologyLabel && !d.omim &&
     !(d.fields || []).some(function(f) { return f.value !== ''; }));
 };
 

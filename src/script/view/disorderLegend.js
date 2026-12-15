@@ -250,7 +250,12 @@ var DisorgerLegend = Class.create(Legend, {
       var details = node.getDisorderDetails ? node.getDisorderDetails() : {};
       fromKeys.forEach(function (k) {
         if (k && details.hasOwnProperty(k)) {
-          if (!details.hasOwnProperty(toKey)) details[toKey] = details[k];
+          if (!details.hasOwnProperty(toKey)) {
+            details[toKey] = details[k];
+            // A manually renamed diagnosis no longer has a verified identity.
+            delete details[toKey].ontologyLabel;
+            delete details[toKey].omim;
+          }
           delete details[k];
         }
       });

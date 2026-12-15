@@ -295,6 +295,8 @@ const translations = {
   'A person cannot be their own ancestor': 'Uma pessoa não pode ser ancestral de si mesma',
   'A person can only have one set of parents': 'Uma pessoa só pode ter um par de pais',
   'Unsupported pedigree: some components of the imported pedigree are disconnected from each other': 'Heredograma não suportado: algumas partes do heredograma importado estão desconectadas entre si',
+  'Error importing pedigree: ': 'Erro ao importar o heredograma: ',
+  'The FHIR pedigree contains a disconnected component. Check the family links or export the original pedigree again with the updated OPX.': 'O heredograma FHIR contém um grupo desconectado. Confira os vínculos familiares ou exporte novamente o heredograma original com o OPX atualizado.',
   // Family history summary
   'Family history summary': 'Resumo da história familiar', 'Language': 'Idioma', 'Copy': 'Copiar',
   'All blood relatives': 'Todos os parentes consanguíneos',

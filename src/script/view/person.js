@@ -1683,7 +1683,11 @@ var Person = Class.create(AbstractPerson, {
         this.setBirthDate(info.dob);
       }
       if (info.disorders) {
-        this.setDisorders(info.disorders);
+        // Use the saved name immediately, including when OLS is offline.
+        this.setDisorders(info.disorders.map(function(id) {
+          var detail = info.disorderDetails && info.disorderDetails[id];
+          return detail && detail.ontologyLabel ? new Disorder(id, detail.ontologyLabel) : id;
+        }));
       }
       if (info.hpoTerms) {
         this.setHPO(info.hpoTerms);

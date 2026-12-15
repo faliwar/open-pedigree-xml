@@ -1,6 +1,7 @@
 import BaseGraph from 'pedigree/model/baseGraph';
 import RelationshipTracker from 'pedigree/model/relationshipTracker';
 import OntologyLookup from 'pedigree/ontologyLookup';
+import { mondoId, omimId, xmlConditionKey } from 'pedigree/model/conditionIds';
 import Disorder from 'pedigree/disorder';
 import { infoToInvitaeNotes } from 'pedigree/model/pedigreeInfo';
 import { INVITAE_PALETTE, closestPaletteIndex } from 'pedigree/model/conditionColors';
@@ -904,13 +905,14 @@ InvitaeConverter._parseIndividual = function (indiEl) {
     var condEls = conditionsEl.querySelectorAll(':scope > condition');
     for (var c = 0; c < condEls.length; c++) {
       var condEl = condEls[c];
-      var condTitle = condEl.getAttribute('title') || condEl.getAttribute('code');
+      var conditionKey = xmlConditionKey(condEl);
+      var condTitle = condEl.getAttribute('title');
       var condStatus = condEl.getAttribute('status');
 
       if (!properties.disorders) {
         properties.disorders = [];
       }
-      properties.disorders.push(condTitle);
+      properties.disorders.push(conditionKey);
 
       // Diagnosis details: basis of diagnosis, ages, note and detail fields (e.g. cancer
       // laterality, histology, receptors), plus the Progeny code/short title for round trips
@@ -932,7 +934,10 @@ InvitaeConverter._parseIndividual = function (indiEl) {
       if (!properties.disorderDetails) {
         properties.disorderDetails = {};
       }
-      properties.disorderDetails[condTitle] = detail;
+      if (condTitle && condTitle !== conditionKey) detail.ontologyLabel = condTitle;
+      var secondary = omimId(condEl.getAttribute('opx_omim'));
+      if (mondoId(conditionKey) && secondary) detail.omim = secondary;
+      properties.disorderDetails[conditionKey] = detail;
 
       if (condStatus === 'carrier') {
         if (properties.carrierStatus !== 'affected' && properties.carrierStatus !== 'presymptomatic') {
@@ -1537,8 +1542,12 @@ InvitaeConverter._buildIndiElement = function (nodeId, props, pedigree, privacyS
     var allDetails = normalizeDetails(props.disorderDetails);
     xml += '<conditions>';
     for (var d = 0; d < props.disorders.length; d++) {
-      var disorderName = InvitaeConverter._resolveOntologyName(props.disorders[d], 'disorder');
-      var detail = allDetails[props.disorders[d]] || allDetails[disorderName] || null;
+      var key = props.disorders[d];
+      var mondo = mondoId(key);
+      var detail = allDetails[mondo || key] || allDetails[key];
+      var disorderName = (detail && detail.ontologyLabel) || InvitaeConverter._resolveOntologyName(key, 'disorder');
+      detail = detail || allDetails[disorderName] || null;
+      var omim = mondo ? omimId(detail && detail.omim) : omimId(key);
       var condStatus = 'affected';
       if (props.carrierStatus === 'carrier') {
         condStatus = 'carrier';
@@ -1558,6 +1567,9 @@ InvitaeConverter._buildIndiElement = function (nodeId, props, pedigree, privacyS
       xml += ' onset="' + InvitaeConverter._escapeXml(detail ? toInvitaeAge(detail.onset) : '') + '"';
       xml += ' atdiag="' + InvitaeConverter._escapeXml(detail ? toInvitaeAge(detail.atdiag) : '') + '"';
       xml += ' note="" color="' + condColor + '"' + (condHex ? ' color_hex="' + InvitaeConverter._escapeXml(condHex) + '"' : '') + ' visible="1" ontology="All"';
+      // OPX extensions leave Progeny's code, label and ontology unchanged.
+      if (mondo) xml += ' opx_mondo="' + mondo + '"';
+      if (omim) xml += ' opx_omim="' + omim + '"';
       xml += ' status="' + InvitaeConverter._escapeXml(condStatus) + '">';
       xml += '<note value="' + InvitaeConverter._escapeXml(condNote) + '"/>';
       if (detail) {

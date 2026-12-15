@@ -2,13 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.Class = {
-  create(methods) {
+  create(first, second) {
+    const parent = second ? first : null;
+    const methods = second || first || {};
     const fn = function () {
       if (this.initialize) {
         this.initialize.apply(this, arguments);
       }
     };
-    fn.prototype = methods;
+    fn.prototype = parent ? Object.assign(Object.create(parent.prototype), methods) : Object.assign({}, methods);
+    fn.prototype.constructor = fn;
     return fn;
   }
 };
@@ -215,4 +218,88 @@ test('external XML with status="presymptomatic" on <condition> (without notes) i
   </tree>`;
   const dg = importXMLToDG(externalXml);
   assert.equal(dg.getProperties(0).carrierStatus, 'presymptomatic');
+});
+
+const { default: FHIR } = await import('../src/script/GA4GHFHIRConverter.js');
+const { default: lookup } = await import('../src/script/ontologyLookup.js');
+const { normalizeDetails } = await import('../src/script/model/clinicalData.js');
+const { infoFromInvitaeXML } = await import('../src/script/model/pedigreeInfo.js');
+
+function conditionXML(attributes) {
+  return '<tree><indi id="0" pat="1"><gender value="1"/><conditions><condition ' + attributes +
+    ' status="affected" color_hex="#12ABEF" atdiag="5 yrs"><note value="Test"/></condition></conditions></indi></tree>';
+}
+
+function exportCondition(graph) {
+  const bundle = JSON.parse(FHIR.exportAsFHIR(graph.DG, 'all'));
+  return bundle.entry.find(e => e.resource.resourceType === 'Condition').resource;
+}
+
+test('resolved MONDO labels remain human-readable in XML and coded after an offline reload', () => {
+  const id = 'MONDO:0009878';
+  const title = 'pituitary hormone deficiency, combined, 2';
+  const graph = PedigreeImport.initFromPhenotipsInternal([
+    { name: 'proband', properties: { gender: 'F', disorders: [id] } }
+  ]);
+  lookup._cache[id] = { label: title };
+  let xml;
+  try {
+    xml = InvitaeConverter.exportAsInvitaeXML({ GG: graph }, 'all');
+  } finally {
+    delete lookup._cache[id];
+  }
+  assert.ok(xml.includes('code="' + title + '" title="' + title + '" shortenTitle="' + title + '"'));
+  assert.match(xml, /ontology="All" opx_mondo="MONDO:0009878"/);
+  assert.doesNotMatch(xml, /opx_omim/);
+  const restored = importXMLToDG(xml);
+  assert.deepEqual(restored.getProperties(0).disorders, [id]);
+  assert.ok(exportDGToXML(restored).includes('title="' + title + '"'));
+  assert.deepEqual(exportCondition(restored).code.coding, [
+    { system: 'http://purl.obolibrary.org/obo/mondo.owl', code: id, display: title }
+  ]);
+  const unresolved = InvitaeConverter.exportAsInvitaeXML({ GG: graph }, 'all');
+  assert.match(unresolved, /opx_mondo="MONDO:0009878"/);
+});
+
+test('XML preserves both IDs alongside Progeny fields, colour and diagnosis details', () => {
+  const xml = conditionXML('code="Invitae80" title="A &amp; B" shortenTitle="AB" opx_mondo="MONDO:0009878" opx_omim="262600"');
+  const graph = importXMLToDG(xml);
+  const props = graph.getProperties(0);
+  props.disorderDetails = normalizeDetails(props.disorderDetails);
+  const saved = exportDGToXML(graph);
+  assert.match(saved, /code="Invitae80" title="A &amp; B" shortenTitle="AB"/);
+  assert.match(saved, /opx_mondo="MONDO:0009878" opx_omim="262600"/);
+  assert.equal(infoFromInvitaeXML(xml).conditionColors.MONDO__0009878, '#12ABEF');
+  const condition = exportCondition(graph);
+  assert.equal(condition.onsetAge.value, 5);
+  assert.equal(condition.note[0].text, 'Test');
+  assert.deepEqual(condition.code.coding.map(c => c.code), ['MONDO:0009878', '262600']);
+});
+
+test('legacy Progeny identifiers and invalid attributes do not become OMIM or MONDO codes', () => {
+  for (const extra of ['', 'opx_mondo="HP:0001250" opx_omim="XYZ"']) {
+    const graph = importXMLToDG(conditionXML('code="262600" title="Uncoded" ' + extra));
+    assert.deepEqual(graph.getProperties(0).disorders, ['Uncoded']);
+    assert.doesNotMatch(exportDGToXML(graph), /opx_mondo|opx_omim/);
+    assert.deepEqual(exportCondition(graph).code, { text: 'Uncoded' });
+  }
+});
+
+test('FHIR to XML retains an explicit OMIM code with or without a MONDO coding', () => {
+  const omim = { system: 'http://purl.bioontology.org/ontology/OMIM', code: '262600', display: 'CPHD2' };
+  const mondo = { system: 'http://purl.obolibrary.org/obo/mondo.owl', code: 'MONDO:0009878', display: 'CPHD2' };
+  for (const coding of [[omim], [omim, mondo], [mondo, omim]]) {
+    const json = JSON.stringify({
+      resourceType: 'Composition', type: { coding: [{ code: '422432008' }] },
+      subject: { reference: '#p' }, contained: [
+        { resourceType: 'Patient', id: 'p', gender: 'female' },
+        { resourceType: 'Condition', id: 'c', subject: { reference: '#p' }, code: { coding } }
+      ]
+    });
+    const xml = InvitaeConverter.exportAsInvitaeXML({ GG: FHIR.initFromFHIR(json) }, 'all');
+    assert.match(xml, /title="CPHD2"/);
+    assert.match(xml, /opx_omim="262600"/);
+    assert.equal(xml.includes('opx_mondo="MONDO:0009878"'), coding.length === 2);
+    assert.deepEqual(exportCondition(importXMLToDG(xml)).code.coding.map(c => c.code).sort(), coding.map(c => c.code).sort());
+  }
 });

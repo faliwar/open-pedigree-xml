@@ -86,6 +86,30 @@ var GA4GHFHIRConverter = function () {
 
 GA4GHFHIRConverter.prototype = {};
 
+// OPX draws siblings with no recorded parents under one hidden parent. Rebuild that
+// structure only for explicit full-sibling/twin groups, never from a shared surname,
+// a generic sibling code (KIN:007), or a half-sibling relationship (KIN:012).
+function restoreParentlessSibships(nodes, ids, graph, tracker) {
+  const seen = new Set();
+  for (const node of nodes) {
+    if (!node.siblings || seen.has(node)) continue;
+    const group = new Set([node]);
+    // Set iteration also visits newly discovered siblings (including chains of links).
+    for (const member of group) {
+      seen.add(member);
+      for (const sibling of member.siblings) group.add(sibling);
+    }
+    const children = Array.from(group, member => ids[member.nodeId]);
+    // Explicit parentage takes precedence. Never give a child two parent relationships.
+    if (children.some(id => graph.getProducingRelationship(id) != null)) continue;
+
+    const parent = graph._addVertex(null, BaseGraph.TYPE.PERSON,
+      { gender: 'U', comments: '', isVirtualParent: true }, graph.defaultPersonNodeWidth);
+    const hub = tracker.createOrGetSingleParentChildhub(parent);
+    for (const child of children) graph.addEdge(hub, child, tracker.defaultEdgeWeight);
+  }
+}
+
 /* ===============================================================================================
  *
  * Creates and returns a BaseGraph from a text string in the "FHIR JSON" format.
@@ -304,6 +328,8 @@ GA4GHFHIRConverter.initFromFHIR = function (inputText) {
     newG.addEdge(chhubID, personID, defaultEdgeWeight);
   }
 
+  restoreParentlessSibships(nodeData, nodeIdToPedigreeId, newG, relationshipTracker);
+
   // third pass: ensure all partner relationships exist (including childless couples) and apply consanguinity / broken flags
   for (const nextPerson of nodeData) {
     if (!nextPerson.partners) continue;
@@ -380,7 +406,14 @@ GA4GHFHIRConverter.initFromFHIR = function (inputText) {
     }
   }
 
-  newG.validate();
+  try {
+    newG.validate();
+  } catch (err) {
+    if (String(err).startsWith('Assertion failed: disconnected component')) {
+      throw 'The FHIR pedigree contains a disconnected component. Check the family links or export the original pedigree again with the updated OPX.';
+    }
+    throw err;
+  }
   return newG;
 };
 
@@ -419,6 +452,16 @@ GA4GHFHIRConverter.extractDataFromFMH = function (familyHistoryResource,
   let secondNodeData = resolveLookup(nodeDataLookup, secondFamilyMember);
   if (!firstNodeData || !secondNodeData) {
     return;
+  }
+
+  const isTwin = rel === 'KIN:009' || rel === 'KIN:010' || rel === 'KIN:011';
+  if (rel === 'KIN:008' || isTwin) {
+    if (firstNodeData === secondNodeData) return;
+    firstNodeData.siblings = firstNodeData.siblings || new Set();
+    secondNodeData.siblings = secondNodeData.siblings || new Set();
+    firstNodeData.siblings.add(secondNodeData);
+    secondNodeData.siblings.add(firstNodeData);
+    if (!isTwin) return;
   }
 
   if (rel === 'KIN:027') {
@@ -497,7 +540,7 @@ GA4GHFHIRConverter.extractDataFromFMH = function (familyHistoryResource,
       secondNodeData.partners = [firstNodeData.nodeId];
       secondNodeData.partnerType = [{ consangr: isConsang, broken: isBroken }];
     }
-  } else if (rel === 'KIN:009' || rel === 'KIN:010' || rel === 'KIN:011') {
+  } else if (isTwin) {
     // Twin (unknown zygosity), Monozygotic twin, or Polyzygotic twin
     let isMono = (rel === 'KIN:010');
     let isUnknownZyg = (rel === 'KIN:009');
@@ -542,7 +585,10 @@ GA4GHFHIRConverter.extractDataFromCondition = function (conditionResource, nodeD
   }
 
   let fhirTerminologyHelper = getTerminologyHelper();
-  let conditionToAdd = fhirTerminologyHelper.getDisorderFromCodeableConcept(conditionResource.code, false);
+  const identifiers = fhirTerminologyHelper.getConditionIdentifiers &&
+    fhirTerminologyHelper.getConditionIdentifiers(conditionResource.code);
+  let conditionToAdd = identifiers ? identifiers.id :
+    fhirTerminologyHelper.getDisorderFromCodeableConcept(conditionResource.code, false);
 
   if (conditionToAdd) {
     if ('disorders' in nodeData.properties) {
@@ -564,10 +610,13 @@ GA4GHFHIRConverter.extractDataFromCondition = function (conditionResource, nodeD
     if (Array.isArray(conditionResource.note) && conditionResource.note.length > 0) {
       noteVal = conditionResource.note.map(function (n) { return n && n.text ? n.text : ''; }).filter(Boolean).join('\n');
     }
-    if (onsetVal || noteVal) {
+    const label = identifiers && identifiers.label !== conditionToAdd && identifiers.label;
+    if (onsetVal || noteVal || label || (identifiers && identifiers.omim)) {
       let detailKey = Disorder.desanitizeID(conditionToAdd);
       nodeData.properties.disorderDetails = nodeData.properties.disorderDetails || {};
       let existing = nodeData.properties.disorderDetails[detailKey] || {};
+      if (label) existing.ontologyLabel = label;
+      if (identifiers && identifiers.omim) existing.omim = identifiers.omim;
       if (onsetVal && !existing.atdiag && !existing.onset) {
         existing.atdiag = onsetVal;
       }
@@ -1068,6 +1117,28 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
       pedigreeRelationship, conditions, observations, nodeIndexToRef, artNodeByKey);
   }
 
+  // Virtual parents have no Patient resource. Connect one representative per
+  // twin group and each other sibling with a linear number of full-sibling links.
+  // Do this after building Patient references so traversal order is irrelevant.
+  const graph = pedigree.GG;
+  for (let rel = 0; rel <= maxVertexId; rel++) {
+    if (!graph.isRelationship(rel)) continue;
+    const parents = graph.getParents(rel);
+    if (parents.length !== 1 || !graph.properties[parents[0]].isVirtualParent) continue;
+    const twinGroups = new Set();
+    let firstRef = null;
+    for (const child of graph.getOutEdges(graph.getRelationshipChildhub(rel))) {
+      if (!nodeIndexToRef[child] || graph.isAdopted(child)) continue;
+      const twinGroup = graph.getTwinGroupId(child);
+      if (twinGroup != null) {
+        if (twinGroups.has(twinGroup)) continue;
+        twinGroups.add(twinGroup);
+      }
+      if (firstRef === null) firstRef = nodeIndexToRef[child];
+      else pedigreeRelationship.push(this.buildPedigreeRelation(firstRef, nodeIndexToRef[child], 'FULLSIB'));
+    }
+  }
+
   let probandReference = probandRef ? {
     'type': 'Patient',
     'reference': this.patRefAsRef(probandRef)
@@ -1395,6 +1466,7 @@ GA4GHFHIRConverter.relationshipMap = {
   'BROKEN_SIGOTHR': 'KIN:048',
   'CONSANG': 'KIN:030',
   'BROKEN_CONSANG': 'KIN:049',
+  'FULLSIB': 'KIN:008',
   'TWIN': 'KIN:009',
   'MONOZYGOTIC_TWIN': 'KIN:010',
   'POLYZYGOTIC_TWIN': 'KIN:011',
@@ -1762,17 +1834,17 @@ GA4GHFHIRConverter.addConditions = function (nodeProperties, ref, conditions, pr
       if (!disorderId) continue;
       if (disorderId === 'affected' && hasSpecificDisorder) continue;
 
+      let desanitized = Disorder.desanitizeID(String(disorderId));
+      let detail = detailsMap[desanitized] || detailsMap[disorderId] || null;
       let fhirCondition = {
         'resourceType': 'Condition',
         'id': generateResourceId(),
         'subject': {
           'reference': this.patRefAsRef(ref)
         },
-        'code': fhirTerminologyHelper.getCodeableConceptFromDisorder(disorderId)
+        'code': fhirTerminologyHelper.getCodeableConceptFromDisorder(disorderId, detail)
       };
 
-      let desanitized = Disorder.desanitizeID(String(disorderId));
-      let detail = detailsMap[desanitized] || detailsMap[disorderId] || null;
       if (detail) {
         let ageRaw = (detail.atdiag !== undefined && detail.atdiag !== '') ? detail.atdiag : detail.onset;
         if (ageRaw !== undefined && ageRaw !== null && String(ageRaw).trim() !== '') {
