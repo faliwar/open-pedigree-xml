@@ -205,11 +205,6 @@ var PedigreeEditor = Class.create({
       editor.getStartScreen().showNews();
     });
 
-    var supportButton = $('action-support-opx');
-    supportButton && supportButton.on('click', function (event) {
-      editor.getStartScreen().showSupport();
-    });
-
     var noteButton = $('action-add-note');
     noteButton && noteButton.on('click', function (event) {
       editor.getAnnotationLayer().addNote();

@@ -889,12 +889,6 @@ const translations = {
   , 'Infertility': 'Infertilidade'
   , 'Gestational carrier (S)': 'Gestante de substituição (S)'
   , 'Unknown family history': 'História familiar desconhecida'
-  , 'Supporting OPX': 'Apoiar o OPX'
-  , 'OPX is free and open-source software.': 'O OPX é um software livre e de código aberto.'
-  , 'If you find OPX useful in your clinical practice, research, or teaching, consider supporting its continued development through GitHub Sponsors.': 'Se o OPX for útil na sua prática clínica, pesquisa ou ensino, considere apoiar o seu desenvolvimento contínuo pelo GitHub Sponsors.'
-  , 'Financial support is entirely optional. Contributions through code, bug reports, translations, documentation, and scientific citations are equally welcome.': 'O apoio financeiro é totalmente opcional. Contribuições com código, relatos de bugs, traduções, documentação e citações científicas são igualmente bem-vindas.'
-  , 'Sponsor on GitHub': 'Apoiar no GitHub'
-  , 'GitHub Repository': 'Repositório no GitHub'
 };
 
 export function getLanguage() {

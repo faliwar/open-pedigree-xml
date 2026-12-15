@@ -455,7 +455,6 @@ var Workspace = Class.create({
           { key : 'copy-image', label : translate('Copy as image'), icon : 'image'},
           { key : 'shortcuts', label : translate('Keyboard shortcuts'), icon : 'keyboard'},
           { key : 'whats-new', label : translate("What's new"), icon : 'star'},
-          { key : 'support-opx', label : translate('Supporting OPX'), icon : 'heart'},
           { separator : true },
           { key : 'clear',     label : translate('Clear all'), icon : 'times-circle'}
         ]
