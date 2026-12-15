@@ -1273,19 +1273,20 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
 
     if (hasLabels) {
       if (!this._labelsBox) {
-        this._labelsBox = editor.getPaper().rect(0, 0, 10, 10).attr({
-          fill: '#FFFFFF',
-          'fill-opacity': 0.75,
+        this._labelsBox = editor.getPaper().rect(0, 0, 10, 10, 4).attr({
+          fill: '#F0F0F0',
+          'fill-opacity': 0.92,
           stroke: 'none'
         });
         if (this._labelsBox.node) {
           this._labelsBox.node.style.pointerEvents = 'none';
+          this._labelsBox.node.setAttribute('data-opx-label-bg', '1');
         }
       }
       this._labelsBox.attr({
-        x: minX - 4,
+        x: minX - 5,
         y: minY - 2,
-        width: Math.max(0, (maxX - minX) + 8),
+        width: Math.max(0, (maxX - minX) + 10),
         height: Math.max(0, (maxY - minY) + 4)
       });
       this._labelsBox.oy = (this._labelsBox.attr('y') - selectionOffset);

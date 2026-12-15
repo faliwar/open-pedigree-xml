@@ -431,6 +431,14 @@ PedigreeExport.exportAsSVG = function (pedigree, privacySetting = 'all') {
     for (var d = 0; d < dimmed.length; d++) {
       dimmed[d].removeAttribute('data-opx-dim');
     }
+    // label backdrops match the #F0F0F0 canvas on screen; switch to white for exports
+    var labelBgs = dom.querySelectorAll('[data-opx-label-bg]');
+    for (var lb = 0; lb < labelBgs.length; lb++) {
+      labelBgs[lb].setAttribute('fill', '#FFFFFF');
+      if (labelBgs[lb].style && labelBgs[lb].style.fill) {
+        labelBgs[lb].style.fill = '#FFFFFF';
+      }
+    }
     if (privacySetting !== 'all') {
       removeText(dom, '20px');
       var personalFields = dom.querySelectorAll('[data-opx-field="name"], [data-opx-field="age"], [data-opx-field="externalID"]');
