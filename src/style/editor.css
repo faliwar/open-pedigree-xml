@@ -6031,6 +6031,44 @@ textarea.pedigree-info-input {
   background: #0369A1;
 }
 
+.support-opx-card {
+  max-width: 460px;
+}
+
+.support-opx-lead {
+  margin: 0 0 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0F172A;
+}
+
+.support-opx-text {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.support-opx-note {
+  color: #475569;
+  margin-bottom: 0;
+}
+
+.support-opx-footer {
+  flex-wrap: wrap;
+}
+
+.support-opx-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.support-opx-link .fa-heart {
+  color: #FBCFE8;
+}
+
 .start-draft {
   display: flex;
   align-items: center;

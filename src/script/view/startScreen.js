@@ -230,6 +230,49 @@ var StartScreen = Class.create({
       this._news.remove();
       this._news = null;
     }
+  },
+
+  // -------------------------------------------------------------------------------------------
+  // Supporting OPX
+
+  showSupport: function() {
+    var _this = this;
+    var content = new Element('div', { 'class': 'start-card support-opx-card' });
+    content.insert(new Element('p', { 'class': 'support-opx-lead' }).update(
+      translate('OPX is free and open-source software.')
+    ));
+    content.insert(new Element('p', { 'class': 'support-opx-text' }).update(
+      translate('If you find OPX useful in your clinical practice, research, or teaching, consider supporting its continued development through GitHub Sponsors.')
+    ));
+    content.insert(new Element('p', { 'class': 'support-opx-text support-opx-note' }).update(
+      translate('Financial support is entirely optional. Contributions through code, bug reports, translations, documentation, and scientific citations are equally welcome.')
+    ));
+
+    var footer = new Element('div', { 'class': 'start-footer support-opx-footer' });
+    var sponsorLink = new Element('a', {
+      'href': 'https://github.com/sponsors/faliwar',
+      'target': '_blank',
+      'rel': 'noopener noreferrer',
+      'class': 'start-btn is-primary support-opx-link'
+    });
+    sponsorLink.insert(new Element('span', { 'class': 'fa fa-heart', 'aria-hidden': 'true' }));
+    sponsorLink.insert(' ' + translate('Sponsor on GitHub'));
+    footer.insert(sponsorLink);
+
+    var repoLink = new Element('a', {
+      'href': 'https://github.com/faliwar/open-pedigree-xml',
+      'target': '_blank',
+      'rel': 'noopener noreferrer',
+      'class': 'start-btn support-opx-link'
+    }).update(translate('GitHub Repository'));
+    footer.insert(repoLink);
+
+    footer.insert(this._button('Close', '', function() {
+      _this._close();
+    }));
+
+    content.insert(footer);
+    this._open(content, translate('Supporting OPX'));
   }
 });
 
