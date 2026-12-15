@@ -1,20 +1,84 @@
 import BaseGraph from 'pedigree/model/baseGraph';
 import RelationshipTracker from 'pedigree/model/relationshipTracker';
-
-
+import DefaultFhirTerminologyHelper from 'pedigree/DefaultFhirTerminologyHelper';
+import Disorder from 'pedigree/disorder';
+import HPOTerm from 'pedigree/hpoTerm';
 
 /**
- * Code taken from https://stackoverflow.com/questions/105034/how-to-create-a-guid-uuid
- * @returns UUID
+ * Generates an RFC 4122 v4 UUID suitable for HL7 FHIR R4 logical Resource.id ([A-Za-z0-9\-\.]{1,64}).
+ * @returns {String}
  */
 function uuidv4() {
-  return ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, c =>
-    (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16)
-  );
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    return ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, function (c) {
+      return (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16);
+    });
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+    var r = Math.random() * 16 | 0;
+    var v = c === 'x' ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
 }
 
-function generateUUID() {
-  return 'urn:uuid:' + uuidv4();
+function generateResourceId() {
+  return uuidv4();
+}
+
+function toUrnUuid(id) {
+  var str = String(id || '');
+  if (str.startsWith('urn:uuid:')) return str;
+  return 'urn:uuid:' + str;
+}
+
+function getTerminologyHelper() {
+  if (typeof editor !== 'undefined' && editor && typeof editor.getFhirTerminologyHelper === 'function') {
+    var helper = editor.getFhirTerminologyHelper();
+    if (helper) return helper;
+  }
+  if (!GA4GHFHIRConverter._defaultTerminologyHelper) {
+    GA4GHFHIRConverter._defaultTerminologyHelper = new DefaultFhirTerminologyHelper();
+  }
+  return GA4GHFHIRConverter._defaultTerminologyHelper;
+}
+
+function registerLookupKeys(map, resource, fullUrl, value) {
+  if (fullUrl) {
+    map[fullUrl] = value;
+  }
+  if (resource && resource.id) {
+    var rawId = String(resource.id);
+    var bareId = rawId.startsWith('urn:uuid:') ? rawId.substring(9) : (rawId.startsWith('#') ? rawId.substring(1) : rawId);
+    map[rawId] = value;
+    map[bareId] = value;
+    map['#' + bareId] = value;
+    map['urn:uuid:' + bareId] = value;
+    if (resource.resourceType) {
+      map[resource.resourceType + '/' + bareId] = value;
+    }
+  }
+}
+
+function resolveLookup(map, reference) {
+  if (!reference) return undefined;
+  if (map.hasOwnProperty(reference)) return map[reference];
+  var refStr = String(reference);
+  var slashIdx = refStr.lastIndexOf('/');
+  if (slashIdx !== -1 && slashIdx < refStr.length - 1) {
+    var tail = refStr.substring(slashIdx + 1);
+    if (map.hasOwnProperty(tail)) return map[tail];
+    if ( resourceTypeMatch(refStr, map, tail) ) return map[resourceTypeMatch(refStr, map, tail)];
+  }
+  return undefined;
+}
+
+function resourceTypeMatch(refStr, map, tail) {
+  var parts = refStr.split('/');
+  if (parts.length >= 2) {
+    var typed = parts[parts.length - 2] + '/' + tail;
+    if (map.hasOwnProperty(typed)) return typed;
+  }
+  return null;
 }
 
 var GA4GHFHIRConverter = function () {
@@ -26,11 +90,10 @@ GA4GHFHIRConverter.prototype = {};
  *
  * Creates and returns a BaseGraph from a text string in the "FHIR JSON" format.
  *
- * We will support 2 different styles of fhir resource, a composition in the format used to export the
- * pedigree and a List of FamilyMemberHistory resources.
+ * Supports both a FHIR R4 Document/Collection Bundle whose first Composition follows the
+ * GA4GH Pedigree IG and a standalone Composition with contained resources.
  * ===============================================================================================
  */
-
 
 GA4GHFHIRConverter.initFromFHIR = function (inputText) {
   let inputResource = null;
@@ -40,80 +103,125 @@ GA4GHFHIRConverter.initFromFHIR = function (inputText) {
     throw 'Unable to import pedigree: input is not a valid JSON string '
     + err;
   }
-  let compositionResource = undefined;
-  let containedResources = undefined;
-
-  if (inputResource.resourceType === 'Composition' && inputResource.meta && inputResource.meta.profile
-    && inputResource.meta.profile.includes('http://purl.org/ga4gh/pedigree-fhir-ig/StructureDefinition/Pedigree')) {
-    compositionResource = inputResource;
-    containedResources = inputResource.contained;
-  } else if (inputResource.resourceType === 'Bundle' && inputResource.type === 'document') {
-    compositionResource = inputResource.entry[0].resource;
-    if (compositionResource && compositionResource.resourceType === 'Composition' && compositionResource.meta && compositionResource.meta.profile
-      && compositionResource.meta.profile.includes('http://purl.org/ga4gh/pedigree-fhir-ig/StructureDefinition/Pedigree')) {
-      containedResources = inputResource.entry.map(entry => entry.resource);
-    } else {
-      compositionResource = null;
-    }
-  }
-
-  if (!compositionResource || !containedResources) {
+  if (!inputResource || typeof inputResource !== 'object') {
     throw 'Unable to import pedigree: input is not expected JSON format';
   }
 
+  let compositionResource = undefined;
+  let resourceEntries = undefined; // [{ fullUrl, resource }]
+
+  let isPedigreeComposition = function (res) {
+    if (!res || res.resourceType !== 'Composition') return false;
+    if (res.meta && Array.isArray(res.meta.profile) &&
+      res.meta.profile.some(function (p) { return String(p).indexOf('ga4gh/pedigree-fhir-ig') !== -1; })) {
+      return true;
+    }
+    if (res.type && Array.isArray(res.type.coding) &&
+      res.type.coding.some(function (c) { return c && c.code === '422432008'; })) {
+      return true;
+    }
+    if (Array.isArray(res.section) && res.section.some(function (s) {
+      return s && s.code && Array.isArray(s.code.coding) && s.code.coding.some(function (c) {
+        return c && String(c.system || '').indexOf('ga4gh/pedigree-fhir-ig') !== -1;
+      });
+    })) {
+      return true;
+    }
+    return false;
+  };
+
+  if (isPedigreeComposition(inputResource)) {
+    compositionResource = inputResource;
+    resourceEntries = (inputResource.contained || []).map(function (r) { return { fullUrl: null, resource: r }; });
+  } else if (inputResource.resourceType === 'Bundle' && Array.isArray(inputResource.entry) && inputResource.entry.length > 0) {
+    let compEntry = inputResource.entry.find(function (e) { return e && isPedigreeComposition(e.resource); });
+    if (compEntry) {
+      compositionResource = compEntry.resource;
+      resourceEntries = inputResource.entry
+        .filter(function (e) { return e && e.resource; })
+        .map(function (e) { return { fullUrl: e.fullUrl || null, resource: e.resource }; });
+      if (Array.isArray(compositionResource.contained)) {
+        compositionResource.contained.forEach(function (r) {
+          if (r) resourceEntries.push({ fullUrl: null, resource: r });
+        });
+      }
+    }
+  }
+
+  if (!compositionResource || !resourceEntries) {
+    throw 'Unable to import pedigree: input is not expected JSON format';
+  }
 
   let twinTracker = { 'nextTwinGroupId': 1, 'lookup': {}, 'groupIdLookup': {} };
   let containedResourcesLookup = {};
-  let patientResources = [];
+  let patientEntries = [];
   let familyHistoryResources = [];
   let conditionResources = [];
   let observationResources = [];
 
-  if (containedResources) {
-    let containedArr = containedResources;
-    for (let i = 0; i < containedResources.length; i++) {
-      if (containedArr[i] && containedArr[i].hasOwnProperty('id')) {
-        containedResourcesLookup[this.getReference(containedArr[i].id)] = containedArr[i];
-        if (containedArr[i].resourceType === 'Patient') {
-          patientResources.push(containedArr[i]);
+  for (let i = 0; i < resourceEntries.length; i++) {
+    let entry = resourceEntries[i];
+    let res = entry && entry.resource;
+    if (res && (res.hasOwnProperty('id') || entry.fullUrl)) {
+      registerLookupKeys(containedResourcesLookup, res, entry.fullUrl, res);
+      if (res.resourceType === 'Patient') {
+        patientEntries.push(entry);
+      } else if (res.resourceType === 'FamilyMemberHistory') {
+        familyHistoryResources.push(res);
+      } else if (res.resourceType === 'Condition') {
+        conditionResources.push(res);
+      } else if (res.resourceType === 'Observation') {
+        observationResources.push(res);
+      }
+    }
+  }
+
+  let newG = new BaseGraph();
+
+  let nodeData = [];
+  let nodeDataLookup = {};
+  for (const patEntry of patientEntries) {
+    const patientResource = patEntry.resource;
+    const node = this.extractDataFromPatient(patientResource, containedResourcesLookup, twinTracker);
+    node.nodeId = nodeData.length;
+    if (!node.properties.id) {
+      node.properties.id = patEntry.fullUrl || ('patient_' + node.nodeId);
+    }
+    nodeData.push(node);
+    registerLookupKeys(nodeDataLookup, patientResource, patEntry.fullUrl, node);
+  }
+
+  // Identify proband and consultand(s) from Composition sections (falling back to Composition.subject)
+  let probandNode = null;
+  let consultandNodes = new Set();
+  if (Array.isArray(compositionResource.section)) {
+    for (const sec of compositionResource.section) {
+      if (!sec || !Array.isArray(sec.entry)) continue;
+      let secCode = (sec.code && Array.isArray(sec.code.coding) && sec.code.coding[0]) ? sec.code.coding[0].code : '';
+      if (secCode === 'proband') {
+        for (const ent of sec.entry) {
+          let target = ent && resolveLookup(nodeDataLookup, ent.reference);
+          if (target) { probandNode = target; break; }
         }
-        if (containedArr[i].resourceType === 'FamilyMemberHistory') {
-          familyHistoryResources.push(containedArr[i]);
-        }
-        if (containedArr[i].resourceType === 'Condition') {
-          conditionResources.push(containedArr[i]);
-        }
-        if (containedArr[i].resourceType === 'Observation') {
-          observationResources.push(containedArr[i]);
+      } else if (secCode === 'consultand') {
+        for (const ent of sec.entry) {
+          let target = ent && resolveLookup(nodeDataLookup, ent.reference);
+          if (target) consultandNodes.add(target);
         }
       }
     }
   }
-  // let subjectRef = compositionResource.subject;
-  // let subjectResource = null;
-  // if (subjectRef && subjectRef.reference
-  //   && (subjectRef.reference[0] === '#' || subjectRef.reference.startsWith('urn:uuid:'))) {
-  //   // we have a contained patient
-  //   subjectResource = containedResourcesLookup[subjectRef.reference];
-  // }
-  let newG = new BaseGraph();
-
-  let nameToID = {};
-  let externalIDToID = {};
-  let ambiguousReferences = {};
-  let hasID = {};
-
-  let nodeData = [];
-  let nodeDataLookup = {};
-  for (const patientResource of patientResources) {
-    const node = this.extractDataFromPatient(patientResource, containedResourcesLookup, twinTracker);
-    node.nodeId = nodeData.size();
-    nodeData.push(node);
-    nodeDataLookup[this.getReference(node.properties.id)] = node;
+  if (!probandNode && compositionResource.subject && compositionResource.subject.reference) {
+    probandNode = resolveLookup(nodeDataLookup, compositionResource.subject.reference) || null;
+  }
+  for (const cNode of consultandNodes) {
+    cNode.properties.consultand = true;
   }
 
+  let artTracker = { nextKey: 1, keyByNodeId: {}, links: [] };
+
   for (const fmhResource of familyHistoryResources) {
-    this.extractDataFromFMH(fmhResource, nodeDataLookup, containedResourcesLookup, twinTracker);
+    this.extractDataFromFMH(fmhResource, nodeDataLookup, containedResourcesLookup, twinTracker, artTracker);
   }
 
   for (const conditionResource of conditionResources) {
@@ -124,204 +232,169 @@ GA4GHFHIRConverter.initFromFHIR = function (inputText) {
     this.extractDataFromObservation(observationResource, nodeDataLookup, containedResourcesLookup, twinTracker);
   }
 
-
-
-
-  // first pass: add all vertices and assign vertex IDs
-  for (const nextPerson of nodeData) {
-    // add twin groups
-    if (nextPerson.nodeId in twinTracker.lookup) {
-      nextPerson.properties.twinGroup = twinTracker.lookup[nextPerson.nodeId];
+  // Order vertices so that the proband receives vertex ID 0 (OPX's default proband slot)
+  let orderedNodes = nodeData.slice();
+  if (probandNode) {
+    let pIdx = orderedNodes.indexOf(probandNode);
+    if (pIdx > 0) {
+      orderedNodes.splice(pIdx, 1);
+      orderedNodes.unshift(probandNode);
     }
-
-    let pedigreeID = newG._addVertex(null, BaseGraph.TYPE.PERSON, nextPerson.properties,
-      newG.defaultPersonNodeWidth);
-
-    if (nextPerson.properties.id) {
-      if (externalIDToID.hasOwnProperty(nextPerson.properties.id)) {
-        throw 'Unable to import pedigree: multiple persons with the same ID ['
-        + nextPerson.properties.id + ']';
-      }
-      if (nameToID.hasOwnProperty(nextPerson.properties.id)
-        && nameToID[nextPerson.properties.id] !== pedigreeID) {
-        delete nameToID[nextPerson.properties.id];
-        ambiguousReferences[nextPerson.properties.id] = true;
-      } else {
-        externalIDToID[nextPerson.properties.id] = pedigreeID;
-        hasID[nextPerson.properties.id] = true;
-      }
-    }
-    if (nextPerson.properties.fName) {
-      if (nameToID.hasOwnProperty(nextPerson.properties.fName)
-        && nameToID[nextPerson.properties.fName] !== pedigreeID) {
-        // multiple nodes have this first name
-        delete nameToID[nextPerson.properties.fName];
-        ambiguousReferences[nextPerson.properties.fName] = true;
-      } else if (externalIDToID.hasOwnProperty(nextPerson.properties.fName)
-        && externalIDToID[nextPerson.properties.fName] !== pedigreeID) {
-        // some other node has this name as an ID
-        delete externalIDToID[nextPerson.properties.fName];
-        ambiguousReferences[nextPerson.properties.fName] = true;
-      } else {
-        nameToID[nextPerson.properties.fName] = pedigreeID;
-      }
-    }
-    // only use externalID if id is not present
-    if (nextPerson.properties.hasOwnProperty('externalId')
-      && !hasID.hasOwnProperty(pedigreeID)) {
-      externalIDToID[nextPerson.properties.externalId] = pedigreeID;
-      hasID[pedigreeID] = true;
-    }
-
+    probandNode.properties.probandFlag = true;
   }
 
-  let getPersonID = function (person) {
-    if (person.properties.hasOwnProperty('id')) {
-      return externalIDToID[person.properties.id];
+  let nodeIdToPedigreeId = {};
+
+  // first pass: add all vertices and assign vertex IDs
+  for (const nextPerson of orderedNodes) {
+    if (nextPerson.nodeId in twinTracker.lookup) {
+      nextPerson.properties.twinGroup = twinTracker.lookup[nextPerson.nodeId];
+    } else {
+      delete nextPerson.properties.zygosityUnknown;
     }
 
-    if (person.hasOwnProperty('fName')) {
-      return nameToID[person.properties.fName];
-    }
-  };
+    let cleanProps = Object.assign({}, nextPerson.properties);
+    // Keep externalID (from Patient.identifier), remove internal FHIR logical id
+    delete cleanProps.id;
 
-  let findReferencedPerson = function (reference, refType) {
-    if (ambiguousReferences.hasOwnProperty(reference)) {
-      throw 'Unable to import pedigree: ambiguous reference to ['
-      + reference + ']';
-    }
-
-    if (externalIDToID.hasOwnProperty(reference)) {
-      return externalIDToID[reference];
-    }
-
-    if (nameToID.hasOwnProperty(reference)) {
-      return nameToID[reference];
-    }
-
-    throw 'Unable to import pedigree: ['
-    + reference
-    + '] is not a valid '
-    + refType
-    + ' reference (does not correspond to a name or an ID of another person)';
-  };
+    let pedigreeID = newG._addVertex(null, BaseGraph.TYPE.PERSON, cleanProps,
+      newG.defaultPersonNodeWidth);
+    nodeIdToPedigreeId[nextPerson.nodeId] = pedigreeID;
+  }
 
   let defaultEdgeWeight = 1;
-
-  let relationshipTracker = new RelationshipTracker(newG,
-    defaultEdgeWeight);
+  let relationshipTracker = new RelationshipTracker(newG, defaultEdgeWeight);
 
   // second pass (once all vertex IDs are known): process parents/children & add edges
   for (let i = 0; i < nodeData.length; i++) {
     let nextPerson = nodeData[i];
+    let personID = nodeIdToPedigreeId[nextPerson.nodeId];
 
-    let personID = getPersonID(nextPerson);
+    let parentNodeIds = [];
+    if (nextPerson.hasOwnProperty('mother') && nextPerson.mother != null) {
+      parentNodeIds.push(nextPerson.mother);
+    }
+    if (nextPerson.hasOwnProperty('father') && nextPerson.father != null && parentNodeIds.indexOf(nextPerson.father) === -1) {
+      parentNodeIds.push(nextPerson.father);
+    }
+    if (Array.isArray(nextPerson.extraParents)) {
+      for (const ep of nextPerson.extraParents) {
+        if (ep != null && parentNodeIds.indexOf(ep) === -1 && parentNodeIds.length < 2) {
+          parentNodeIds.push(ep);
+        }
+      }
+    }
 
-    let motherLink = nextPerson.hasOwnProperty('mother') ? nodeData[nextPerson['mother']].properties.id
-      : null;
-    let fatherLink = nextPerson.hasOwnProperty('father') ? nodeData[nextPerson['father']].properties.id
-      : null;
-
-    if (motherLink == null && fatherLink == null) {
+    if (parentNodeIds.length === 0) {
       continue;
     }
 
-    // create a virtual parent in case one of the parents is missing
-    let fatherID = null;
-    let motherID = null;
-    if (fatherLink == null) {
-      fatherID = newG._addVertex(null, BaseGraph.TYPE.PERSON, {
-        'gender': 'M',
-        'comments': 'unknown'
-      }, newG.defaultPersonNodeWidth);
-    } else {
-      fatherID = findReferencedPerson(fatherLink, 'father');
-    }
-    if (motherLink == null) {
-      motherID = newG._addVertex(null, BaseGraph.TYPE.PERSON, {
-        'gender': 'F',
-        'comments': 'unknown'
-      }, newG.defaultPersonNodeWidth);
-    } else {
-      motherID = findReferencedPerson(motherLink, 'mother');
-    }
-
-    if (fatherID === personID || motherID === personID) {
+    let parentPedigreeIds = parentNodeIds.map(function (nid) { return nodeIdToPedigreeId[nid]; });
+    if (parentPedigreeIds.indexOf(personID) !== -1) {
       throw 'Unable to import pedigree: a person is declared to be his or hew own parent';
     }
 
-    // both motherID and fatherID are now given and represent valid existing nodes in the pedigree
-
-    // if there is a relationship between motherID and fatherID the corresponding childhub is returned
-    // if there is no relationship, a new one is created together with the chldhub
-    let chhubID = relationshipTracker.createOrGetChildhub(motherID,
-      fatherID);
+    let chhubID;
+    if (parentPedigreeIds.length === 1) {
+      chhubID = relationshipTracker.createOrGetSingleParentChildhub(parentPedigreeIds[0]);
+    } else {
+      chhubID = relationshipTracker.createOrGetChildhub(parentPedigreeIds[0], parentPedigreeIds[1]);
+    }
 
     newG.addEdge(chhubID, personID, defaultEdgeWeight);
   }
 
-  newG.validate();
-
-  // set any partner relationships
+  // third pass: ensure all partner relationships exist (including childless couples) and apply consanguinity / broken flags
   for (const nextPerson of nodeData) {
-    if (nextPerson.partners) {
-      let nextPersonId = undefined;
-      for (let i = 0; i < nextPerson.partners.length; i++) {
-        const partner = nextPerson.partners[i];
-        if (partner < nextPerson.nodeId) {
-          continue; // should have already been processed.
-        }
+    if (!nextPerson.partners) continue;
+    let nextPersonId = nodeIdToPedigreeId[nextPerson.nodeId];
+    for (let i = 0; i < nextPerson.partners.length; i++) {
+      const partnerNodeIdx = nextPerson.partners[i];
+      if (partnerNodeIdx < nextPerson.nodeId) {
+        continue; // already processed from the other side
+      }
+      const partnerId = nodeIdToPedigreeId[partnerNodeIdx];
+      if (partnerId === undefined || partnerId === nextPersonId) continue;
 
-        const partnerType = nextPerson.partnerType[i];
-        if (!partnerType.consangr && !partnerType.broken) {
-          // nothing to set
-          continue;
-        }
+      let relNode = newG.getRelationshipNode(nextPersonId, partnerId);
+      if (relNode == null) {
+        // Childless couple: create relationship + childhub + virtual dummy placeholder child
+        let chhubId = relationshipTracker.createOrGetChildhub(nextPersonId, partnerId);
+        let dummyChildId = newG._addVertex(null, BaseGraph.TYPE.PERSON, {
+          'gender': 'U',
+          'comments': '',
+          'isVirtualDummyChild': true,
+          'isPlaceholder': true
+        }, newG.defaultPersonNodeWidth);
+        newG.addEdge(chhubId, dummyChildId, defaultEdgeWeight);
+        relNode = newG.getRelationshipNode(nextPersonId, partnerId);
+      }
 
-        if (nextPersonId === undefined) {
-          nextPersonId = findReferencedPerson(nextPerson.properties.id, 'partner');
-        }
-        const partnerId = findReferencedPerson(nodeData[partner].properties.id, 'partner');
-        let relNode = newG.getRelationshipNode(nextPersonId, partnerId);
-        if (relNode) {
-          let relProperties = newG.properties[relNode];
-          if (partnerType.consangr) {
-            if (relProperties['consangr'] !== 'Y') {
-              relProperties['consangr'] = 'Y';
-              // check if we can make it 'A'
-              let nextGreatGrandParents = newG.getParentGenerations(nextPersonId, 3);
-              let partnerGreatGrandParents = newG.getParentGenerations(partnerId, 3);
-              for (let elem of nextGreatGrandParents) {
-                if (partnerGreatGrandParents.has(elem)) {
-                  // found common
-                  relProperties['consangr'] = 'A';
-                  break;
-                }
+      const partnerType = nextPerson.partnerType[i];
+      if (relNode != null && partnerType) {
+        let relProperties = newG.properties[relNode];
+        if (partnerType.consangr) {
+          if (relProperties['consangr'] !== 'Y') {
+            relProperties['consangr'] = 'Y';
+            let nextGreatGrandParents = newG.getParentGenerations(nextPersonId, 3);
+            let partnerGreatGrandParents = newG.getParentGenerations(partnerId, 3);
+            for (let elem of nextGreatGrandParents) {
+              if (partnerGreatGrandParents.has(elem)) {
+                relProperties['consangr'] = 'A';
+                break;
               }
             }
           }
-          if (partnerType.broken) {
-            relProperties['broken'] = true;
-          }
+        }
+        if (partnerType.broken) {
+          relProperties['broken'] = true;
         }
       }
     }
   }
-  // PedigreeImport.validateBaseGraph(newG);
-  return newG;
 
+  // fourth pass: attach hidden artLink alignment edges for gamete donors / surrogates so OPX places them beside the rearing parent
+  let linkedArtNodes = new Set();
+  for (const link of artTracker.links) {
+    let childNode = nodeData[link.childNodeId];
+    let donorPedId = nodeIdToPedigreeId[link.artNodeId];
+    if (!childNode || donorPedId === undefined || linkedArtNodes.has(donorPedId)) continue;
+    let anchorNodeIdx = (childNode.mother != null) ? childNode.mother : (childNode.father != null ? childNode.father : (childNode.extraParents && childNode.extraParents[0]));
+    if (anchorNodeIdx != null && anchorNodeIdx !== link.artNodeId) {
+      let anchorPedId = nodeIdToPedigreeId[anchorNodeIdx];
+      if (anchorPedId !== undefined && newG.getRelationshipNode(donorPedId, anchorPedId) == null) {
+        let chhubId = relationshipTracker.createOrGetChildhub(donorPedId, anchorPedId);
+        let dummyChildId = newG._addVertex(null, BaseGraph.TYPE.PERSON, {
+          'gender': 'U',
+          'comments': '',
+          'isVirtualDummyChild': true,
+          'isPlaceholder': true
+        }, newG.defaultPersonNodeWidth);
+        newG.addEdge(chhubId, dummyChildId, defaultEdgeWeight);
+        let artRelNode = newG.getRelationshipNode(donorPedId, anchorPedId);
+        if (artRelNode != null) {
+          newG.properties[artRelNode]['artLink'] = true;
+        }
+        linkedArtNodes.add(donorPedId);
+      }
+    }
+  }
+
+  newG.validate();
+  return newG;
 };
 
 GA4GHFHIRConverter.extractDataFromFMH = function (familyHistoryResource,
-  nodeDataLookup, containedResourcesLookup, twinTracker) {
+  nodeDataLookup, containedResourcesLookup, twinTracker, artTracker) {
 
+  if (!familyHistoryResource || !familyHistoryResource.patient) return;
   let firstFamilyMember = familyHistoryResource.patient.reference;
   let secondFamilyMember = undefined;
   let rel = undefined;
 
-  if (familyHistoryResource.extension) {
+  if (Array.isArray(familyHistoryResource.extension)) {
     for (const ext of familyHistoryResource.extension) {
-      if (ext.url === 'http://hl7.org/fhir/StructureDefinition/familymemberhistory-patient-record') {
+      if (ext && ext.url === 'http://hl7.org/fhir/StructureDefinition/familymemberhistory-patient-record' && ext.valueReference) {
         secondFamilyMember = ext.valueReference.reference;
         break;
       }
@@ -330,51 +403,84 @@ GA4GHFHIRConverter.extractDataFromFMH = function (familyHistoryResource,
   if (!firstFamilyMember || !secondFamilyMember) {
     return;
   }
-  if (familyHistoryResource.relationship && familyHistoryResource.relationship.coding) {
+  if (familyHistoryResource.relationship && Array.isArray(familyHistoryResource.relationship.coding)) {
     for (const coding of familyHistoryResource.relationship.coding) {
-      if (coding.system === 'http://purl.org/ga4gh/kin.fhir') {
+      if (coding && coding.system === 'http://purl.org/ga4gh/kin.fhir') {
         rel = coding.code;
         break;
       }
     }
   }
   if (!rel) {
-    return; // didn't have a relationship
+    return;
   }
 
-  let firstNodeData = nodeDataLookup[firstFamilyMember];
-  let secondNodeData = nodeDataLookup[secondFamilyMember];
+  let firstNodeData = resolveLookup(nodeDataLookup, firstFamilyMember);
+  let secondNodeData = resolveLookup(nodeDataLookup, secondFamilyMember);
   if (!firstNodeData || !secondNodeData) {
     return;
   }
 
   if (rel === 'KIN:027') {
-    // NMTH
-    if ('mother' in firstNodeData && !('father' in firstNodeData)) {
-      // we already think we have a mother, may be a parent
-      firstNodeData.father = firstNodeData.mother;
+    // Biological mother
+    if ('mother' in firstNodeData && firstNodeData.mother !== secondNodeData.nodeId) {
+      if (!('father' in firstNodeData)) {
+        firstNodeData.father = firstNodeData.mother;
+      } else {
+        firstNodeData.extraParents = firstNodeData.extraParents || [];
+        firstNodeData.extraParents.push(firstNodeData.mother);
+      }
     }
     firstNodeData.mother = secondNodeData.nodeId;
   } else if (rel === 'KIN:028') {
-    // NFTH
-    if ('father' in firstNodeData && !('mother' in firstNodeData)) {
-      // we already think we have a father, may be a parent
-      firstNodeData.mother = firstNodeData.father;
+    // Biological father
+    if ('father' in firstNodeData && firstNodeData.father !== secondNodeData.nodeId) {
+      if (!('mother' in firstNodeData)) {
+        firstNodeData.mother = firstNodeData.father;
+      } else {
+        firstNodeData.extraParents = firstNodeData.extraParents || [];
+        firstNodeData.extraParents.push(firstNodeData.father);
+      }
     }
     firstNodeData.father = secondNodeData.nodeId;
-  } else if (rel === 'KIN:003' || rel === 'KIN:022') {
-    // NPRN or ADOPTPRN
-    if (secondNodeData.gender === 'M' && !('father' in firstNodeData)) {
+  } else if (rel === 'KIN:003' || rel === 'KIN:020' || rel === 'KIN:021' || rel === 'KIN:022' || rel === 'KIN:023') {
+    // Biological parent (unknown sex), parent figure, foster, adoptive, or step-parent
+    if (rel === 'KIN:022') {
+      firstNodeData.properties.isAdopted = true;
+    }
+    let secondGender = secondNodeData.properties ? secondNodeData.properties.gender : 'U';
+    if (secondGender === 'M' && !('father' in firstNodeData)) {
       firstNodeData.father = secondNodeData.nodeId;
-    } else if (secondNodeData.gender === 'F' && !('mother' in firstNodeData)) {
+    } else if (secondGender === 'F' && !('mother' in firstNodeData)) {
       firstNodeData.mother = secondNodeData.nodeId;
     } else if (!('father' in firstNodeData)) {
       firstNodeData.father = secondNodeData.nodeId;
     } else if (!('mother' in firstNodeData)) {
       firstNodeData.mother = secondNodeData.nodeId;
+    } else {
+      firstNodeData.extraParents = firstNodeData.extraParents || [];
+      firstNodeData.extraParents.push(secondNodeData.nodeId);
+    }
+  } else if (rel === 'KIN:004' || rel === 'KIN:038' || rel === 'KIN:005' || rel === 'KIN:006' || rel === 'KIN:029') {
+    // Sperm donor, ovum donor, gestational carrier (surrogate), surrogate ovum donor, mitochondrial donor
+    secondNodeData.properties.artRole = (rel === 'KIN:005') ? 'surrogate' : 'donor';
+    if (artTracker) {
+      let key = artTracker.keyByNodeId[secondNodeData.nodeId];
+      if (!key) {
+        key = artTracker.nextKey++;
+        artTracker.keyByNodeId[secondNodeData.nodeId] = key;
+        secondNodeData.properties.artKey = key;
+      }
+      if (!Array.isArray(firstNodeData.properties.artLinks)) {
+        firstNodeData.properties.artLinks = [];
+      }
+      if (firstNodeData.properties.artLinks.indexOf(key) === -1) {
+        firstNodeData.properties.artLinks.push(key);
+      }
+      artTracker.links.push({ childNodeId: firstNodeData.nodeId, artNodeId: secondNodeData.nodeId });
     }
   } else if (rel === 'KIN:026' || rel === 'KIN:030' || rel === 'KIN:048' || rel === 'KIN:049') {
-    // SIGOTHR
+    // Partner / consanguineous / broken
     let isConsang = (rel === 'KIN:030' || rel === 'KIN:049');
     let isBroken = (rel === 'KIN:048' || rel === 'KIN:049');
     if ('partners' in firstNodeData) {
@@ -392,28 +498,30 @@ GA4GHFHIRConverter.extractDataFromFMH = function (familyHistoryResource,
       secondNodeData.partnerType = [{ consangr: isConsang, broken: isBroken }];
     }
   } else if (rel === 'KIN:009' || rel === 'KIN:010' || rel === 'KIN:011') {
-    // TWIN or Monozygotic twin or Polyzygotic twin
-    firstNodeData.properties.monozygotic = (rel === 'KIN:010');
-    secondNodeData.properties.monozygotic = (rel === 'KIN:010');
+    // Twin (unknown zygosity), Monozygotic twin, or Polyzygotic twin
+    let isMono = (rel === 'KIN:010');
+    let isUnknownZyg = (rel === 'KIN:009');
+    firstNodeData.properties.monozygotic = isMono;
+    secondNodeData.properties.monozygotic = isMono;
+    if (isUnknownZyg) {
+      firstNodeData.properties.zygosityUnknown = true;
+      secondNodeData.properties.zygosityUnknown = true;
+    }
     let firstNodeTwinGroup = twinTracker.lookup[firstNodeData.nodeId];
     let secondNodeTwinGroup = twinTracker.lookup[secondNodeData.nodeId];
 
     if (!firstNodeTwinGroup && !secondNodeTwinGroup) {
-      // new twin group
       twinTracker.lookup[firstNodeData.nodeId] = twinTracker.nextTwinGroupId;
       twinTracker.lookup[secondNodeData.nodeId] = twinTracker.nextTwinGroupId;
       twinTracker.groupIdLookup[twinTracker.nextTwinGroupId] = [firstNodeData.nodeId, secondNodeData.nodeId];
       twinTracker.nextTwinGroupId = twinTracker.nextTwinGroupId + 1;
     } else if (!firstNodeTwinGroup) {
-      // secondNode is already in a twin group
       twinTracker.lookup[firstNodeData.nodeId] = secondNodeTwinGroup;
       twinTracker.groupIdLookup[secondNodeTwinGroup].push(firstNodeData.nodeId);
     } else if (!secondNodeTwinGroup) {
-      // firstNode is already in a twin group
       twinTracker.lookup[secondNodeData.nodeId] = firstNodeTwinGroup;
       twinTracker.groupIdLookup[firstNodeTwinGroup].push(secondNodeData.nodeId);
     } else if (firstNodeTwinGroup !== secondNodeTwinGroup) {
-      // they seem to exist to different twin groups, need to merge them
       for (const n of twinTracker.groupIdLookup[secondNodeTwinGroup]) {
         twinTracker.lookup[n] = firstNodeTwinGroup;
         twinTracker.groupIdLookup[firstNodeTwinGroup].push(n);
@@ -421,56 +529,143 @@ GA4GHFHIRConverter.extractDataFromFMH = function (familyHistoryResource,
       delete twinTracker.groupIdLookup[secondNodeTwinGroup];
     }
   }
-
 };
 
 GA4GHFHIRConverter.extractDataFromCondition = function (conditionResource, nodeDataLookup, containedResourcesLookup, twinTracker) {
-  if (!conditionResource.subject || !(conditionResource.subject.reference in nodeDataLookup) || !conditionResource.code) {
-    // condition doesn't link to a subject in our list or has no code
+  if (!conditionResource || !conditionResource.subject || !conditionResource.code) {
     return;
   }
 
-  let familyMember = conditionResource.subject.reference;
-
-  let fhirTerminologyHelper = editor.getFhirTerminologyHelper();
-
-  if (!(familyMember in nodeDataLookup)) {
-    console.log('Failed to find node for ' + familyMember);
+  let nodeData = resolveLookup(nodeDataLookup, conditionResource.subject.reference);
+  if (!nodeData) {
+    return;
   }
-  let nodeData = nodeDataLookup[familyMember];
 
-  if (conditionResource.code) {
-    let conditionToAdd = fhirTerminologyHelper.getDisorderFromCodeableConcept(conditionResource.code, false);
+  let fhirTerminologyHelper = getTerminologyHelper();
+  let conditionToAdd = fhirTerminologyHelper.getDisorderFromCodeableConcept(conditionResource.code, false);
 
-    if (conditionToAdd) {
-      if ('disorders' in nodeData.properties) {
+  if (conditionToAdd) {
+    if ('disorders' in nodeData.properties) {
+      if (nodeData.properties.disorders.indexOf(conditionToAdd) === -1) {
         nodeData.properties.disorders.push(conditionToAdd);
-      } else {
-        nodeData.properties.disorders = [conditionToAdd];
       }
     } else {
-      console.log('No disorder found in ', conditionResource.code);
+      nodeData.properties.disorders = [conditionToAdd];
+    }
+
+    // Restore optional onset age / condition note into disorderDetails
+    let onsetVal = '';
+    if (conditionResource.onsetAge && conditionResource.onsetAge.value !== undefined) {
+      onsetVal = String(conditionResource.onsetAge.value);
+    } else if (conditionResource.onsetString) {
+      onsetVal = String(conditionResource.onsetString);
+    }
+    let noteVal = '';
+    if (Array.isArray(conditionResource.note) && conditionResource.note.length > 0) {
+      noteVal = conditionResource.note.map(function (n) { return n && n.text ? n.text : ''; }).filter(Boolean).join('\n');
+    }
+    if (onsetVal || noteVal) {
+      let detailKey = Disorder.desanitizeID(conditionToAdd);
+      nodeData.properties.disorderDetails = nodeData.properties.disorderDetails || {};
+      let existing = nodeData.properties.disorderDetails[detailKey] || {};
+      if (onsetVal && !existing.atdiag && !existing.onset) {
+        existing.atdiag = onsetVal;
+      }
+      if (noteVal && !existing.note) {
+        existing.note = noteVal;
+      }
+      nodeData.properties.disorderDetails[detailKey] = existing;
     }
   }
 };
 
 GA4GHFHIRConverter.extractDataFromObservation = function (observationResource, nodeDataLookup, containedResourcesLookup, twinTracker) {
-
-  if (!observationResource.subject || !(observationResource.subject.reference in nodeDataLookup)) {
-    // observation doesn't link to a subject in our list or has no code
+  if (!observationResource || !observationResource.subject) {
     return;
   }
 
-  let familyMember = observationResource.subject.reference;
+  let nodeData = resolveLookup(nodeDataLookup, observationResource.subject.reference);
+  if (!nodeData) {
+    return;
+  }
 
-  let nodeData = nodeDataLookup[familyMember];
-
-  let fhirTerminologyHelper = editor.getFhirTerminologyHelper();
-
+  let fhirTerminologyHelper = getTerminologyHelper();
   let foundCode = false;
 
-  if (observationResource.valueCodeableConcept) {
-    for (const coding of observationResource.valueCodeableConcept.coding) {
+  // Check structured Observation.code first for unambiguous OPX / HL7 Genomics / LOINC observations
+  if (observationResource.code && Array.isArray(observationResource.code.coding)) {
+    for (const coding of observationResource.code.coding) {
+      if (!coding) continue;
+      // Structured genetic variant assessment (HL7 Genomics Reporting LOINC 69548-6)
+      if (coding.system === 'http://loinc.org' && coding.code === '69548-6' && Array.isArray(observationResource.component)) {
+        let test = { gene: '', testType: '', variant: '', protein: '', zygosity: '', classification: '' };
+        for (const comp of observationResource.component) {
+          let cCode = (comp && comp.code && Array.isArray(comp.code.coding) && comp.code.coding[0]) ? comp.code.coding[0].code : '';
+          let cText = (comp && comp.valueCodeableConcept && (comp.valueCodeableConcept.text || (comp.valueCodeableConcept.coding && comp.valueCodeableConcept.coding[0] && (comp.valueCodeableConcept.coding[0].code || comp.valueCodeableConcept.coding[0].display)))) || comp.valueString || '';
+          if (cCode === '48018-6') test.gene = cText;
+          else if (cCode === '48004-6') test.variant = cText;
+          else if (cCode === '48005-3') test.protein = cText;
+          else if (cCode === '53034-5') test.zygosity = cText;
+          else if (cCode === '53037-8') test.classification = cText;
+          else if (cCode === 'test-type') test.testType = cText;
+          else if (cCode === 'test-lab') test.lab = cText;
+          else if (cCode === 'test-date') test.date = cText;
+        }
+        if (Array.isArray(observationResource.note) && observationResource.note.length > 0) {
+          test.comment = observationResource.note.map(function (n) { return n && n.text ? n.text : ''; }).filter(Boolean).join('\n');
+        }
+        if (test.gene || test.variant) {
+          nodeData.properties.geneticTests = nodeData.properties.geneticTests || [];
+          nodeData.properties.geneticTests.push(test);
+          foundCode = true;
+          break;
+        }
+      }
+      // Sex assigned at birth (LOINC 76689-9)
+      if (coding.system === 'http://loinc.org' && coding.code === '76689-9' && observationResource.valueCodeableConcept) {
+        let vCodings = observationResource.valueCodeableConcept.coding || [];
+        let vText = (observationResource.valueCodeableConcept.text || '').toUpperCase();
+        for (const vc of vCodings) {
+          if (vc && (vc.code === 'LA2-8' || vc.code === 'M' || vc.code === 'male')) { nodeData.properties.sexAtBirth = 'AMAB'; foundCode = true; }
+          else if (vc && (vc.code === 'LA3-6' || vc.code === 'F' || vc.code === 'female')) { nodeData.properties.sexAtBirth = 'AFAB'; foundCode = true; }
+          else if (vc && (vc.code === 'LA46-8' || vc.code === 'UNK' || vc.code === 'unknown')) { nodeData.properties.sexAtBirth = 'UAAB'; foundCode = true; }
+        }
+        if (!foundCode && (vText === 'AMAB' || vText === 'AFAB' || vText === 'UAAB')) {
+          nodeData.properties.sexAtBirth = vText;
+          foundCode = true;
+        }
+        if (foundCode) break;
+      }
+      // Race or ethnicity / Ancestry (LOINC 46463-6)
+      if (coding.system === 'http://loinc.org' && coding.code === '46463-6' && observationResource.valueString) {
+        let parts = observationResource.valueString.split(';').map(function (s) { return s.trim(); }).filter(Boolean);
+        if (parts.length > 0) {
+          nodeData.properties.ethnicities = parts;
+          foundCode = true;
+          break;
+        }
+      }
+      // Grouped person count (PersonGroup: 'n' -> 1, or 2..9)
+      if (coding.system === 'http://purl.org/ga4gh/pedigree-fhir-ig/CodeSystem/ObservationType' && coding.code === 'group-size' && typeof observationResource.valueInteger === 'number') {
+        nodeData.properties.numPersons = observationResource.valueInteger;
+        foundCode = true;
+        break;
+      }
+      // Family history unknown (SNOMED 407559004)
+      if (coding.system === 'http://snomed.info/sct' && coding.code === '407559004' && observationResource.valueBoolean) {
+        nodeData.properties.historyUnknown = true;
+        foundCode = true;
+        break;
+      }
+    }
+  }
+
+  if (!foundCode && observationResource.valueCodeableConcept) {
+    let vCodings = Array.isArray(observationResource.valueCodeableConcept.coding)
+      ? observationResource.valueCodeableConcept.coding
+      : [];
+    for (const coding of vCodings) {
+      if (!coding) continue;
       if (coding.system === 'http://snomed.info/sct' && coding.code === '87955000') {
         nodeData.properties['carrierStatus'] = 'carrier';
         foundCode = true;
@@ -481,12 +676,24 @@ GA4GHFHIRConverter.extractDataFromObservation = function (observationResource, n
         break;
       }
     }
+    // Check if Observation.code explicitly marks this as a gene (LOINC 48018-6) vs phenotype (LOINC 81259-4)
+    let obsLoinc = (observationResource.code && Array.isArray(observationResource.code.coding) && observationResource.code.coding[0])
+      ? observationResource.code.coding[0].code
+      : '';
+    if (!foundCode && obsLoinc === '48018-6') {
+      let gene = fhirTerminologyHelper.getGeneFromCodeableConcept(observationResource.valueCodeableConcept, false);
+      if (gene) {
+        foundCode = true;
+        nodeData.properties.candidateGenes = nodeData.properties.candidateGenes || [];
+        nodeData.properties.candidateGenes.push(gene);
+      }
+    }
     if (!foundCode) {
-      let phenotype = fhirTerminologyHelper.getPhenotypeFromCodeableConcept(observationResource.valueCodeableConcept, true);
+      let phenotype = fhirTerminologyHelper.getPhenotypeFromCodeableConcept(observationResource.valueCodeableConcept, obsLoinc !== '81259-4');
       if (phenotype) {
         foundCode = true;
-        let isNeg = Array.isArray(observationResource.interpretation) && observationResource.interpretation.some(function(interp) {
-          return Array.isArray(interp.coding) && interp.coding.some(function(c) {
+        let isNeg = Array.isArray(observationResource.interpretation) && observationResource.interpretation.some(function (interp) {
+          return Array.isArray(interp.coding) && interp.coding.some(function (c) {
             return c && (c.code === 'NEG' || c.code === 'IND-NEG');
           });
         });
@@ -510,34 +717,38 @@ GA4GHFHIRConverter.extractDataFromObservation = function (observationResource, n
       }
     }
   }
-  if (!foundCode) {
-    if (observationResource.code && observationResource.code.coding) {
-      for (const coding of observationResource.code.coding) {
-        if (coding.system === 'http://snomed.info/sct' && coding.code === '8619003') {
-          nodeData.properties['childlessStatus'] = 'infertile';
+
+  if (!foundCode && observationResource.code && Array.isArray(observationResource.code.coding)) {
+    for (const coding of observationResource.code.coding) {
+      if (!coding) continue;
+      if (coding.system === 'http://snomed.info/sct' && coding.code === '8619003') {
+        nodeData.properties['childlessStatus'] = 'infertile';
+        foundCode = true;
+        break;
+      }
+      if (coding.system === 'http://snomed.info/sct' && coding.code === '224118004'
+        && observationResource.valueInteger === 0) {
+        nodeData.properties['childlessStatus'] = 'childless';
+        foundCode = true;
+        break;
+      }
+      if (coding.system === 'http://loinc.org' && coding.code === '48767-8'
+        && observationResource.valueString) {
+        nodeData.properties['comments'] = observationResource.valueString;
+        foundCode = true;
+        break;
+      }
+      if (coding.system === 'http://snomed.info/sct' && coding.code === '441879005') {
+        nodeData.properties['lostContact'] = true;
+        foundCode = true;
+        break;
+      }
+      if (coding.system === 'http://loinc.org' && coding.code === '96172-2') {
+        if (observationResource.valueString) {
+          nodeData.properties['evaluated'] = observationResource.valueString;
           foundCode = true;
           break;
-        }
-        if (coding.system === 'http://snomed.info/sct' && coding.code === '224118004'
-          && observationResource.valueInteger === 0) {
-          nodeData.properties['childlessStatus'] = 'childless';
-          foundCode = true;
-          break;
-        }
-        if (coding.system === 'http://loinc.org' && coding.code === '48767-8'
-          && observationResource.valueString) {
-          nodeData.properties['comments'] = observationResource.valueString;
-          foundCode = true;
-          break;
-        }
-        if (coding.system === 'http://snomed.info/sct' && coding.code === '441879005'
-          && 'Lost contact with proband' === observationResource.valueString) {
-          nodeData.properties['lostContact'] = true;
-          foundCode = true;
-          break;
-        }
-        if (coding.system === 'http://loinc.org' && coding.code === '96172-2'
-          && observationResource.valueBoolean) {
+        } else if (observationResource.valueBoolean) {
           nodeData.properties['evaluated'] = true;
           foundCode = true;
           break;
@@ -545,48 +756,35 @@ GA4GHFHIRConverter.extractDataFromObservation = function (observationResource, n
       }
     }
   }
-  if (!foundCode) {
-    if (observationResource.valueString) {
-      const absentPhenotypePrefix = 'absent phenotype: ';
-      const phenotypePrefix = 'phenotype: ';
-      const genePrefix = 'gene: ';
-      if (observationResource.valueString.startsWith(absentPhenotypePrefix)) {
+
+  if (!foundCode && observationResource.valueString) {
+    const absentPhenotypePrefix = 'absent phenotype: ';
+    const phenotypePrefix = 'phenotype: ';
+    const genePrefix = 'gene: ';
+    if (observationResource.valueString.startsWith(absentPhenotypePrefix)) {
+      foundCode = true;
+      let val = observationResource.valueString.substring(absentPhenotypePrefix.length);
+      nodeData.properties.hpoAbsent = nodeData.properties.hpoAbsent || [];
+      nodeData.properties.hpoAbsent.push(val);
+    } else if (observationResource.valueString.startsWith(phenotypePrefix)) {
+      foundCode = true;
+      let val = observationResource.valueString.substring(phenotypePrefix.length);
+      nodeData.properties.hpoTerms = nodeData.properties.hpoTerms || [];
+      nodeData.properties.hpoTerms.push(val);
+    } else if (observationResource.valueString.startsWith(genePrefix)) {
+      foundCode = true;
+      let val = observationResource.valueString.substring(genePrefix.length);
+      nodeData.properties.candidateGenes = nodeData.properties.candidateGenes || [];
+      nodeData.properties.candidateGenes.push(val);
+    } else if (observationResource.id) {
+      if (observationResource.id.includes('_clinical_')) {
         foundCode = true;
-        if ('hpoAbsent' in nodeData.properties) {
-          nodeData.properties.hpoAbsent.push(observationResource.valueString.substring(absentPhenotypePrefix.length));
-        } else {
-          nodeData.properties.hpoAbsent = [observationResource.valueString.substring(absentPhenotypePrefix.length)];
-        }
-      } else if (observationResource.valueString.startsWith(phenotypePrefix)) {
+        nodeData.properties.hpoTerms = nodeData.properties.hpoTerms || [];
+        nodeData.properties.hpoTerms.push(observationResource.valueString);
+      } else if (observationResource.id.includes('_gene_')) {
         foundCode = true;
-        if ('hpoTerms' in nodeData.properties) {
-          nodeData.properties.hpoTerms.push(observationResource.valueString.substring(phenotypePrefix.length));
-        } else {
-          nodeData.properties.hpoTerms = [observationResource.valueString.substring(phenotypePrefix.length)];
-        }
-      } else if (observationResource.valueString.startsWith(genePrefix)) {
-        foundCode = true;
-        if ('candidateGenes' in nodeData.properties) {
-          nodeData.properties.candidateGenes.push(observationResource.valueString.substring(genePrefix.length));
-        } else {
-          nodeData.properties.candidateGenes = [observationResource.valueString.substring(genePrefix.length)];
-        }
-      } else if (observationResource.id) {
-        if (observationResource.id.includes('_clinical_')) {
-          foundCode = true;
-          if ('hpoTerms' in nodeData.properties) {
-            nodeData.properties.hpoTerms.push(observationResource.valueString);
-          } else {
-            nodeData.properties.hpoTerms = [observationResource.valueString];
-          }
-        } else if (observationResource.id.includes('_gene_')) {
-          foundCode = true;
-          if ('candidateGenes' in nodeData.properties) {
-            nodeData.properties.candidateGenes.push(observationResource.valueString);
-          } else {
-            nodeData.properties.candidateGenes = [observationResource.valueString];
-          }
-        }
+        nodeData.properties.candidateGenes = nodeData.properties.candidateGenes || [];
+        nodeData.properties.candidateGenes.push(observationResource.valueString);
       }
     }
   }
@@ -602,6 +800,14 @@ GA4GHFHIRConverter.extractDataFromPatient = function (patientResource,
   };
 
   properties.id = patientResource.id;
+  if (Array.isArray(patientResource.identifier)) {
+    for (const ident of patientResource.identifier) {
+      if (ident && ident.value) {
+        properties.externalID = String(ident.value);
+        break;
+      }
+    }
+  }
   properties.gender = 'U';
   if (patientResource.gender === 'male') {
     properties.gender = 'M';
@@ -632,7 +838,7 @@ GA4GHFHIRConverter.extractDataFromPatient = function (patientResource,
           maxLNameUse = nameUse;
         }
       }
-      if (humanName.given && humanName.given.size() > 0) {
+      if (Array.isArray(humanName.given) && humanName.given.length > 0) {
         if (nameUse > maxFNameUse) {
           properties.fName = humanName.given.join(' ');
           maxFNameUse = nameUse;
@@ -672,27 +878,22 @@ GA4GHFHIRConverter.extractDataFromPatient = function (patientResource,
   let dateSplitter = /([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)(-(0[1-9]|1[0-2]|[1-9])(-(0[1-9]|[1-2][0-9]|3[0-1]|[1-9]))?)?/;
   if (patientResource.birthDate) {
     let bornDateSplit = dateSplitter.exec(patientResource.birthDate);
-    if (bornDateSplit == null) {
-      // failed to parse the data
-    } else {
+    if (bornDateSplit != null) {
       let year = bornDateSplit[1];
-      let month = (bornDateSplit[5]) ? bornDateSplit[5] : '01';
-      let day = (bornDateSplit[7]) ? bornDateSplit[7] : '01';
-      // properties.dob = day + "/" + month + "/" + year;
+      let month = (bornDateSplit[5]) ? String(bornDateSplit[5]).padStart(2, '0') : '01';
+      let day = (bornDateSplit[7]) ? String(bornDateSplit[7]).padStart(2, '0') : '01';
       properties.dob = month + '/' + day + '/' + year;
     }
   }
 
   if (patientResource.deceasedDateTime) {
-    let deceasedDateSplit = dateTimeSplitter.exec(patientResource.deceasedDateTime);
-    if (deceasedDateSplit == null) {
-      // failed to parse the data
-    } else {
+    let deceasedDateSplit = dateTimeSplitter.exec(patientResource.deceasedDateTime) || dateSplitter.exec(patientResource.deceasedDateTime);
+    if (deceasedDateSplit != null) {
       let year = deceasedDateSplit[1];
-      let month = (deceasedDateSplit[5]) ? deceasedDateSplit[5] : '01';
-      let day = (deceasedDateSplit[7]) ? deceasedDateSplit[7] : '01';
-      // properties.dod = day + "/" + month + "/" + year;
+      let month = (deceasedDateSplit[5]) ? String(deceasedDateSplit[5]).padStart(2, '0') : '01';
+      let day = (deceasedDateSplit[7]) ? String(deceasedDateSplit[7]).padStart(2, '0') : '01';
       properties.dod = month + '/' + day + '/' + year;
+      properties.lifeStatus = 'deceased';
     }
   }
   if (patientResource.deceasedBoolean) {
@@ -704,7 +905,6 @@ GA4GHFHIRConverter.extractDataFromPatient = function (patientResource,
     let deceasedSplitter = /(stillborn|miscarriage|aborted|unborn)( ([1-9][0-9]?) weeks)?/;
     let deceasedSplit = deceasedSplitter.exec(patientResource.deceasedString);
     if (deceasedSplit == null) {
-      // not something we understand
       properties.lifeStatus = 'deceased';
     } else {
       checkUnbornExtension = false;
@@ -715,9 +915,9 @@ GA4GHFHIRConverter.extractDataFromPatient = function (patientResource,
     }
   }
 
-  if (checkUnbornExtension && patientResource.extension) {
+  if (checkUnbornExtension && Array.isArray(patientResource.extension)) {
     for (const ext of patientResource.extension) {
-      if (ext.url === 'http://purl.org/ga4gh/pedigree-fhir-ig/StructureDefinition/patient-unborn') {
+      if (ext && ext.url === 'http://purl.org/ga4gh/pedigree-fhir-ig/StructureDefinition/patient-unborn') {
         if (ext.valueBoolean) {
           properties.lifeStatus = 'unborn';
         }
@@ -728,67 +928,152 @@ GA4GHFHIRConverter.extractDataFromPatient = function (patientResource,
 
   return result;
 };
+
 // ===============================================================================================
 /* ===============================================================================================
  *
- * Creates and returns a FHIR Composition representing the graph.
+ * Creates and returns a FHIR R4 Document Bundle (GA4GH Pedigree IG) representing the graph.
  *
  * ===============================================================================================
  */
 
-GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirPatienReference, pedigreeImage) {
-  // let exportObj = [];
-  let today = new Date();
-  let tz = today.getTimezoneOffset();
-  let tzHours = tz / 60;
-  let tzMins = Math.abs(tz - (tzHours * 60));
-  let date = today.getFullYear() + '-' + ((today.getMonth() < 9) ? '0' : '') + (today.getMonth() + 1) + '-'
-    + ((today.getDate() < 10) ? '0' : '') + today.getDate();
-  let time = ((today.getHours() < 10) ? '0' : '') + today.getHours() + ':' + ((today.getMinutes() < 10) ? '0' : '') + today.getMinutes() + ':'
-    + ((today.getSeconds() < 10) ? '0' : '') + today.getSeconds();
-  let timezone = ((tzHours >= 0) ? '+' : '') + tzHours + ':'
-    + ((tzMins < 10) ? '0' : '') + tzMins;
-  let dateTime = date + 'T' + time + timezone;
+function isRealExportPerson(GG, id) {
+  if (!GG || typeof GG.isPerson !== 'function' || !GG.isPerson(id)) return false;
+  var props = GG.properties && GG.properties[id];
+  if (!props) return false;
+  if (props.isVirtualParent || props.isVirtualDummyChild || props.isPlaceholder) return false;
+  return true;
+}
 
-  let pedigreeIndividuals = {}; // will contain map of id/patient resource
-  let pedigreeRelationship = []; // all the constructed relationships
-  let conditions = {}; // constructed conditions keyed by patient
-  let observations = {}; // constructed observations keyed by patient
-  let nodeIndexToRef = {}; // maps node index to ref
+function getBiologicalSex(GG, id) {
+  var props = (GG && GG.properties && GG.properties[id]) || {};
+  if (props.sexAtBirth === 'AMAB') return 'M';
+  if (props.sexAtBirth === 'AFAB') return 'F';
+  if (props.sexAtBirth === 'UAAB') return 'U';
+  return props.gender || (GG.getGender ? GG.getGender(id) : 'U') || 'U';
+}
+
+function formatFhirDateTime(dateObj) {
+  var pad2 = function (n) { return String(Math.floor(Math.abs(n))).padStart(2, '0'); };
+  var date = dateObj.getFullYear() + '-' + pad2(dateObj.getMonth() + 1) + '-' + pad2(dateObj.getDate());
+  var time = pad2(dateObj.getHours()) + ':' + pad2(dateObj.getMinutes()) + ':' + pad2(dateObj.getSeconds());
+  var tzOffsetMin = -dateObj.getTimezoneOffset(); // positive east of UTC, negative west of UTC (e.g. -180 -> -03:00)
+  var tzSign = tzOffsetMin >= 0 ? '+' : '-';
+  var absMin = Math.abs(tzOffsetMin);
+  var tz = tzSign + pad2(Math.floor(absMin / 60)) + ':' + pad2(absMin % 60);
+  return date + 'T' + time + tz;
+}
+
+function formatFhirDate(raw) {
+  if (!raw) return null;
+  var str = String(raw).trim();
+  // MM/DD/YYYY (OPX internal date format)
+  var mdy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(str);
+  if (mdy) {
+    var m = parseInt(mdy[1], 10);
+    var d = parseInt(mdy[2], 10);
+    var y = parseInt(mdy[3], 10);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1) {
+      return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    }
+  }
+  // ISO YYYY-MM-DD, YYYY-MM, or YYYY
+  var iso = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?/.exec(str);
+  if (iso) {
+    var iy = iso[1];
+    if (!iso[2]) return iy;
+    var im = parseInt(iso[2], 10);
+    if (im < 1 || im > 12) return null;
+    if (!iso[3]) return iy + '-' + String(im).padStart(2, '0');
+    var iday = parseInt(iso[3], 10);
+    if (iday < 1 || iday > 31) return null;
+    return iy + '-' + String(im).padStart(2, '0') + '-' + String(iday).padStart(2, '0');
+  }
+  var parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    return parsed.getFullYear() + '-' + String(parsed.getMonth() + 1).padStart(2, '0') + '-' + String(parsed.getDate()).padStart(2, '0');
+  }
+  return null;
+}
+
+function encodeBase64Utf8(str) {
+  if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
+    return Buffer.from(String(str), 'utf8').toString('base64');
+  }
+  if (typeof TextEncoder !== 'undefined' && typeof btoa === 'function') {
+    var bytes = new TextEncoder().encode(String(str));
+    var bin = '';
+    for (var i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return btoa(bin);
+  }
+  return btoa(unescape(encodeURIComponent(String(str))));
+}
+
+GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirPatienReference, pedigreeImage) {
+  privacySetting = privacySetting || 'all';
+  let dateTime = formatFhirDateTime(new Date());
+
+  let pedigreeIndividuals = {}; // vertex index -> Patient resource
+  let pedigreeRelationship = []; // FamilyMemberHistory resources
+  let conditions = {}; // ref -> Condition[]
+  let observations = {}; // ref -> Observation[]
+  let nodeIndexToRef = {}; // vertex index -> reference string
   let containedResources = [];
 
-  let probandIndex = 0;
-  if (!pedigree.GG.properties[0]) {
-    for (let i = 1; i <= pedigree.GG.getMaxRealVertexId(); i++) {
-      if (pedigree.GG.isPerson(i)) {
-        if (pedigree.GG.properties[i] && pedigree.GG.properties[i].isProband) {
-          probandIndex = i;
-          break;
-        } else if (probandIndex === 0) {
-          probandIndex = i;
-        }
-      }
+  let maxVertexId = pedigree.GG.getMaxRealVertexId();
+
+  // Build map of ART donor/surrogate keys -> real vertex IDs
+  let artNodeByKey = {};
+  for (let v = 0; v <= maxVertexId; v++) {
+    if (!isRealExportPerson(pedigree.GG, v)) continue;
+    let p = pedigree.GG.properties[v];
+    if (p && p.artRole && p.artKey !== undefined && p.artKey !== null) {
+      artNodeByKey[p.artKey] = v;
     }
   }
 
-  let probandRef = this.processTreeNode(probandIndex, pedigree, privacySetting, knownFhirPatienReference, pedigreeIndividuals,
-    pedigreeRelationship, conditions, observations, nodeIndexToRef);
+  // Locate proband: explicit probandFlag / isProband first, else vertex 0 if real, else first real person
+  let probandIndex = -1;
+  let firstRealIndex = -1;
+  let consultandIndices = [];
+  for (let i = 0; i <= maxVertexId; i++) {
+    if (!isRealExportPerson(pedigree.GG, i)) continue;
+    if (firstRealIndex === -1) firstRealIndex = i;
+    let p = pedigree.GG.properties[i];
+    if (p && (p.probandFlag === true || p.isProband === true) && probandIndex === -1) {
+      probandIndex = i;
+    }
+    if (p && p.consultand === true) {
+      consultandIndices.push(i);
+    }
+  }
+  if (probandIndex === -1) {
+    probandIndex = isRealExportPerson(pedigree.GG, 0) ? 0 : firstRealIndex;
+  }
 
-  // add any missing nodes, the recursion only goes up the tree
-  for (let i = 1; i <= pedigree.GG.getMaxRealVertexId(); i++) {
-    if (!pedigree.GG.isPerson(i)) {
+  let probandRef = null;
+  if (probandIndex >= 0) {
+    probandRef = this.processTreeNode(probandIndex, pedigree, privacySetting, knownFhirPatienReference, pedigreeIndividuals,
+      pedigreeRelationship, conditions, observations, nodeIndexToRef, artNodeByKey);
+  }
+
+  // Process all remaining real person vertices (starting at 0 so vertex 0 is never skipped when proband != 0)
+  for (let i = 0; i <= maxVertexId; i++) {
+    if (!isRealExportPerson(pedigree.GG, i)) {
       continue;
     }
     this.processTreeNode(i, pedigree, privacySetting, knownFhirPatienReference, pedigreeIndividuals,
-      pedigreeRelationship, conditions, observations, nodeIndexToRef);
+      pedigreeRelationship, conditions, observations, nodeIndexToRef, artNodeByKey);
   }
 
-  let probandReference = {
+  let probandReference = probandRef ? {
     'type': 'Patient',
     'reference': this.patRefAsRef(probandRef)
-  };
+  } : undefined;
 
-  let probrandSection = {
+  let probandSection = {
     'title': 'Proband',
     'code': {
       'coding': [
@@ -798,10 +1083,34 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
         }
       ]
     },
-    'entry': [
-      probandReference
-    ]
+    'entry': probandReference ? [probandReference] : []
   };
+
+  let consultandSection = null;
+  if (consultandIndices.length > 0) {
+    let consultandEntries = consultandIndices
+      .filter(function (ci) { return !!nodeIndexToRef[ci]; })
+      .map(function (ci) {
+        return {
+          'type': 'Patient',
+          'reference': GA4GHFHIRConverter.patRefAsRef(nodeIndexToRef[ci])
+        };
+      });
+    if (consultandEntries.length > 0) {
+      consultandSection = {
+        'title': 'Consultand',
+        'code': {
+          'coding': [
+            {
+              'system': 'http://purl.org/ga4gh/pedigree-fhir-ig/CodeSystem/SectionType',
+              'code': 'consultand'
+            }
+          ]
+        },
+        'entry': consultandEntries
+      };
+    }
+  }
 
   let reasonSection = {
     'title': 'Reason',
@@ -839,8 +1148,8 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
 
   let author = {
     'resourceType': 'Organization',
-    'id': generateUUID(),
-    'name': 'open-pedigree unknown author'
+    'id': generateResourceId(),
+    'name': 'Open Pedigree X'
   };
 
   let authorRef = {
@@ -850,6 +1159,7 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
   containedResources.push(author);
 
   for (let pi in pedigreeIndividuals) {
+    if (!pedigreeIndividuals.hasOwnProperty(pi)) continue;
     containedResources.push(pedigreeIndividuals[pi]);
     individualsSection.entry.push({
       'type': 'Patient',
@@ -891,6 +1201,7 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
   };
 
   for (let key in conditions) {
+    if (!conditions.hasOwnProperty(key)) continue;
     for (let con of conditions[key]) {
       containedResources.push(con);
       otherSection.entry.push({
@@ -900,6 +1211,7 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
     }
   }
   for (let key in observations) {
+    if (!observations.hasOwnProperty(key)) continue;
     for (let ob of observations[key]) {
       containedResources.push(ob);
       otherSection.entry.push({
@@ -908,9 +1220,16 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
       });
     }
   }
+
+  let sections = [probandSection];
+  if (consultandSection) {
+    sections.push(consultandSection);
+  }
+  sections.push(reasonSection, individualsSection, relationshipSection, otherSection);
+
   let composition = {
     'resourceType': 'Composition',
-    'id': generateUUID(),
+    'id': generateResourceId(),
     'meta': {
       'profile': [
         'http://purl.org/ga4gh/pedigree-fhir-ig/StructureDefinition/Pedigree'
@@ -925,35 +1244,32 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
         }
       ]
     },
-    'subject': probandReference,
     'date': dateTime,
-    'author': authorRef,
+    'author': [authorRef],
     'title': 'Pedigree',
-    'section': [
-      probrandSection,
-      reasonSection,
-      individualsSection,
-      relationshipSection,
-      otherSection]
+    'section': sections
   };
-
+  if (probandReference) {
+    composition.subject = probandReference;
+  }
 
   if (pedigreeImage) {
-
     let pedigreeImageDocumentReference = {
-      'id': generateUUID(),
+      'id': generateResourceId(),
       'resourceType': 'DocumentReference',
       'status': 'current',
       'docStatus': 'preliminary',
-      'subject': probandReference,
       'description': 'Pedigree Diagram of Family in SVG format',
-      'content': {
+      'content': [{
         'attachment': {
           'contentType': 'image/svg+xml',
-          'data': btoa(unescape(encodeURIComponent(pedigreeImage)))
+          'data': encodeBase64Utf8(pedigreeImage)
         }
-      }
+      }]
     };
+    if (probandReference) {
+      pedigreeImageDocumentReference.subject = probandReference;
+    }
     composition.section.push({
       'title': 'Pedigree Diagram',
       'code': {
@@ -972,20 +1288,39 @@ GA4GHFHIRConverter.exportAsFHIR = function (pedigree, privacySetting, knownFhirP
     containedResources.push(pedigreeImageDocumentReference);
   }
 
-  let bundleEntries = containedResources.map(resource => ({ 'fullUrl': resource.id, 'resource': resource }));
-  let bundleLinks = containedResources.map(resource => ({ 'relation': 'item', 'url': resource.id }));
+  let resourceFullUrl = function (resource) {
+    // Preserve external Patient/<id> or http(s):// references if supplied via knownFhirPatientReference
+    if (resource.resourceType === 'Patient') {
+      for (let k in nodeIndexToRef) {
+        if (nodeIndexToRef.hasOwnProperty(k) && pedigreeIndividuals[k] === resource) {
+          let r = String(nodeIndexToRef[k]);
+          if (r.startsWith('http://') || r.startsWith('https://') || r.startsWith('urn:uuid:')) {
+            return r;
+          }
+        }
+      }
+    }
+    return toUrnUuid(resource.id);
+  };
+
+  let bundleEntries = containedResources.map(function (resource) {
+    return { 'fullUrl': resourceFullUrl(resource), 'resource': resource };
+  });
+  let bundleLinks = bundleEntries.map(function (entry) {
+    return { 'relation': 'item', 'url': entry.fullUrl };
+  });
 
   let bundle = {
     'resourceType': 'Bundle',
+    'id': generateResourceId(),
     'identifier': {
       'system': 'http://purl.org/ga4gh/pedigree-fhir-ig',
-      'value': generateUUID()
+      'value': toUrnUuid(generateResourceId())
     },
     'type': 'document',
     'timestamp': dateTime,
-    'entry': [{ 'link': bundleLinks, 'fullUrl': composition.id, 'resource': composition }, ...bundleEntries]
+    'entry': [{ 'link': bundleLinks, 'fullUrl': toUrnUuid(composition.id), 'resource': composition }, ...bundleEntries]
   };
-
 
   return JSON.stringify(bundle, null, 2);
 };
@@ -1041,8 +1376,7 @@ GA4GHFHIRConverter.familyHistoryLookup = {
   'KIN:046': { 'system': 'http://purl.org/ga4gh/kin.fhir', 'code': 'KIN:046', 'display': 'hasParentalSibling' },
   'KIN:047': { 'system': 'http://purl.org/ga4gh/kin.fhir', 'code': 'KIN:047', 'display': 'isGreatGrandchild' },
   'KIN:048': { 'system': 'http://purl.org/ga4gh/kin.fhir', 'code': 'KIN:048', 'display': 'isBrokenPartner' },
-  'KIN:049': { 'system': 'http://purl.org/ga4gh/kin.fhir', 'code': 'KIN:049', 'display': 'isBrokenConsanguineousPartner' },
-
+  'KIN:049': { 'system': 'http://purl.org/ga4gh/kin.fhir', 'code': 'KIN:049', 'display': 'isBrokenConsanguineousPartner' }
 };
 
 
@@ -1050,26 +1384,36 @@ GA4GHFHIRConverter.relationshipMap = {
   'NMTH': 'KIN:027',
   'NFTH': 'KIN:028',
   'NPRN': 'KIN:003',
+  'PARENTFIG': 'KIN:020',
   'ADOPTMTH': 'KIN:022',
   'ADOPTFTH': 'KIN:022',
   'ADOPTPRN': 'KIN:022',
+  'SPERMDONOR': 'KIN:004',
+  'OVUMDONOR': 'KIN:038',
+  'SURROGATE': 'KIN:005',
   'SIGOTHR': 'KIN:026',
   'BROKEN_SIGOTHR': 'KIN:048',
   'CONSANG': 'KIN:030',
   'BROKEN_CONSANG': 'KIN:049',
   'TWIN': 'KIN:009',
+  'MONOZYGOTIC_TWIN': 'KIN:010',
+  'POLYZYGOTIC_TWIN': 'KIN:011',
   'TWINSIS': 'KIN:010',
   'TWINBRO': 'KIN:010',
   'FTWINSIS': 'KIN:011',
-  'FTWINBRO': 'KIN:011',
+  'FTWINBRO': 'KIN:011'
 };
 
 GA4GHFHIRConverter.processTreeNode = function (index, pedigree, privacySetting, knownFhirPatienReference,
-  pedigreeIndividuals, pedigreeRelationship, conditions, observations, nodeIndexToRef) {
+  pedigreeIndividuals, pedigreeRelationship, conditions, observations, nodeIndexToRef, artNodeByKey) {
+
+  index = Number(index);
+  if (!isFinite(index) || !isRealExportPerson(pedigree.GG, index)) {
+    return null;
+  }
 
   if (pedigreeIndividuals[index]) {
-    // already processed
-    return pedigreeIndividuals[index].id;
+    return nodeIndexToRef[index];
   }
 
   const nodeProperties = pedigree.GG.properties[index];
@@ -1077,134 +1421,188 @@ GA4GHFHIRConverter.processTreeNode = function (index, pedigree, privacySetting, 
     return null;
   }
   const externalId = (privacySetting === 'all') ? nodeProperties['externalID'] : undefined;
-  let ref = (knownFhirPatienReference && externalId && knownFhirPatienReference[externalId]) ? knownFhirPatienReference[externalId] : generateUUID();
+  let ref = (knownFhirPatienReference && externalId && knownFhirPatienReference[externalId])
+    ? knownFhirPatienReference[externalId]
+    : generateResourceId();
   nodeIndexToRef[index] = ref;
   pedigreeIndividuals[index] = this.buildPedigreeIndividual(ref, nodeProperties, privacySetting);
 
-
-  this.addConditions(nodeProperties, ref, conditions);
-
-  this.addObservations(nodeProperties, ref, observations);
+  this.addConditions(nodeProperties, ref, conditions, privacySetting);
+  this.addObservations(nodeProperties, ref, observations, privacySetting);
 
   let relationshipsToBuild = {};
 
-  let isAdopted = pedigree.GG.isAdopted(index);
-  let parents = pedigree.GG.getParents(index);
-
-  let mother = pedigree.GG.getMother(index) || -1;
-  let father = pedigree.GG.getFather(index) || -2;
-
-  if (mother < index || father < index) {
-    // could be no gender
-
-    if (parents.length > 0) {
-      if (mother === parents[0]) {
-        father = parents[1];
-      } else if (mother === parents[1]) {
-        father = parents[0];
-      } else if (father === parents[0]) {
-        mother = parents[1];
-      } else if (father === parents[1]) {
-        mother = parents[0];
+  // Assisted reproduction links (gamete donors & gestational surrogates linked to this child)
+  let donorMaleSlotFilled = false;
+  let donorFemaleSlotFilled = false;
+  if (artNodeByKey && Array.isArray(nodeProperties.artLinks)) {
+    for (let k = 0; k < nodeProperties.artLinks.length; k++) {
+      let artKey = nodeProperties.artLinks[k];
+      if (!artNodeByKey.hasOwnProperty(artKey)) continue;
+      let artId = artNodeByKey[artKey];
+      if (artId === index || !isRealExportPerson(pedigree.GG, artId)) continue;
+      let artProps = pedigree.GG.properties[artId] || {};
+      if (artProps.artRole === 'surrogate') {
+        relationshipsToBuild[artId] = 'SURROGATE';
+      } else if (artProps.artRole === 'donor') {
+        let dSex = getBiologicalSex(pedigree.GG, artId);
+        if (dSex === 'M') {
+          relationshipsToBuild[artId] = 'SPERMDONOR';
+          donorMaleSlotFilled = true;
+        } else if (dSex === 'F') {
+          relationshipsToBuild[artId] = 'OVUMDONOR';
+          donorFemaleSlotFilled = true;
+        } else {
+          relationshipsToBuild[artId] = 'NPRN';
+        }
       }
     }
   }
-  if (mother > 0) {
-    relationshipsToBuild[mother] = (isAdopted) ? 'ADOPTMTH' : 'NMTH';
-  }
-  if (father > 0) {
-    relationshipsToBuild[father] = (isAdopted) ? 'ADOPTFTH' : 'NFTH';
-  }
+
+  let isAdopted = pedigree.GG.isAdopted(index);
+  let rawParents = pedigree.GG.getParents(index) || [];
+  let parents = rawParents.filter(function (p) { return isRealExportPerson(pedigree.GG, p); });
+
+  let usedBioMother = donorFemaleSlotFilled;
+  let usedBioFather = donorMaleSlotFilled;
+
   for (let i = 0; i < parents.length; i++) {
-    if (!relationshipsToBuild[parents[i]]) {
-      relationshipsToBuild[parents[i]] = (isAdopted) ? 'ADOPTPRN' : 'NPRN';
+    let pId = parents[i];
+    if (relationshipsToBuild.hasOwnProperty(pId)) continue;
+    if (isAdopted) {
+      relationshipsToBuild[pId] = 'ADOPTPRN';
+      continue;
+    }
+    let pSex = getBiologicalSex(pedigree.GG, pId);
+    if (pSex === 'F') {
+      if (!usedBioMother) {
+        usedBioMother = true;
+        relationshipsToBuild[pId] = 'NMTH';
+      } else {
+        relationshipsToBuild[pId] = 'PARENTFIG';
+      }
+    } else if (pSex === 'M') {
+      if (!usedBioFather) {
+        usedBioFather = true;
+        relationshipsToBuild[pId] = 'NFTH';
+      } else {
+        relationshipsToBuild[pId] = 'PARENTFIG';
+      }
+    } else {
+      relationshipsToBuild[pId] = 'NPRN';
     }
   }
 
-  // add partners
-  let partners = pedigree.GG.getAllPartners(index);
+  // Partners (skip virtual parents and hidden artLink alignment edges)
+  let partners = (pedigree.GG.getAllPartners(index) || []).filter(function (p) {
+    return isRealExportPerson(pedigree.GG, p);
+  });
   for (let i = 0; i < partners.length; i++) {
-    if (!pedigreeIndividuals[partners[i]]) {
-      relationshipsToBuild[partners[i]] = 'SIGOTHR';
-      let relNode = pedigree.GG.getRelationshipNode(index, partners[i]);
+    let partnerId = partners[i];
+    if (!pedigreeIndividuals[partnerId] && !relationshipsToBuild.hasOwnProperty(partnerId)) {
+      let relNode = pedigree.GG.getRelationshipNode(index, partnerId);
+      let relProperties = (relNode != null && pedigree.GG.properties[relNode]) ? pedigree.GG.properties[relNode] : null;
+      if (relProperties && relProperties.artLink) {
+        continue;
+      }
 
-      if (relNode != null) {
-        let relProperties = pedigree.GG.properties[relNode];
-        console.log('relProperties', relProperties);
-
+      let relType = 'SIGOTHR';
+      if (relProperties) {
         let consangr = relProperties['consangr'] ? relProperties['consangr'] : 'A';
         if (consangr === 'Y') {
-          relationshipsToBuild[partners[i]] = 'CONSANG';
+          relType = 'CONSANG';
         } else if (consangr === 'A') {
-          // spec says second cousins or closer, A second cousin is a someone who shares a great-grandparent with you
-          // so make a list of parents going back 3 generations and look for any common nodes
-          let myGreatGrandParents = pedigree.GG.getParentGenerations(index, 3);
-          let partnerGreatGrandParents = pedigree.GG.getParentGenerations(partners[i], 3);
-          for (let elem of myGreatGrandParents) {
-            if (partnerGreatGrandParents.has(elem)) {
-              // found common
-              relationshipsToBuild[partners[i]] = 'CONSANG';
-              break;
+          if (pedigree.consangr && pedigree.consangr.hasOwnProperty(relNode)) {
+            relType = 'CONSANG';
+          } else {
+            let myGreatGrandParents = pedigree.GG.getParentGenerations(index, 3);
+            let partnerGreatGrandParents = pedigree.GG.getParentGenerations(partnerId, 3);
+            for (let elem of myGreatGrandParents) {
+              if (isRealExportPerson(pedigree.GG, elem) && partnerGreatGrandParents.has(elem)) {
+                relType = 'CONSANG';
+                break;
+              }
             }
           }
         }
         if (relProperties['broken']) {
-          relationshipsToBuild[partners[i]] = 'BROKEN_' + relationshipsToBuild[partners[i]];
+          relType = 'BROKEN_' + relType;
         }
       }
-
+      relationshipsToBuild[partnerId] = relType;
     }
   }
-  //add twins
+
+  // Twins
   let twinGroupId = pedigree.GG.getTwinGroupId(index);
   if (twinGroupId != null) {
-    // this person is a twin
-    let siblingsToAdd = pedigree.GG.getAllTwinsOf(index);
+    let siblingsToAdd = pedigree.GG.getAllTwinsOf(index) || [];
     for (let i = 0; i < siblingsToAdd.length; i++) {
-      if (siblingsToAdd[i] !== index) {
-        let siblingId = siblingsToAdd[i];
+      let siblingId = Number(siblingsToAdd[i]);
+      if (siblingId !== index && isRealExportPerson(pedigree.GG, siblingId)) {
         if (!pedigreeIndividuals[siblingId]) {
-          let gender = pedigree.GG.getGender(siblingId);
-          let monozygotic = pedigree.GG.properties[siblingId]['monozygotic'] === true;
-          let rel = 'TWIN';
-          if (gender === 'F') {
-            rel = (monozygotic) ? 'TWINSIS' : 'FTWINSIS';
-          } else if (gender === 'M') {
-            rel = (monozygotic) ? 'TWINBRO' : 'FTWINBRO';
+          let sibProps = pedigree.GG.properties[siblingId] || {};
+          let zygUnknown = !!(nodeProperties.zygosityUnknown || sibProps.zygosityUnknown);
+          let monozygotic = !zygUnknown && (sibProps.monozygotic === true || nodeProperties.monozygotic === true);
+          let rel;
+          if (zygUnknown) {
+            rel = 'TWIN';
+          } else {
+            let gender = pedigree.GG.getGender(siblingId);
+            if (gender === 'F') {
+              rel = monozygotic ? 'TWINSIS' : 'FTWINSIS';
+            } else if (gender === 'M') {
+              rel = monozygotic ? 'TWINBRO' : 'FTWINBRO';
+            } else {
+              rel = monozygotic ? 'MONOZYGOTIC_TWIN' : 'POLYZYGOTIC_TWIN';
+            }
           }
           relationshipsToBuild[siblingId] = rel;
         }
       }
     }
   }
+
   for (let relIndex in relationshipsToBuild) {
-    // recursion
-    let relRef = this.processTreeNode(relIndex, pedigree, privacySetting, knownFhirPatienReference, pedigreeIndividuals,
-      pedigreeRelationship, conditions, observations, nodeIndexToRef);
-    pedigreeRelationship.push(this.buildPedigreeRelation(ref, relRef, relationshipsToBuild[relIndex]));
+    if (!relationshipsToBuild.hasOwnProperty(relIndex)) continue;
+    let targetIdx = Number(relIndex);
+    let relRef = this.processTreeNode(targetIdx, pedigree, privacySetting, knownFhirPatienReference, pedigreeIndividuals,
+      pedigreeRelationship, conditions, observations, nodeIndexToRef, artNodeByKey);
+    if (relRef) {
+      pedigreeRelationship.push(this.buildPedigreeRelation(ref, relRef, relationshipsToBuild[relIndex]));
+    }
   }
   return ref;
 };
 
 GA4GHFHIRConverter.getReference = function (id) {
-  if (id.startsWith('urn:uuid:')) {
-    return id;
+  let str = String(id || '');
+  if (str.startsWith('urn:uuid:') || str.startsWith('#') || str.startsWith('http://') || str.startsWith('https://')) {
+    return str;
   }
-  return '#' + id;
+  return 'urn:uuid:' + str;
 };
 
 GA4GHFHIRConverter.patRefAsId = function (ref) {
-  if (ref.startsWith('Patient/')) {
-    return ref.substring(8);
+  let str = String(ref || '');
+  if (str.startsWith('Patient/')) {
+    return str.substring(8);
   }
-  return ref;
+  if (str.startsWith('urn:uuid:')) {
+    return str.substring(9);
+  }
+  if (str.startsWith('#')) {
+    return str.substring(1);
+  }
+  return str;
 };
 
 GA4GHFHIRConverter.patRefAsRef = function (ref) {
-  if (ref.startsWith('Patient/')) {
-    return ref;
+  let str = String(ref || '');
+  if (str.startsWith('Patient/') || str.startsWith('http://') || str.startsWith('https://') || str.startsWith('urn:uuid:') || str.startsWith('#')) {
+    return str;
   }
-  return this.getReference(ref);
+  return this.getReference(str);
 };
 
 
@@ -1220,7 +1618,11 @@ GA4GHFHIRConverter.buildPedigreeIndividual = function (containedId, nodeProperti
     'extension': []
   };
 
-  // sex
+  if (privacySetting === 'all' && nodeProperties['externalID']) {
+    patientResource.identifier = [{ 'value': String(nodeProperties['externalID']) }];
+  }
+
+  // Administrative gender / sex
   if (nodeProperties.gender) {
     if (nodeProperties.gender === 'M') {
       patientResource.gender = 'male';
@@ -1230,22 +1632,27 @@ GA4GHFHIRConverter.buildPedigreeIndividual = function (containedId, nodeProperti
       patientResource.gender = 'unknown';
     }
   }
+
   let unbornFlag = false;
   if (privacySetting === 'all') {
     if (nodeProperties['dob']) {
-      let d = new Date(nodeProperties['dob']);
-      patientResource['birthDate'] = d.getFullYear() + '-'
-        + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() <= 9 ? '0' : '') + d.getDate();
+      let formattedDob = formatFhirDate(nodeProperties['dob']);
+      if (formattedDob) {
+        patientResource['birthDate'] = formattedDob;
+      }
     }
     if (nodeProperties['dod']) {
-      let d = new Date(nodeProperties['dod']);
-      patientResource['deceasedDateTime'] = d.getFullYear() + '-'
-        + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() <= 9 ? '0' : '') + d.getDate();
+      let formattedDod = formatFhirDate(nodeProperties['dod']);
+      if (formattedDod) {
+        patientResource['deceasedDateTime'] = formattedDod;
+      } else {
+        patientResource['deceasedBoolean'] = true;
+      }
     } else if (nodeProperties['lifeStatus']) {
       let lifeStatus = nodeProperties['lifeStatus'];
       if (lifeStatus === 'stillborn' || lifeStatus === 'miscarriage' || lifeStatus === 'aborted' || lifeStatus === 'unborn') {
         unbornFlag = true;
-        if (nodeProperties.hasOwnProperty('gestationAge')) {
+        if (nodeProperties.hasOwnProperty('gestationAge') && nodeProperties['gestationAge'] !== '' && nodeProperties['gestationAge'] != null) {
           patientResource['deceasedString'] = lifeStatus + ' ' + nodeProperties['gestationAge'] + ' weeks';
         } else {
           patientResource['deceasedString'] = lifeStatus;
@@ -1261,15 +1668,12 @@ GA4GHFHIRConverter.buildPedigreeIndividual = function (containedId, nodeProperti
       let lifeStatus = nodeProperties['lifeStatus'];
       if (lifeStatus === 'stillborn' || lifeStatus === 'miscarriage' || lifeStatus === 'aborted' || lifeStatus === 'unborn') {
         unbornFlag = true;
-        if (nodeProperties.hasOwnProperty('gestationAge')) {
-          unbornFlag = true;
+        if (nodeProperties.hasOwnProperty('gestationAge') && nodeProperties['gestationAge'] !== '' && nodeProperties['gestationAge'] != null) {
           patientResource['deceasedString'] = lifeStatus + ' ' + nodeProperties['gestationAge'] + ' weeks';
         } else {
-          unbornFlag = true;
           patientResource['deceasedString'] = lifeStatus;
         }
       } else if (lifeStatus === 'deceased') {
-        unbornFlag = true;
         patientResource['deceasedBoolean'] = true;
       }
     }
@@ -1278,34 +1682,36 @@ GA4GHFHIRConverter.buildPedigreeIndividual = function (containedId, nodeProperti
   patientResource.extension.push({
     'url': 'http://purl.org/ga4gh/pedigree-fhir-ig/StructureDefinition/patient-unborn',
     'valueBoolean': unbornFlag
-  }
-  );
+  });
 
-  if (nodeProperties.twinGroup) {
+  if (nodeProperties.twinGroup != null) {
     patientResource.multipleBirthBoolean = true;
   }
 
-  // name
+  // Name
   if (privacySetting === 'all') {
-    let givenName = nodeProperties.fName || nodeProperties.name;
-    if (nodeProperties.lName || givenName || nodeProperties.lNameAtB) {
+    let givenName = nodeProperties.fName;
+    let familyName = nodeProperties.lName;
+    if (!givenName && !familyName && nodeProperties.name) {
+      givenName = nodeProperties.name;
+    }
+    if (familyName || givenName || nodeProperties.lNameAtB) {
       patientResource.name = [];
-      if (nodeProperties.lName || givenName) {
+      if (familyName || givenName) {
         let name = {};
-        if (nodeProperties.lName) {
-          name.family = nodeProperties.lName;
+        if (familyName) {
+          name.family = familyName;
         }
         if (givenName) {
           name.given = [givenName];
         }
         patientResource.name.push(name);
       }
-      if (nodeProperties.lNameAtB && nodeProperties.lNameAtB !== nodeProperties.lName) {
-        let name = {
+      if (nodeProperties.lNameAtB && nodeProperties.lNameAtB !== familyName) {
+        patientResource.name.push({
           'use': 'old',
           'family': nodeProperties.lNameAtB
-        };
-        patientResource.name.push(name);
+        });
       }
     }
   }
@@ -1313,9 +1719,13 @@ GA4GHFHIRConverter.buildPedigreeIndividual = function (containedId, nodeProperti
 };
 
 GA4GHFHIRConverter.buildPedigreeRelation = function (ref, relRef, relationship) {
+  let kinCode = GA4GHFHIRConverter.relationshipMap[relationship];
+  let codingEntry = (kinCode && GA4GHFHIRConverter.familyHistoryLookup[kinCode])
+    ? GA4GHFHIRConverter.familyHistoryLookup[kinCode]
+    : GA4GHFHIRConverter.familyHistoryLookup['notFound'];
   return {
     'resourceType': 'FamilyMemberHistory',
-    'id': generateUUID(),
+    'id': generateResourceId(),
     'meta': {
       'profile': [
         'http://purl.org/ga4gh/pedigree-fhir-ig/StructureDefinition/PedigreeRelationship'
@@ -1334,29 +1744,55 @@ GA4GHFHIRConverter.buildPedigreeRelation = function (ref, relRef, relationship) 
       'reference': this.patRefAsRef(ref)
     },
     'relationship': {
-      'coding': [
-        GA4GHFHIRConverter.familyHistoryLookup[GA4GHFHIRConverter.relationshipMap[relationship]]
-      ]
+      'coding': [codingEntry]
     }
   };
 };
 
-GA4GHFHIRConverter.addConditions = function (nodeProperties, ref, conditions) {
+GA4GHFHIRConverter.addConditions = function (nodeProperties, ref, conditions, privacySetting) {
   let conditionsForRef = [];
-  let fhirTerminologyHelper = editor.getFhirTerminologyHelper();
-  if (nodeProperties['disorders']) {
+  let fhirTerminologyHelper = getTerminologyHelper();
+  if (Array.isArray(nodeProperties['disorders'])) {
     let disorders = nodeProperties['disorders'];
-    let disorderLegend = editor.getDisorderLegend();
+    let hasSpecificDisorder = disorders.some(function (d) { return d && d !== 'affected'; });
+    let detailsMap = nodeProperties['disorderDetails'] || {};
+
     for (let i = 0; i < disorders.length; i++) {
-      let disorderTerm = disorderLegend.getTerm(disorders[i]);
+      let disorderId = disorders[i];
+      if (!disorderId) continue;
+      if (disorderId === 'affected' && hasSpecificDisorder) continue;
+
       let fhirCondition = {
         'resourceType': 'Condition',
-        'id': generateUUID(),
+        'id': generateResourceId(),
         'subject': {
           'reference': this.patRefAsRef(ref)
         },
-        code: fhirTerminologyHelper.getCodeableConceptFromDisorder(disorders[i])
+        'code': fhirTerminologyHelper.getCodeableConceptFromDisorder(disorderId)
       };
+
+      let desanitized = Disorder.desanitizeID(String(disorderId));
+      let detail = detailsMap[desanitized] || detailsMap[disorderId] || null;
+      if (detail) {
+        let ageRaw = (detail.atdiag !== undefined && detail.atdiag !== '') ? detail.atdiag : detail.onset;
+        if (ageRaw !== undefined && ageRaw !== null && String(ageRaw).trim() !== '') {
+          let ageStr = String(ageRaw).trim();
+          let numericAge = /^(\d+(?:\.\d+)?)\s*(?:y|yr|yrs|years?)?$/i.exec(ageStr);
+          if (numericAge) {
+            fhirCondition.onsetAge = {
+              'value': Number(numericAge[1]),
+              'unit': 'yr',
+              'system': 'http://unitsofmeasure.org',
+              'code': 'a'
+            };
+          } else {
+            fhirCondition.onsetString = ageStr;
+          }
+        }
+        if (detail.note && privacySetting !== 'minimal') {
+          fhirCondition.note = [{ 'text': String(detail.note) }];
+        }
+      }
 
       conditionsForRef.push(fhirCondition);
     }
@@ -1364,40 +1800,57 @@ GA4GHFHIRConverter.addConditions = function (nodeProperties, ref, conditions) {
   conditions[ref] = conditionsForRef;
 };
 
-GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations) {
+GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations, privacySetting) {
   let observationsForRef = [];
-  let fhirTerminologyHelper = editor.getFhirTerminologyHelper();
+  let fhirTerminologyHelper = getTerminologyHelper();
   const phenotypePrefix = 'phenotype: ';
+  const absentPhenotypePrefix = 'absent phenotype: ';
   const genePrefix = 'gene: ';
+  const phenotypeObsCode = {
+    'coding': [{
+      'system': 'http://loinc.org',
+      'code': '81259-4',
+      'display': 'Phenotype'
+    }]
+  };
+  const geneObsCode = {
+    'coding': [{
+      'system': 'http://loinc.org',
+      'code': '48018-6',
+      'display': 'Gene studied [ID]'
+    }]
+  };
 
-  if (nodeProperties['hpoTerms']) {
+  if (Array.isArray(nodeProperties['hpoTerms'])) {
     let hpoTerms = nodeProperties['hpoTerms'];
-
     for (let j = 0; j < hpoTerms.length; j++) {
+      let cleanTerm = HPOTerm.desanitizeID(String(hpoTerms[j]));
       let fhirObservation = {
         'resourceType': 'Observation',
-        'id': generateUUID(),
+        'id': generateResourceId(),
         'status': 'preliminary',
+        'code': phenotypeObsCode,
         'subject': { 'reference': this.patRefAsRef(ref) }
       };
       let cc = fhirTerminologyHelper.getCodeableConceptFromPhenotype(hpoTerms[j]);
-      if (cc.coding) {
+      if (cc && cc.coding) {
         fhirObservation['valueCodeableConcept'] = cc;
       } else {
-        fhirObservation['valueString'] = phenotypePrefix + hpoTerms[j];
+        fhirObservation['valueString'] = phenotypePrefix + ((cc && cc.text) || cleanTerm);
       }
       observationsForRef.push(fhirObservation);
     }
   }
 
-  if (nodeProperties['hpoAbsent']) {
+  if (Array.isArray(nodeProperties['hpoAbsent'])) {
     let hpoAbsent = nodeProperties['hpoAbsent'];
-    const absentPhenotypePrefix = 'absent phenotype: ';
     for (let j = 0; j < hpoAbsent.length; j++) {
+      let cleanTerm = HPOTerm.desanitizeID(String(hpoAbsent[j]));
       let fhirObservation = {
         'resourceType': 'Observation',
-        'id': generateUUID(),
+        'id': generateResourceId(),
         'status': 'preliminary',
+        'code': phenotypeObsCode,
         'subject': { 'reference': this.patRefAsRef(ref) },
         'interpretation': [{
           'coding': [{
@@ -1408,27 +1861,110 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
         }]
       };
       let cc = fhirTerminologyHelper.getCodeableConceptFromPhenotype(hpoAbsent[j]);
-      if (cc.coding) {
+      if (cc && cc.coding) {
         fhirObservation['valueCodeableConcept'] = cc;
       } else {
-        fhirObservation['valueString'] = absentPhenotypePrefix + hpoAbsent[j];
+        fhirObservation['valueString'] = absentPhenotypePrefix + ((cc && cc.text) || cleanTerm);
       }
       observationsForRef.push(fhirObservation);
     }
   }
 
-  if (nodeProperties['candidateGenes']) {
-    let candidateGenes = nodeProperties['candidateGenes'];
-    for (let j = 0; j < candidateGenes.length; j++) {
-      // @TODO change to use http://build.fhir.org/ig/HL7/genomics-reporting/obs-region-studied.html
+  // Structured OPX geneticTests (HL7 Genomics Reporting LOINC 69548-6)
+  if (Array.isArray(nodeProperties['geneticTests'])) {
+    for (const test of nodeProperties['geneticTests']) {
+      if (!test || (!test.gene && !test.variant)) continue;
+      let components = [];
+      if (test.gene) {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://loinc.org', 'code': '48018-6', 'display': 'Gene studied [ID]' }] },
+          'valueCodeableConcept': fhirTerminologyHelper.getCodeableConceptFromGene(test.gene)
+        });
+      }
+      if (test.variant) {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://loinc.org', 'code': '48004-6', 'display': 'DNA change (c.HGVS)' }] },
+          'valueCodeableConcept': { 'text': String(test.variant) }
+        });
+      }
+      if (test.protein) {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://loinc.org', 'code': '48005-3', 'display': 'Amino acid change (p.HGVS)' }] },
+          'valueCodeableConcept': { 'text': String(test.protein) }
+        });
+      }
+      if (test.zygosity) {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://loinc.org', 'code': '53034-5', 'display': 'Allelic state' }] },
+          'valueCodeableConcept': { 'text': String(test.zygosity) }
+        });
+      }
+      if (test.classification) {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://loinc.org', 'code': '53037-8', 'display': 'Genetic disease sequence variation interpretation' }] },
+          'valueCodeableConcept': { 'text': String(test.classification) }
+        });
+      }
+      if (test.testType) {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://purl.org/ga4gh/pedigree-fhir-ig/CodeSystem/ObservationType', 'code': 'test-type' }] },
+          'valueString': String(test.testType)
+        });
+      }
+      if (test.lab && privacySetting === 'all') {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://purl.org/ga4gh/pedigree-fhir-ig/CodeSystem/ObservationType', 'code': 'test-lab' }] },
+          'valueString': String(test.lab)
+        });
+      }
+      if (test.date && privacySetting === 'all') {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://purl.org/ga4gh/pedigree-fhir-ig/CodeSystem/ObservationType', 'code': 'test-date' }] },
+          'valueString': String(test.date)
+        });
+      }
+
+      let isNegative = (test.classification === 'NEG' || test.classification === 'B' || test.classification === 'LB');
       let fhirObservation = {
         'resourceType': 'Observation',
-        'id': generateUUID(),
+        'id': generateResourceId(),
+        'status': 'final',
+        'code': {
+          'coding': [{
+            'system': 'http://loinc.org',
+            'code': '69548-6',
+            'display': 'Genetic variant assessment'
+          }]
+        },
+        'subject': { 'reference': this.patRefAsRef(ref) },
+        'valueCodeableConcept': {
+          'coding': [{
+            'system': 'http://loinc.org',
+            'code': isNegative ? 'LA9634-2' : 'LA9633-4',
+            'display': isNegative ? 'Absent' : 'Present'
+          }]
+        },
+        'component': components
+      };
+      if (test.comment && privacySetting !== 'minimal') {
+        fhirObservation.note = [{ 'text': String(test.comment) }];
+      }
+      observationsForRef.push(fhirObservation);
+    }
+  }
+
+  if (Array.isArray(nodeProperties['candidateGenes'])) {
+    let candidateGenes = nodeProperties['candidateGenes'];
+    for (let j = 0; j < candidateGenes.length; j++) {
+      let fhirObservation = {
+        'resourceType': 'Observation',
+        'id': generateResourceId(),
         'status': 'preliminary',
+        'code': geneObsCode,
         'subject': { 'reference': this.patRefAsRef(ref) }
       };
       let cc = fhirTerminologyHelper.getCodeableConceptFromGene(candidateGenes[j]);
-      if (cc.coding) {
+      if (cc && cc.coding) {
         fhirObservation['valueCodeableConcept'] = cc;
       } else {
         fhirObservation['valueString'] = genePrefix + candidateGenes[j];
@@ -1437,14 +1973,75 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
     }
   }
 
-  //carrierStatus -'affected' or 'carrier' 'presymptomatic'
-  // For carrier status:
-  // Carrier:
-  //   Code: 87955000 | Carrier state, disease expressed |
-  //   Value: empty
-  // Pre-symptomatic:
-  //   Code: 24800002 | Carrier state, disease not expressed |
-  //   Value: empty
+  // Sex assigned at birth (AMAB / AFAB / UAAB -> LOINC 76689-9)
+  if (nodeProperties['sexAtBirth']) {
+    let sab = String(nodeProperties['sexAtBirth']).toUpperCase();
+    let sabCoding = null;
+    if (sab === 'AMAB') {
+      sabCoding = { 'system': 'http://loinc.org', 'code': 'LA2-8', 'display': 'Male' };
+    } else if (sab === 'AFAB') {
+      sabCoding = { 'system': 'http://loinc.org', 'code': 'LA3-6', 'display': 'Female' };
+    } else if (sab === 'UAAB') {
+      sabCoding = { 'system': 'http://loinc.org', 'code': 'LA46-8', 'display': 'Unknown' };
+    }
+    if (sabCoding) {
+      observationsForRef.push({
+        'resourceType': 'Observation',
+        'id': generateResourceId(),
+        'status': 'final',
+        'code': {
+          'coding': [{
+            'system': 'http://loinc.org',
+            'code': '76689-9',
+            'display': 'Sex assigned at birth'
+          }]
+        },
+        'subject': { 'reference': this.patRefAsRef(ref) },
+        'valueCodeableConcept': {
+          'coding': [sabCoding],
+          'text': sab
+        }
+      });
+    }
+  }
+
+  // Ancestry / ethnicities (LOINC 46463-6)
+  if (Array.isArray(nodeProperties['ethnicities']) && nodeProperties['ethnicities'].length > 0) {
+    observationsForRef.push({
+      'resourceType': 'Observation',
+      'id': generateResourceId(),
+      'status': 'final',
+      'code': {
+        'coding': [{
+          'system': 'http://loinc.org',
+          'code': '46463-6',
+          'display': 'Race or ethnicity'
+        }]
+      },
+      'subject': { 'reference': this.patRefAsRef(ref) },
+      'valueString': nodeProperties['ethnicities'].join('; ')
+    });
+  }
+
+  // Grouped symbol count (PersonGroup: numPersons)
+  if (nodeProperties.hasOwnProperty('numPersons') && typeof nodeProperties['numPersons'] === 'number') {
+    observationsForRef.push({
+      'resourceType': 'Observation',
+      'id': generateResourceId(),
+      'status': 'final',
+      'code': {
+        'coding': [{
+          'system': 'http://purl.org/ga4gh/pedigree-fhir-ig/CodeSystem/ObservationType',
+          'code': 'group-size',
+          'display': 'Number of grouped individuals'
+        }]
+      },
+      'subject': { 'reference': this.patRefAsRef(ref) },
+      'valueInteger': nodeProperties['numPersons']
+    });
+  }
+
+  // Carrier / Pre-symptomatic status
   if (nodeProperties['carrierStatus']) {
     let carrierCode = undefined;
     if (nodeProperties['carrierStatus'] === 'carrier') {
@@ -1465,23 +2062,24 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
       };
     }
     if (carrierCode) {
-      let fhirObservation = {
+      observationsForRef.push({
         'resourceType': 'Observation',
-        'id': generateUUID(),
+        'id': generateResourceId(),
         'status': 'preliminary',
+        'code': {
+          'coding': [{
+            'system': 'http://loinc.org',
+            'code': '53037-8',
+            'display': 'Genetic disease sequence variation interpretation'
+          }]
+        },
         'valueCodeableConcept': carrierCode,
         'subject': { 'reference': this.patRefAsRef(ref) }
-      };
-      observationsForRef.push(fhirObservation);
+      });
     }
   }
-  //childlessStatus - 'childless' or 'infertile'
-  //Childless:
-  //   Code: 224118004 | Number of offspring |
-  //   Value: 0
-  // Infertile:
-  //   Code: 8619003 | Infertile |
-  //   Value: empty
+
+  // Childless / Infertile status
   if (nodeProperties['childlessStatus']) {
     let childlessCode = undefined;
     let addZeroValue = false;
@@ -1506,7 +2104,7 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
     if (childlessCode) {
       let fhirObservation = {
         'resourceType': 'Observation',
-        'id': generateUUID(),
+        'id': generateResourceId(),
         'status': 'preliminary',
         'code': childlessCode,
         'subject': { 'reference': this.patRefAsRef(ref) }
@@ -1517,11 +2115,12 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
       observationsForRef.push(fhirObservation);
     }
   }
-  // add comments as an observation
-  if (nodeProperties['comments']) {
-    let fhirObservation = {
+
+  // Free-text comments (omitted in 'minimal' privacy mode)
+  if (nodeProperties['comments'] && privacySetting !== 'minimal') {
+    observationsForRef.push({
       'resourceType': 'Observation',
-      'id': generateUUID(),
+      'id': generateResourceId(),
       'status': 'preliminary',
       'code': {
         'coding': [{
@@ -1532,15 +2131,14 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
       },
       'subject': { 'reference': this.patRefAsRef(ref) },
       'valueString': nodeProperties['comments']
-    };
-    observationsForRef.push(fhirObservation);
+    });
   }
 
-  // add lost contact as an observation
+  // Lost contact
   if (nodeProperties['lostContact']) {
-    let fhirObservation = {
+    observationsForRef.push({
       'resourceType': 'Observation',
-      'id': generateUUID(),
+      'id': generateResourceId(),
       'status': 'preliminary',
       'code': {
         'coding': [{
@@ -1551,14 +2149,32 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
       },
       'subject': { 'reference': this.patRefAsRef(ref) },
       'valueString': 'Lost contact with proband'
-    };
-    observationsForRef.push(fhirObservation);
+    });
   }
-  // add evaluated as an observation
-  if (nodeProperties['evaluated']) {
-    let fhirObservation = {
+
+  // Unknown family history ('?')
+  if (nodeProperties['historyUnknown']) {
+    observationsForRef.push({
       'resourceType': 'Observation',
-      'id': generateUUID(),
+      'id': generateResourceId(),
+      'status': 'final',
+      'code': {
+        'coding': [{
+          'system': 'http://snomed.info/sct',
+          'code': '407559004',
+          'display': 'Family history unknown'
+        }]
+      },
+      'subject': { 'reference': this.patRefAsRef(ref) },
+      'valueBoolean': true
+    });
+  }
+
+  // Clinical genetics evaluation status ('+', '-', '*', or boolean true)
+  if (nodeProperties['evaluated']) {
+    let evalObs = {
+      'resourceType': 'Observation',
+      'id': generateResourceId(),
       'status': 'preliminary',
       'code': {
         'coding': [{
@@ -1567,10 +2183,14 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
           'display': 'Clinical genetics Evaluation note'
         }]
       },
-      'subject': { 'reference': this.patRefAsRef(ref) },
-      'valueBoolean': true
+      'subject': { 'reference': this.patRefAsRef(ref) }
     };
-    observationsForRef.push(fhirObservation);
+    if (typeof nodeProperties['evaluated'] === 'string') {
+      evalObs.valueString = nodeProperties['evaluated'];
+    } else {
+      evalObs.valueBoolean = true;
+    }
+    observationsForRef.push(evalObs);
   }
 
   observations[ref] = observationsForRef;
