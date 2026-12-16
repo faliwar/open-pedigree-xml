@@ -24,7 +24,7 @@ if (typeof globalThis.document === 'undefined') {
 const { default: PedigreeImport } = await import('../src/script/model/import.js');
 const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
 const { default: DynamicPositionedGraph } = await import('../src/script/model/dynamicGraph.js');
-const { checkCanRiskReadiness } = await import('../src/script/model/canRiskExport.js');
+const { checkCanRiskReadiness, exportAsCanRisk, CANRISK_COLUMNS } = await import('../src/script/model/canRiskExport.js');
 const { toPortuguese } = await import('../src/script/i18n.js');
 
 function setupMockEditor(pedLines, nodeMetaByExt = {}) {
@@ -90,7 +90,8 @@ test('checkCanRiskReadiness reports missing target age, cancer diagnosis age, br
   assert.ok(keys.includes('missing_cancer_age'), 'flags breast cancer without diagnosis age');
   assert.ok(keys.includes('missing_breast_receptors'), 'flags breast cancer without ER/PR/HER2');
   assert.ok(keys.includes('missing_relative_ages'), 'flags relatives without age / birth date');
-  assert.ok(keys.includes('optional_data_reminder'), 'reminds about Ashkenazi ancestry & genetic tests');
+  assert.ok(keys.includes('target_ashkenazi_unrecorded'), 'shows the selected person’s default ancestry flag');
+  assert.ok(keys.includes('genetic_tests_reminder'), 'separately reminds about genetic tests');
 });
 
 test('checkCanRiskReadiness reports ready (no errors or warnings) when key CanRisk data is complete', () => {
@@ -136,4 +137,51 @@ test('checkCanRiskReadiness reports ready (no errors or warnings) when key CanRi
   assert.equal(toPortuguese('Before exporting to CanRisk, check these items:'), 'Antes de exportar para o CanRisk, confira estes itens:');
   assert.equal(toPortuguese('Ready for CanRisk export'), 'Pronto para exportação CanRisk');
   assert.equal(toPortuguese('Add breast tumor receptors (ER, PR, HER2) in Clinical details'), 'Informe os receptores do tumor de mama (ER, PR, HER2) em Detalhes clínicos');
+});
+
+test('CanRisk warns about a biological ancestor without changing the selected target row', () => {
+  const ped = [
+    'FAM prob dad mom 2 1',
+    'FAM dad 0 0 1 1',
+    'FAM mom grandpa grandma 2 1',
+    'FAM grandpa 0 0 1 1',
+    'FAM grandma 0 0 2 1'
+  ];
+  const birthDate = new Date(1960, 2, 15);
+  const meta = {
+    prob: { birthDate: new Date(1990, 4, 10) },
+    dad: { birthDate, geneticTests: [{ gene: 'BRCA1', classification: 'NEG', testType: '' }] },
+    mom: { birthDate },
+    grandpa: { birthDate: new Date(1930, 2, 15) },
+    grandma: { birthDate: new Date(1930, 2, 15), ashkenazi: true }
+  };
+  const ashknIndex = CANRISK_COLUMNS.indexOf('Ashkn');
+  const targetFlag = (targetId) => exportAsCanRisk({ targetId }).text.trimEnd().split('\n')
+    .slice(2).map(row => row.split('\t')).find(row => row[2] === '1')[ashknIndex];
+
+  let { idOf } = setupMockEditor(ped, meta);
+  for (const name of ['prob', 'mom']) {
+    const targetId = idOf(name);
+    const report = checkCanRiskReadiness({ targetId });
+    const warning = report.items.find(item => item.key === 'target_ashkenazi_ancestor');
+    assert.equal(warning?.severity, 'warn', 'a negative BRCA1 result must not hide the ancestry warning');
+    const ancestorLabel = checkCanRiskReadiness({ targetId: idOf('grandma') }).targetLabel;
+    assert.deepEqual(warning.people, [ancestorLabel]);
+    assert.equal(targetFlag(targetId), '0', 'review never changes the exported flag');
+    assert.equal(editor.getNode(targetId).getAshkenazi(), false, 'review never changes the record');
+  }
+  assert.equal(targetFlag(idOf('grandma')), '1');
+
+  const unrelated = checkCanRiskReadiness({ targetId: idOf('dad') }).items;
+  assert.ok(!unrelated.some(item => item.key === 'target_ashkenazi_ancestor'));
+  assert.equal(unrelated.find(item => item.key === 'target_ashkenazi_unrecorded')?.severity, 'info');
+
+  delete meta.dad.geneticTests;
+  assert.ok(checkCanRiskReadiness({ targetId: idOf('prob') }).items
+    .some(item => item.key === 'target_ashkenazi_ancestor'));
+
+  meta.prob.ashkenazi = true;
+  const targetId = idOf('prob');
+  assert.ok(!checkCanRiskReadiness({ targetId }).items.some(item => item.key.startsWith('target_ashkenazi')));
+  assert.equal(targetFlag(targetId), '1');
 });

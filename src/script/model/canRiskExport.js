@@ -1,5 +1,6 @@
 import Disorder from 'pedigree/disorder';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
+import { suggestAncestryFromAncestors } from 'pedigree/model/ancestryInheritance';
 import { getParentSlots } from 'pedigree/model/inheritance';
 import { testResult, CONTRALATERAL_FIELD } from 'pedigree/model/clinicalData';
 
@@ -26,6 +27,10 @@ var GENES = ['BRCA1', 'BRCA2', 'PALB2', 'ATM', 'CHEK2', 'BARD1', 'RAD51D', 'RAD5
 
 var COLUMNS = ['FamID', 'Name', 'Target', 'IndivID', 'FathID', 'MothID', 'Sex', 'MZtwin', 'Dead', 'Age', 'Yob',
   'BC1', 'BC2', 'OC', 'PRO', 'PAN', 'Ashkn'].concat(GENES, ['HOXB13', 'ER:PR:HER2:CK14:CK56']);
+
+var ashkenaziFlag = function(node) {
+  return node && node.getAshkenazi && node.getAshkenazi() ? '1' : '0';
+};
 
 var EXCLUDED_STATES = { miscarriage: 'miscarriage', aborted: 'termination of pregnancy', unborn: 'pregnancy', stillborn: 'stillbirth' };
 
@@ -303,7 +308,7 @@ var exportAsCanRisk = function(options) {
     var exportName = graph.isVirtualParent(pid) ? 'dummy' : labelOf(pid).replace(/\s+/g, '_');
     rows.push([famId, exportName, pid === targetId ? '1' : '0', ids[pid], fath, moth, sex, mz, dead,
       String(age), String(yob), cancers.BC1, cancers.BC2, cancers.OC, cancers.PRO, cancers.PAN,
-      node.getAshkenazi && node.getAshkenazi() ? '1' : '0']
+      ashkenaziFlag(node)]
       .concat(GENES.map(geneCell), [hoxb13, pathology]));
   });
 
@@ -399,7 +404,6 @@ var checkCanRiskReadiness = function(options) {
   var missingCancerAges = [];
   var missingBreastReceptors = [];
   var hasCanRiskGeneTest = false;
-  var hasAshkenazi = false;
   var allGenes = GENES.concat(['HOXB13']);
 
   var order = Object.keys(included).map(function(k) { return parseInt(k, 10); });
@@ -429,10 +433,6 @@ var checkCanRiskReadiness = function(options) {
     if (!hasAge) {
       if (pid === targetId) missingTargetAge = true;
       else missingRelativeAges.push(lbl);
-    }
-
-    if (node.getAshkenazi && node.getAshkenazi()) {
-      hasAshkenazi = true;
     }
 
     var tests = (node.getGeneticTests && node.getGeneticTests()) || [];
@@ -524,19 +524,45 @@ var checkCanRiskReadiness = function(options) {
     });
   }
 
-  if (!hasAshkenazi || !hasCanRiskGeneTest) {
+  // CanRisk writes the flag per person; neither an ancestor's record nor a
+  // genetic test supplies the selected person's value. This review is read-only.
+  if (ashkenaziFlag(editor.getNode(targetId)) === '0') {
+    var ancestry = suggestAncestryFromAncestors(graph, targetId, {
+      getAncestry: function(pid) {
+        return ashkenaziFlag(editor.getNode(pid)) === '1' ? ['Ashkenazi Jewish'] : [];
+      }
+    })[0];
+
+    if (ancestry) {
+      var sources = ancestry.sources.map(labelOf);
+      items.push({
+        severity: 'warn',
+        key: 'target_ashkenazi_ancestor',
+        text: 'The selected person will export as Ashkn=0. Review Ashkenazi Jewish ancestry recorded in biological ancestors',
+        detail: formatPeople(sources),
+        people: sources
+      });
+    } else {
+      items.push({
+        severity: 'info',
+        key: 'target_ashkenazi_unrecorded',
+        text: 'Ashkenazi Jewish ancestry is not recorded for the selected person. The export will use Ashkn=0.'
+      });
+    }
+  }
+
+  if (!hasCanRiskGeneTest) {
     items.push({
       severity: 'info',
-      key: 'optional_data_reminder',
-      text: 'Also consider recording Ashkenazi Jewish ancestry and genetic test results (BRCA1/2, PALB2, ATM, CHEK2, etc.) before exporting. Lifestyle/reproductive factors (menarche, BMI, mammographic density, PRS) can be added on canrisk.org.'
-    });
-  } else {
-    items.push({
-      severity: 'info',
-      key: 'canrisk_site_reminder',
-      text: 'Lifestyle and reproductive risk factors (menarche, BMI, mammographic density, PRS) can be completed after upload on canrisk.org.'
+      key: 'genetic_tests_reminder',
+      text: 'Consider recording genetic test results (BRCA1/2, PALB2, ATM, CHEK2, etc.) before exporting.'
     });
   }
+  items.push({
+    severity: 'info',
+    key: 'canrisk_site_reminder',
+    text: 'Lifestyle and reproductive risk factors (menarche, BMI, mammographic density, PRS) can be completed after upload on canrisk.org.'
+  });
 
   return { targetLabel: targetLabel, items: items };
 };
