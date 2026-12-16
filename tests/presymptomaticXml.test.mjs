@@ -471,13 +471,29 @@ test('native OPX JSON snapshot reload keeps the same family, transcripts, method
 
 const strictRegressions = process.env.OPX_STRICT_REGRESSIONS === '1';
 
-test('Invitae XML keeps resolved present and absent HPO codes, not just their labels', {
-  todo: !strictRegressions && 'The XML exporter currently writes only the resolved label as the phenotype note value'
-}, () => {
-  const imported = withResolvedHpo(() => importXMLToDG(exportDGToXML(roundTripFamily())));
-  const g = imported.DG.GG;
-  const p = g.properties[people(g).get('P')];
+test('Invitae XML keeps readable phenotype labels and preserves resolved HPO codes', () => {
+  const xml = withResolvedHpo(() => exportDGToXML(roundTripFamily()));
+  const notes = parseMiniXml(xml).querySelectorAll('note');
+  const present = notes.find((n) => n.getAttribute('string_title') === 'Phenotype');
+  const absent = notes.find((n) => n.getAttribute('string_title') === 'Phenotype absent');
+  assert.equal(present.getAttribute('string_value'), 'Seizure');
+  assert.equal(present.getAttribute('opx_hpo'), PRESENT_HPO);
+  assert.equal(absent.getAttribute('string_value'), 'Intellectual disability');
+  assert.equal(absent.getAttribute('opx_hpo'), ABSENT_HPO);
+  // Reopen with no ontology lookup: the code comes from the file, not label matching.
+  const imported = importXMLToDG(xml).DG.GG;
+  const p = imported.properties[people(imported).get('P')];
   assert.deepEqual([p.hpoTerms, p.hpoAbsent], [[PRESENT_HPO], [ABSENT_HPO]]);
+});
+
+test('Invitae XML still imports uncoded phenotype notes and ignores invalid OPX HPO attributes', () => {
+  const xml = '<tree><indi id="0" pat="1"><gender value="1"/><notes>' +
+    '<note string_title="Phenotype" string_value="Legacy descriptive term"/>' +
+    '<note string_title="Phenotype absent" value="Another legacy term" opx_hpo="MONDO:0009861"/>' +
+    '</notes></indi></tree>';
+  const p = importXMLToDG(xml).DG.GG.properties[0];
+  assert.deepEqual(p.hpoTerms, ['Legacy descriptive term']);
+  assert.deepEqual(p.hpoAbsent, ['Another legacy term']);
 });
 
 test('GA4GH FHIR JSON preserves transcript and method of a recorded genetic test', {
