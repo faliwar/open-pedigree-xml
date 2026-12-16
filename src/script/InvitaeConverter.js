@@ -1,7 +1,7 @@
 import BaseGraph from 'pedigree/model/baseGraph';
 import RelationshipTracker from 'pedigree/model/relationshipTracker';
 import OntologyLookup from 'pedigree/ontologyLookup';
-import { mondoId, omimId, xmlConditionKey } from 'pedigree/model/conditionIds';
+import { hpoId, mondoId, omimId, xmlConditionKey } from 'pedigree/model/conditionIds';
 import Disorder from 'pedigree/disorder';
 import { infoToInvitaeNotes } from 'pedigree/model/pedigreeInfo';
 import { INVITAE_PALETTE, closestPaletteIndex } from 'pedigree/model/conditionColors';
@@ -45,11 +45,6 @@ var STANDARD_NOTES = {
 
 // a phenotype looked for and not found, one note per phenotype (as Progeny's "Phenotype" notes)
 var ABSENT_PHENOTYPE_NOTE = 'Phenotype absent';
-
-function hpoId(value) {
-  var id = OntologyLookup.toOboID(value);
-  return /^HP:\d{7}$/.test(id) ? id : null;
-}
 
 InvitaeConverter.prototype = {};
 

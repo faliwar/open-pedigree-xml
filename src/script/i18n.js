@@ -1,5 +1,6 @@
 const translations = {
   'Open MONDO term': 'Abrir no MONDO',
+  'Open HPO term': 'Abrir ficha HPO',
   'Display name': 'Nome no heredograma',
   'Changes the label in this pedigree, not the diagnosis code.': 'Altera o nome em todo este heredograma, sem trocar o código do diagnóstico.',
   'Restore ontology name': 'Restaurar nome da ontologia',

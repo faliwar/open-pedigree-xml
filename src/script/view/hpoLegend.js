@@ -1,5 +1,6 @@
 import HPOTerm from 'pedigree/hpoTerm';
 import Legend from 'pedigree/view/legend';
+import { createHpoLink } from 'pedigree/view/hpoLink';
 
 /**
  * Class responsible for keeping track of HPO terms and their properties, and for
@@ -72,6 +73,15 @@ var HPOLegend = Class.create( Legend, {
     $super(id, name, nodeID);
   },
 
+  _generateElement: function($super, id, name) {
+    var item = $super(id, '');
+    var label = item.down('.disorder-name');
+    if (label) label.textContent = name;
+    var link = createHpoLink(id);
+    if (link) item.appendChild(link);
+    return item;
+  },
+
   /**
      * Updates the displayed phenotype name for the given phenotype
      *
@@ -84,7 +94,7 @@ var HPOLegend = Class.create( Legend, {
     var item = this._getListElementForObjectWithID(id);
     var name = item && item.down('.disorder-name');
     if (name) {
-      name.update(this.getTerm(id).getName());
+      name.textContent = this.getTerm(id).getName();
     }
     if (window.editor && editor.getView && editor.getView().updateAllLabels) { editor.getView().updateAllLabels(); }
   }

@@ -1631,6 +1631,15 @@ body,
   margin-bottom: 8px;
 }
 
+.hpo-term-link {
+  display: inline-block;
+  padding: 4px 3px;
+  margin-inline: 3px;
+  white-space: nowrap;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .condition-mondo-link {
   display: block;
   margin-bottom: 8px;

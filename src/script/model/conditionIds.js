@@ -7,6 +7,11 @@ export function mondoId(value) {
   return /^MONDO:\d{7}$/.test(id) ? id : null;
 }
 
+export function hpoId(value) {
+  const id = OntologyLookup.toOboID(value);
+  return /^HP:\d{7}$/.test(id) ? id : null;
+}
+
 export function omimId(value) {
   const match = /^(?:OMIM[:_\s]+)?(\d{6})$/i.exec(String(value || '').trim());
   return match ? match[1] : null;

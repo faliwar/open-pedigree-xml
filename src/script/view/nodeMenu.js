@@ -1,5 +1,6 @@
 import Disorder from 'pedigree/disorder';
 import HPOTerm from 'pedigree/hpoTerm';
+import { createHpoLink } from 'pedigree/view/hpoLink';
 import AgeCalc from 'pedigree/view/ageCalc';
 import { translate } from 'pedigree/i18n';
 import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
@@ -386,6 +387,18 @@ var NodeMenu = Class.create({
             'listInsertionPosition' : 'after',
             'acceptFreeText' : true
           });
+          if (item.hasClassName('suggest-hpo')) {
+            // Decorate this picker instance, not the shared vendor widget.
+            var previousOnItemAdded = item._suggestPicker.onItemAdded;
+            item._suggestPicker.onItemAdded = function(input) {
+              previousOnItemAdded.call(this, input);
+              var row = input && input.up('li');
+              if (!row) return;
+              var link = createHpoLink(input.value);
+              if (!link) return;
+              row.insertBefore(link, row.down('.delete-tool') || null);
+            };
+          }
         }
 
         item.addClassName('initialized');
