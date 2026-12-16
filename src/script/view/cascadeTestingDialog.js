@@ -1,4 +1,4 @@
-import { findBloodRelatives, relationshipName, isRealPerson, getGeneticSex, getBiologicalParents, inbreedingOf, formatCoefficient, coupleIsConsanguineous } from 'pedigree/model/kinship';
+import { findBloodRelatives, relationshipName, isRealPerson, getGeneticSex, getBiologicalParents, inbreedingOf, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { getLanguage, translate } from 'pedigree/i18n';
 import getAge from 'pedigree/view/ageCalc';
@@ -1841,7 +1841,7 @@ var CascadeTestingDialog = Class.create({
         chips.push([_this._formatChance(_this._deNovoIndex), 'chance the variant arose de novo in the index']);
       }
       if (_this._indexF > 0) {
-        chips.push(['F = ' + formatCoefficient(_this._indexF, getLanguage()), 'inbreeding coefficient of the index (parents related)']);
+        chips.push(['F = ' + formatInbreeding(_this._indexF, getLanguage()), 'inbreeding coefficient of the index (parents related)']);
       }
       // one-line summary of the model, visible while the model box is closed
       var ec = _this._evidenceCounts || {};
@@ -2093,7 +2093,7 @@ var CascadeTestingDialog = Class.create({
       lines.push([translate('Population carrier frequency'), translate('1 in') + ' ' + this._carrierFreqN]);
     }
     if (this._indexF > 0) {
-      lines.push([translate("Inbreeding coefficient of the index (Wright's F)"), formatCoefficient(this._indexF, getLanguage())]);
+      lines.push([translate("Inbreeding coefficient of the index (Wright's F)"), formatInbreeding(this._indexF, getLanguage(), true)]);
     }
     if (this._fit && this._fit.informative) {
       lines.push([translate('Relative compatibility of the modes of inheritance'), this._fit.ranking.map(function(r) {

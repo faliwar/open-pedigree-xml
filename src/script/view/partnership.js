@@ -1,7 +1,7 @@
 import { ChildlessBehavior } from 'pedigree/view/abstractNode';
 import AbstractNode from 'pedigree/view/abstractNode';
 import PartnershipVisuals from 'pedigree/view/partnershipVisuals';
-import { inbreedingOfChildren, formatCoefficient, coupleIsConsanguineous } from 'pedigree/model/kinship';
+import { inbreedingOfChildren, formatCoefficient, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { getLanguage, translate } from 'pedigree/i18n';
 
 /**
@@ -187,8 +187,9 @@ var Partnership = Class.create(AbstractNode, {
     var lang = getLanguage();
     return {
       value: {
-        text: 'F = ' + formatCoefficient(f, lang),
-        hint: translate('Coefficient of relationship of the couple:') + ' r = ' + formatCoefficient(2 * f, lang)
+        text: 'F = ' + formatInbreeding(f, lang, true),
+        hint: translate('F is the probability of two gene copies at a locus being identical by descent, not the risk of disease.') + ' ' +
+          translate('Coefficient of relationship of the couple:') + ' r = ' + formatCoefficient(2 * f, lang)
       },
       inactive: false
     };

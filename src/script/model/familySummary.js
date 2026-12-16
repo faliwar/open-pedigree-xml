@@ -1,5 +1,5 @@
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { findBloodRelatives, relationshipName, isRealPerson, getBiologicalParents, inbreedingOf, formatCoefficient, coupleIsConsanguineous } from 'pedigree/model/kinship';
+import { findBloodRelatives, relationshipName, isRealPerson, getBiologicalParents, inbreedingOf, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { classificationInfo, compactAge, normalizeAncestry, isMitochondrialTest } from 'pedigree/model/clinicalData';
 import getAge from 'pedigree/view/ageCalc';
 import { toPortuguese } from 'pedigree/i18n';
@@ -364,7 +364,7 @@ var buildFamilySummary = function(options) {
       var consang = coupleIsConsanguineous(graph, rel);
       if (consang) {
         var f = inbreedingOf(graph, probandId);
-        first = f > 0 ? w.parentsYesF.replace('{f}', formatCoefficient(f, lang)) : w.parentsYes;
+        first = f > 0 ? w.parentsYesF.replace('{f}', formatInbreeding(f, lang)) : w.parentsYes;
       } else {
         first = w.parentsNot;
       }

@@ -261,6 +261,7 @@ const translations = {
   'Coefficient of relationship of the couple:': 'Coeficiente de parentesco do casal:',
   'Not calculated: the common ancestors are not in the pedigree.': 'Não calculado: os ancestrais comuns não estão no heredograma.',
   'Inbreeding coefficient (F)': 'Coeficiente de endogamia (F)',
+  'F is the probability of two gene copies at a locus being identical by descent, not the risk of disease.': 'F é a probabilidade de duas cópias de um gene serem idênticas por descendência em um locus, não o risco de doença.',
   "Write Wright's inbreeding coefficient of the children (e.g. F = 1/16 for first cousins) above the line of each consanguineous couple.": 'Mostra o coeficiente de endogamia de Wright dos filhos (ex.: F = 1/16 para primos de primeiro grau) acima da linha de cada casal consanguíneo.',
   'inbreeding coefficient of the index (parents related)': 'coeficiente de endogamia do caso índice (pais aparentados)',
   "Inbreeding coefficient of the index (Wright's F)": 'Coeficiente de endogamia do caso índice (F de Wright)',

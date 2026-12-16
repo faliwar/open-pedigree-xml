@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGraph, P, close } from './helpers.mjs';
-import { makeInbreeding, describeKinship } from '../src/script/model/kinship.js';
+import { makeInbreeding, describeKinship, formatInbreeding } from '../src/script/model/kinship.js';
 
 const A = makeGraph({
   1: P('M'), 2: P('F'), 3: P('M', 1, 2), 4: P('F', 1, 2), 5: P('F'), 6: P('M'),
@@ -93,4 +93,15 @@ test('assisted reproduction: kinship follows biological (donor) parents, not sur
   assert.equal(describeKinship(G, 3, 2, {}).degree, 2, 'social mother (sister of egg donor) is biological aunt (2nd degree)');
   const sib = describeKinship(G, 3, 5, {});
   assert.equal(sib.full, false, 'children sharing father 1 but with different biological mothers are half-siblings');
+});
+
+
+test('F displays as a localized percentage; only classic exact fractions appear in details', () => {
+  assert.equal(formatInbreeding(1 / 16, 'pt-BR'), '6,25%');
+  assert.equal(formatInbreeding(1 / 16, 'en', true), '6.25% (0.0625 = 1/16)');
+  assert.equal(formatInbreeding(1 / 64, 'pt-BR', true), '1,56% (0,015625 = 1/64)');
+  assert.equal(formatInbreeding(0.254, 'pt-BR', true), '25,4% (0,254)');
+  assert.equal(formatInbreeding(19 / 32, 'en', true), '59.4% (0.59375)');
+  assert.equal(formatInbreeding(0, 'pt-BR'), '0%');
+  assert.equal(formatInbreeding(1 / 2 ** 25, 'pt-BR'), '<0,001%');
 });

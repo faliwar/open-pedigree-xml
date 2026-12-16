@@ -327,7 +327,7 @@ test('PedigreeOverlay omits Wright inbreeding coefficient (F) when consanguineou
     );
 
   assert.equal(activeInbreedingLabels().length, 1, 'F label is drawn when couple is visible');
-  assert.equal(activeInbreedingLabels()[0].attrs.text, 'F = 1/16');
+  assert.equal(activeInbreedingLabels()[0].attrs.text, 'F = 6.25%');
 
   // Collapse the branch containing the consanguineous couple
   branchCollapsed = true;

@@ -2,7 +2,7 @@ import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { romanize } from 'pedigree/model/helpers';
 import { getLanguage, translate } from 'pedigree/i18n';
-import { makeInbreeding, formatCoefficient, coupleIsConsanguineous } from 'pedigree/model/kinship';
+import { makeInbreeding, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { moveTextFast } from 'pedigree/view/graphicHelpers';
 import Controller from 'pedigree/controller';
 
@@ -328,7 +328,7 @@ var PedigreeOverlay = Class.create({
     });
   },
 
-  // "F = 1/16" above the junction of each consanguineous couple whose common ancestors are drawn
+  // "F = 6.25%" above the junction of each consanguineous couple whose common ancestors are drawn
   _drawInbreeding: function() {
     var graph = editor.getGraph();
     var calc = makeInbreeding(graph);
@@ -355,7 +355,7 @@ var PedigreeOverlay = Class.create({
       if (!(f > 0) || !node || !node.getX) continue;
       // a stated degree of relationship takes the line right above the couple
       var lift = (node.getRelationDegree && node.getRelationDegree()) ? 42 : 22;
-      _this._boxedText(node.getX(), node.getY() - lift, 'F = ' + formatCoefficient(f, lang).replace(/ \(.*\)$/, ''), 'inbreeding', { 'font-style': 'italic' });
+      _this._boxedText(node.getX(), node.getY() - lift, 'F = ' + formatInbreeding(f, lang), 'inbreeding', { 'font-style': 'italic' });
     }
   },
 
