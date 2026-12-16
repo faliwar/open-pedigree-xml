@@ -143,3 +143,38 @@ test('InvitaeConverter._buildIndiElement writes color_hex for custom condition c
   assert.ok(indiXml.includes('color_hex="#12ABEF"'), 'includes color_hex="#12ABEF" on <condition>');
   delete globalThis.editor;
 });
+
+
+test('a custom MONDO display name survives OPX JSON and XML without changing the condition coding', () => {
+  const info = new PedigreeInfo();
+  const code = 'MONDO:0007947';
+  assert.equal(info.toJSONObject(), undefined, 'old pedigrees need no additional metadata');
+  info.setConditionLabel('MONDO__0007947', ' Síndrome de Marfan & afins ');
+  info.setConditionLabel('MONDO:0017310', 'Síndrome de Marfan & afins');
+  info.setConditionLabel('HP:0001250', 'ignored');
+  assert.equal(info.getConditionLabel(code), 'Síndrome de Marfan & afins');
+  assert.equal(info.getConditionLabel('HP:0001250'), '');
+  assert.equal(Object.keys(info.get().conditionLabels).length, 2, 'same label does not merge disease IDs');
+
+  const fromJSON = new PedigreeInfo();
+  fromJSON.load(JSON.parse(JSON.stringify(info.toJSONObject())));
+  assert.equal(fromJSON.getConditionLabel('MONDO_0007947'), 'Síndrome de Marfan & afins');
+
+  const notes = infoToInvitaeNotes(fromJSON.get(), 'all');
+  const mockPG = { GG: { getProducingRelationship: () => null, getInEdges: () => [], getTwinGroupId: () => null } };
+  const condition = InvitaeConverter._buildIndiElement(1, {
+    gender: 'F',
+    disorders: [code],
+    disorderDetails: { [code]: { ontologyLabel: 'Marfan syndrome', omim: '154700', atdiag: '20' } }
+  }, mockPG, {}, 'all', false, {});
+  assert.match(condition, /title="Marfan syndrome"/);
+  assert.match(condition, /opx_mondo="MONDO:0007947" opx_omim="154700"/);
+  assert.match(condition, /atdiag="20 yrs"/);
+  const parsed = infoFromInvitaeXML('<tree>' + notes + condition + '</tree>');
+  assert.equal(parsed.conditionLabels[code], 'Síndrome de Marfan & afins');
+  assert.equal(parsed.notes, '');
+  fromJSON.load(parsed);
+  fromJSON.setConditionLabel(code, '');
+  assert.equal(fromJSON.getConditionLabel(code), '');
+  assert.equal(fromJSON.getConditionLabel('MONDO:0017310'), 'Síndrome de Marfan & afins');
+});

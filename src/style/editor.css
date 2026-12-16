@@ -1631,6 +1631,20 @@ body,
   margin-bottom: 8px;
 }
 
+.condition-mondo-link {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.condition-label-note {
+  color: #475569;
+  margin: -4px 0 8px;
+}
+
+.condition-label-reset {
+  margin-bottom: 8px;
+}
+
 .condition-name-row {
   display: flex;
   gap: 6px;

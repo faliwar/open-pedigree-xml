@@ -1,4 +1,8 @@
 const translations = {
+  'Open MONDO term': 'Abrir no MONDO',
+  'Display name': 'Nome no heredograma',
+  'Changes the label in this pedigree, not the diagnosis code.': 'Altera o nome em todo este heredograma, sem trocar o código do diagnóstico.',
+  'Restore ontology name': 'Restaurar nome da ontologia',
   // CanRisk export (longer fragments first: messages are translated piece by piece)
   'CanRisk export options:': 'Opções da exportação CanRisk:', 'Calculate risk for ': 'Calcular o risco para ',
   'Names are replaced by generation identifiers (I-1, II-3) and dates by age and year of birth, because the file is uploaded to canrisk.org.': 'Os nomes são substituídos pelos identificadores de geração (I-1, II-3) e as datas por idade e ano de nascimento, porque o arquivo é enviado ao canrisk.org.',

@@ -4,6 +4,7 @@ import Disorder from 'pedigree/disorder';
 import Legend from 'pedigree/view/legend';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { INVITAE_PALETTE, AUTO_ORDER, normalizeHex } from 'pedigree/model/conditionColors';
+import { mondoId } from 'pedigree/model/conditionIds';
 import { isCancer } from 'pedigree/model/clinicalData';
 import { translate } from 'pedigree/i18n';
 
@@ -56,6 +57,7 @@ var DisorgerLegend = Class.create(Legend, {
     var _this = this;
     document.observe('pedigree:info:changed', function () {
       _this._applyChosenColors();
+      _this._applyDisplayNames();
     });
     document.observe('pedigree:condition:rename', function (event) {
       _this._onRename(event);
@@ -133,9 +135,19 @@ var DisorgerLegend = Class.create(Legend, {
 
     // name (free-text conditions and coded ones alike; 'affected' is the generic shading and keeps its name)
     if (disorderID !== 'affected') {
-      picker.insert(new Element('div', { 'class': 'condition-color-title' }).update(translate('Name')));
+      var code = mondoId(disorderID);
+      var info = code && editor.getPedigreeInfo && editor.getPedigreeInfo();
+      if (code) {
+        var term = new Element('a', {
+          href: 'https://monarchinitiative.org/' + encodeURIComponent(code),
+          target: '_blank', rel: 'noopener noreferrer', 'class': 'condition-mondo-link'
+        });
+        term.textContent = translate('Open MONDO term') + ': ' + code;
+        picker.insert(term);
+      }
+      picker.insert(new Element('div', { 'class': 'condition-color-title' }).update(translate(code ? 'Display name' : 'Name')));
       var nameRow = new Element('div', { 'class': 'condition-name-row' });
-      var nameInput = new Element('input', { 'type': 'text', 'class': 'condition-name-input', 'value': this.getDisorder(disorderID).getName() });
+      var nameInput = new Element('input', { 'type': 'text', 'class': 'condition-name-input', 'value': this.getDisplayName(disorderID) });
       var renameBtn = new Element('button', { 'type': 'button', 'class': 'condition-rename' }).update(translate('Rename'));
       var doRename = function () {
         _this.renameCondition(disorderID, nameInput.value);
@@ -152,6 +164,17 @@ var DisorgerLegend = Class.create(Legend, {
       });
       nameRow.insert(nameInput).insert(renameBtn);
       picker.insert(nameRow);
+      if (code) {
+        var note = new Element('div', { 'class': 'condition-label-note' });
+        note.textContent = translate('Changes the label in this pedigree, not the diagnosis code.');
+        picker.insert(note);
+        if (info && info.getConditionLabel && info.getConditionLabel(disorderID)) {
+          var restore = new Element('button', { type: 'button', 'class': 'condition-color-reset condition-label-reset' });
+          restore.textContent = translate('Restore ontology name');
+          restore.observe('click', function () { _this.renameCondition(disorderID, ''); });
+          picker.insert(restore);
+        }
+      }
     }
 
     picker.insert(new Element('div', { 'class': 'condition-color-title' }).update(translate('Condition color')));
@@ -204,7 +227,19 @@ var DisorgerLegend = Class.create(Legend, {
    */
   renameCondition: function (disorderID, newName) {
     newName = String(newName || '').replace(/\s+/g, ' ').trim();
-    if (!newName || !this._hasAffectedNodes(disorderID)) return;
+    if (!this._hasAffectedNodes(disorderID)) return;
+    var code = mondoId(disorderID);
+    if (code) {
+      var info = editor.getPedigreeInfo && editor.getPedigreeInfo();
+      if (!info || !info.setConditionLabel) return;
+      var canonical = this.getDisorder(disorderID).getName();
+      var before = this.getDisplayName(disorderID);
+      var label = newName === canonical || newName === code ? '' : newName;
+      this._closePicker();
+      info.setConditionLabel(code, label, translate('Renamed the condition') + ' ' + before + ' → ' + (label || canonical));
+      return;
+    }
+    if (!newName) return;
     var toID = Disorder.sanitizeID(newName);
     if (toID === disorderID) {
       this._closePicker();
@@ -511,6 +546,29 @@ var DisorgerLegend = Class.create(Legend, {
     }
   },
 
+  /** Display text only. getDisorder() still supplies the original clinical concept. */
+  getDisplayName: function (disorderID) {
+    var info = editor.getPedigreeInfo && editor.getPedigreeInfo();
+    var label = info && info.getConditionLabel && info.getConditionLabel(disorderID);
+    if (label) return label;
+    var name = this.getDisorder(disorderID).getName();
+    return name && name !== 'loading...' ? name : Disorder.desanitizeID(String(disorderID));
+  },
+
+  _applyDisplayNames: function () {
+    var changed = false;
+    Object.keys(this._affectedNodes).forEach(function (id) {
+      var item = this._getListElementForObjectWithID(id);
+      var name = item && item.down('.disorder-name');
+      if (!name) return;
+      var label = this.getDisplayName(id);
+      if (name.textContent === label) return;
+      name.textContent = label;
+      changed = true;
+    }, this);
+    if (changed && editor.getView && editor.getView().updateAllLabels) editor.getView().updateAllLabels();
+  },
+
   /**
      * Updates the displayed disorder name for the given disorder
      *
@@ -522,7 +580,7 @@ var DisorgerLegend = Class.create(Legend, {
     var item = this._getListElementForObjectWithID(disorderID);
     var name = item && item.down('.disorder-name');
     if (name) {
-      name.update(this.getDisorder(disorderID).getName());
+      name.textContent = this.getDisplayName(disorderID);
     }
     if ((this.getDisplayMode() === 'cancers_only' || this._groupCancers) && this._placeItem(disorderID)) {
       this._applyVisibility();
@@ -554,7 +612,9 @@ var DisorgerLegend = Class.create(Legend, {
       document.fire('disorder:color', { 'id': disorderID, color: color });
     }
 
-    var item = $super(disorderID, name);
+    var item = $super(disorderID, '');
+    var label = item.down('.disorder-name');
+    if (label) label.textContent = this.getDisplayName(disorderID) || name;
     var bubble = item.down('.disorder-color');
     if (bubble) {
       var _this = this;

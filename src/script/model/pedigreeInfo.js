@@ -1,4 +1,4 @@
-import { xmlConditionKey } from 'pedigree/model/conditionIds';
+import { mondoId, xmlConditionKey } from 'pedigree/model/conditionIds';
 import Disorder from 'pedigree/disorder';
 import { INVITAE_PALETTE, normalizeHex } from 'pedigree/model/conditionColors';
 
@@ -6,7 +6,8 @@ import { INVITAE_PALETTE, normalizeHex } from 'pedigree/model/conditionColors';
  * Information about the pedigree as a document, not about any person:
  *   title, family (name or ID), author, date (YYYY-MM-DD), notes (free text),
  *   annotations: free-text boxes placed on the chart, [{ id, x, y, text }] in canvas coordinates,
- *   conditionColors: colours chosen for conditions, { disorderID: '#RRGGBB' } (others get automatic colours).
+ *   conditionColors: colours chosen for conditions, { disorderID: '#RRGGBB' },
+ *   conditionLabels: optional display labels keyed by canonical MONDO id.
  *
  * Shown as a header on the chart and as header/footer in the PDF. Saved with the pedigree
  * (graph JSON, so undo/redo restore it) and in Invitae/Progeny XML as tree-level notes:
@@ -32,13 +33,18 @@ var ANNOTATION_TITLE = 'Chart annotation';
 var CASCADE_TITLE = 'OPX cascade testing';
 // custom condition colours chosen by the user, as JSON { disorderID: '#RRGGBB' }
 var CONDITION_COLORS_TITLE = 'OPX condition colors';
+var CONDITION_LABELS_TITLE = 'OPX condition labels';
 
 var str = function(v) {
   return (v === undefined || v === null) ? '' : String(v);
 };
 
 var emptyInfo = function() {
-  return { title: '', family: '', author: '', date: '', notes: '', annotations: [], conditionColors: {} };
+  return { title: '', family: '', author: '', date: '', notes: '', annotations: [], conditionColors: {}, conditionLabels: {} };
+};
+
+var normalizeConditionLabel = function(value) {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
 };
 
 var normalize = function(data) {
@@ -65,6 +71,13 @@ var normalize = function(data) {
     var hex = normalizeHex(colors[id]);
     if (id && hex) out.conditionColors[id] = hex;
   });
+  var labels = data.conditionLabels;
+  if (labels && typeof labels === 'object') {
+    Object.keys(labels).sort().forEach(function(id) {
+      var key = mondoId(id), label = normalizeConditionLabel(labels[id]);
+      if (key && label) out.conditionLabels[key] = label;
+    });
+  }
   return out;
 };
 
@@ -98,7 +111,24 @@ var PedigreeInfo = Class.create({
   },
 
   hasContent: function() {
-    return this.hasHeader() || this._data.annotations.length > 0 || Object.keys(this._data.conditionColors).length > 0;
+    return this.hasHeader() || this._data.annotations.length > 0 || Object.keys(this._data.conditionColors).length > 0 ||
+      Object.keys(this._data.conditionLabels).length > 0;
+  },
+
+  /** A pedigree-wide label override; it never replaces the coded diagnosis. */
+  getConditionLabel: function(disorderID) {
+    var key = mondoId(disorderID);
+    return key ? this._data.conditionLabels[key] || '' : '';
+  },
+
+  setConditionLabel: function(disorderID, value, description) {
+    var key = mondoId(disorderID);
+    if (!key) return;
+    var labels = clone(this._data.conditionLabels);
+    var label = normalizeConditionLabel(value);
+    if (label) labels[key] = label;
+    else delete labels[key];
+    this.update({ conditionLabels: labels }, description);
   },
 
   /** Colour chosen for a condition, or '' when it uses an automatic colour */
@@ -219,6 +249,9 @@ var infoToInvitaeNotes = function(info, privacySetting, cascadeState) {
   if (info.conditionColors && Object.keys(info.conditionColors).length > 0) {
     notes.push({ title: CONDITION_COLORS_TITLE, value: JSON.stringify(info.conditionColors), type: 'multiline' });
   }
+  if (Object.keys(info.conditionLabels).length > 0) {
+    notes.push({ title: CONDITION_LABELS_TITLE, value: JSON.stringify(info.conditionLabels), type: 'multiline' });
+  }
   FIELDS.forEach(function(f) {
     if (!info[f]) return;
     if (f === 'family' && privacySetting && privacySetting !== 'all') return;
@@ -281,6 +314,13 @@ var infoFromInvitaeXML = function(xmlText) {
       if (!value) continue;
       if (title === CASCADE_TITLE.toLowerCase()) {
         continue; // read by cascadeStateFromInvitaeXML
+      }
+      if (title === CONDITION_LABELS_TITLE.toLowerCase()) {
+        try {
+          data.conditionLabels = JSON.parse(value);
+          found = true;
+        } catch (err) {}
+        continue;
       }
       if (title === CONDITION_COLORS_TITLE.toLowerCase()) {
         try {
