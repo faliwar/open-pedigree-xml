@@ -458,7 +458,7 @@ test('Invitae XML reload keeps a multigeneration family, clinical IDs and person
 test('GA4GH FHIR JSON reload keeps a multigeneration family, clinical IDs and person-specific genotypes', () => {
   const graph = roundTripFamily();
   const reloaded = withResolvedHpo(() => FHIR.initFromFHIR(FHIR.exportAsFHIR(graph.DG, 'all')));
-  assertRoundTripFamily(reloaded);
+  assertRoundTripFamily(reloaded, [...FIELDS, 'transcript', 'method']);
 });
 
 test('native OPX JSON snapshot reload keeps the same family, transcripts, methods and genotypes', () => {
@@ -468,8 +468,6 @@ test('native OPX JSON snapshot reload keeps the same family, transcripts, method
   reloaded.fromJSON(snapshot);
   assertRoundTripFamily(reloaded.DG.GG.makeGWithCollapsedMultiRankEdges(), [...FIELDS, 'transcript', 'method']);
 });
-
-const strictRegressions = process.env.OPX_STRICT_REGRESSIONS === '1';
 
 test('Invitae XML keeps readable phenotype labels and preserves resolved HPO codes', () => {
   const xml = withResolvedHpo(() => exportDGToXML(roundTripFamily()));
@@ -496,11 +494,33 @@ test('Invitae XML still imports uncoded phenotype notes and ignores invalid OPX 
   assert.deepEqual(p.hpoAbsent, ['Another legacy term']);
 });
 
-test('GA4GH FHIR JSON preserves transcript and method of a recorded genetic test', {
-  todo: !strictRegressions && 'FHIR genetic-test observations currently omit both transcript and method'
-}, () => {
-  const graph = FHIR.initFromFHIR(FHIR.exportAsFHIR(roundTripFamily().DG, 'all'));
-  const tests = graph.properties[people(graph).get('P')].geneticTests;
-  const pick = (t) => ({ transcript: t.transcript, method: t.method });
-  assert.deepEqual(tests.map(pick), probandTests.map(pick));
+test('GA4GH FHIR JSON writes transcript as LOINC 51958-7 and method as Observation.method', () => {
+  const bundle = JSON.parse(FHIR.exportAsFHIR(roundTripFamily().DG, 'all'));
+  const pickComponent = (observation, code) => observation.component?.find(
+    (component) => component.code.coding[0].system === 'http://loinc.org' && component.code.coding[0].code === code);
+  const [observation] = bundle.entry.map((e) => e.resource)
+    .filter((resource) => resource.resourceType === 'Observation' &&
+      pickComponent(resource, '48004-6')?.valueCodeableConcept.text === 'c.1066-11G>A');
+  assert.ok(observation);
+  const transcript = pickComponent(observation, '51958-7');
+  assert.deepEqual(transcript.valueCodeableConcept, { text: 'NM_000277.3' });
+  assert.deepEqual(observation.method, { text: 'Sanger' });
+
+  // External senders may use a coded CodeableConcept rather than the OPX text form.
+  transcript.valueCodeableConcept = { coding: [{ code: 'NM_000277.3' }] };
+  observation.method = { coding: [{ code: 'SANGER', display: 'Sanger' }] };
+  const read = () => {
+    const graph = FHIR.initFromFHIR(JSON.stringify(bundle));
+    return graph.properties[people(graph).get('P')].geneticTests.find((t) => t.variant === 'c.1066-11G>A');
+  };
+  const coded = read();
+  assert.equal(coded.transcript, 'NM_000277.3');
+  assert.equal(coded.method, 'Sanger');
+  // A previously exported FHIR document had neither element.
+  observation.component.splice(observation.component.indexOf(transcript), 1);
+  delete observation.method;
+  const legacy = read();
+  assert.equal(legacy.transcript, undefined);
+  assert.equal(legacy.method, undefined);
+  assert.equal(legacy.zygosity, 'het');
 });

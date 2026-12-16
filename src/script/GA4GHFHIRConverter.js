@@ -649,9 +649,11 @@ GA4GHFHIRConverter.extractDataFromObservation = function (observationResource, n
       if (coding.system === 'http://loinc.org' && coding.code === '69548-6' && Array.isArray(observationResource.component)) {
         let test = { gene: '', testType: '', variant: '', protein: '', zygosity: '', classification: '' };
         for (const comp of observationResource.component) {
-          let cCode = (comp && comp.code && Array.isArray(comp.code.coding) && comp.code.coding[0]) ? comp.code.coding[0].code : '';
+          let cCoding = comp && comp.code && Array.isArray(comp.code.coding) && comp.code.coding[0];
+          let cCode = cCoding ? cCoding.code : '';
           let cText = (comp && comp.valueCodeableConcept && (comp.valueCodeableConcept.text || (comp.valueCodeableConcept.coding && comp.valueCodeableConcept.coding[0] && (comp.valueCodeableConcept.coding[0].code || comp.valueCodeableConcept.coding[0].display)))) || comp.valueString || '';
           if (cCode === '48018-6') test.gene = cText;
+          else if (cCode === '51958-7' && cCoding.system === 'http://loinc.org' && cText) test.transcript = cText;
           else if (cCode === '48004-6') test.variant = cText;
           else if (cCode === '48005-3') test.protein = cText;
           else if (cCode === '53034-5') test.zygosity = cText;
@@ -659,6 +661,12 @@ GA4GHFHIRConverter.extractDataFromObservation = function (observationResource, n
           else if (cCode === 'test-type') test.testType = cText;
           else if (cCode === 'test-lab') test.lab = cText;
           else if (cCode === 'test-date') test.date = cText;
+        }
+        const method = observationResource.method;
+        if (method) {
+          const methodCoding = Array.isArray(method.coding) && method.coding.find((c) => c && (c.display || c.code));
+          const methodText = method.text || (methodCoding && (methodCoding.display || methodCoding.code));
+          if (methodText) test.method = methodText;
         }
         if (Array.isArray(observationResource.note) && observationResource.note.length > 0) {
           test.comment = observationResource.note.map(function (n) { return n && n.text ? n.text : ''; }).filter(Boolean).join('\n');
@@ -1953,6 +1961,12 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
           'valueCodeableConcept': fhirTerminologyHelper.getCodeableConceptFromGene(test.gene)
         });
       }
+      if (test.transcript) {
+        components.push({
+          'code': { 'coding': [{ 'system': 'http://loinc.org', 'code': '51958-7', 'display': 'Transcript reference sequence [ID]' }] },
+          'valueCodeableConcept': { 'text': String(test.transcript) }
+        });
+      }
       if (test.variant) {
         components.push({
           'code': { 'coding': [{ 'system': 'http://loinc.org', 'code': '48004-6', 'display': 'DNA change (c.HGVS)' }] },
@@ -2018,6 +2032,7 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
         },
         'component': components
       };
+      if (test.method) fhirObservation.method = { 'text': String(test.method) };
       if (test.comment && privacySetting !== 'minimal') {
         fhirObservation.note = [{ 'text': String(test.comment) }];
       }
