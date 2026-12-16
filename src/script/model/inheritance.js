@@ -23,8 +23,8 @@
  * (exact) when that is small enough; otherwise the result is reported as approximate. Germline
  * mosaicism is not modelled. Monozygotic twins are treated as one genome.
  *
- * Each person's state is a bitmask of the familial alleles they carry: bit 1 = first allele
- * (the only one, or the paternal one in biallelic AR), bit 2 = maternal allele in biallelic AR.
+ * Biallelic AR tracks the dosage of each familial allele: A/A or B/B as well
+ * as A/B. Public state 3 (and its evidence) includes any two familial homologs.
  */
 
 import { makeTwinCanon, withMissingParents, getGeneticSex, getParentSlots } from './kinship.js';
@@ -38,6 +38,15 @@ var MAX_PATHS = 512;  // per allele
 var EXACT_BUDGET = 200000;
 var EXACT_BUDGET_FORCED = 5000000;
 var BUDGET_EXCEEDED = { budgetExceeded: true };
+
+// The first four states retain the public meanings: none, A, B, A/B.
+var AA = 4, BB = 5;
+
+var externalState = function(s) { return s >= AA ? 3 : s; };
+
+var emptyStates = function(numStates) {
+  return numStates === 6 ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0];
+};
 
 var isXLinked = function(mode) {
   return mode === 'XLR' || mode === 'XLD';
@@ -88,6 +97,9 @@ var transmit = function(mode, parentState, slot, childSex) {
   if (parentState === 0) {
     return none;
   }
+  // Only biallelic AR uses these states: either homolog gives the same allele.
+  if (parentState === AA) return [0, 1, 0, 0];
+  if (parentState === BB) return [0, 0, 1, 0];
   var whole = [0, 0, 0, 0];
   whole[parentState] = 1;
 
@@ -277,7 +289,7 @@ var topologicalPersons = function(graph) {
  *   options.exact: true to always enumerate (within options.exactBudget), false never; by
  *   default only when a loop would otherwise make the result approximate.
  *   p(any) = p1 + p2 + p3 is the chance of carrying at least one familial allele;
- *   p3 is the chance of carrying both (biallelic AR: affected).
+ *   p3 is the chance of carrying two familial copies, including homozygotes (biallelic AR).
  *   All probabilities are conditioned on the evidence given in options.likelihood.
  */
 var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alleleFrequency, options) {
@@ -291,6 +303,7 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
   var fullIndexId = indexId;
   indexId = canon(indexId);
   var biallelic = (mode === 'AR' && indexGenotype === 'biallelic');
+  var numStates = biallelic ? 6 : 4;
   var q = (alleleFrequency > 0 && alleleFrequency < 1) ? alleleFrequency : 0.005;
   var deNovo = biallelic ? 0 : (options.deNovo || 0);
   var likelihood = mergeTwinEvidence(options.likelihood || null, canon);
@@ -323,8 +336,11 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     var received = {};
     markLine(received, o1, 1);
     var w = o1.w;
+    var ibd = !!(o2 && o1.founder === o2.founder);
     if (o2) {
-      var join = markLine(received, o2, 2);
+      // Both branches of an IBD line carry the same allele identity (A);
+      // a person may nevertheless receive it on two physical homologs.
+      var join = markLine(received, o2, ibd ? 1 : 2);
       if (join < 0) {
         return; // impossible combination
       }
@@ -333,7 +349,6 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
       w *= (join < o2.nodes.length) ? weightBelow(o2, join + 1) : o2.w;
     }
     if (w === 0) return;
-    var ibd = !!(o2 && o1.founder === o2.founder);
     if (o2) {
       // prior of the founder alleles carrying the variant: one copy (q) or two (q^2)
       w *= ibd ? q : q * q;
@@ -342,12 +357,12 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     var post;
     priorWeight += w;
     if (useExact) {
-      var solved = exactLine(mode, order, slotsOf, sexOf, received, likelihood, budget);
+      var solved = exactLine(mode, order, slotsOf, sexOf, received, likelihood, budget, numStates);
       w *= solved.likelihood;
       post = solved.posterior;
     } else {
       // prior genotype distribution of every person under this line of origin
-      var prior = forwardPrior(mode, order, slotsOf, sexOf, received, limits);
+      var prior = forwardPrior(mode, order, slotsOf, sexOf, received, limits, numStates);
       post = prior;
       // size of a complete enumeration of this line: about 2 outcomes per uncertain person
       var uncertain = 0;
@@ -355,7 +370,7 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
       exactCost += Math.pow(2, uncertain);
       if (likelihood) {
         // condition on phenotypes and test results: weight of this line and posteriors
-        var peeled = peelEvidence(mode, order, slotsOf, sexOf, received, prior, likelihood, limits);
+        var peeled = peelEvidence(mode, order, slotsOf, sexOf, received, prior, likelihood, limits, numStates);
         w *= peeled.likelihood;
         post = peeled.posterior;
       }
@@ -367,8 +382,8 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     if (o1.founder === 'dn:' + indexId) deNovoIndexWeight += w;
     order.forEach(function(id) {
       var d = post[id];
-      for (var s = 0; s < 4; s++) {
-        totals[id][s] += w * d[s];
+      for (var s = 0; s < numStates; s++) {
+        totals[id][externalState(s)] += w * d[s];
       }
     });
   };
@@ -520,13 +535,18 @@ var sourceDist = function(mode, src, slot, childSex, dist) {
   return transmittedFrom(mode, dist[src.parent], slot, childSex);
 };
 
-// child state = union of what each parent passes (+ a de novo copy arising in the child)
-var combine = function(df, dm, extraBits) {
-  var d = [0, 0, 0, 0];
+var childState = function(sf, sm, extraBits, numStates) {
+  // Positive gametes with the same familial allele form a homozygote, not a carrier.
+  if (numStates === 6 && sf !== 0 && sf === sm) return sf === 1 ? AA : BB;
+  return sf | sm | extraBits;
+};
+
+var combine = function(df, dm, extraBits, numStates) {
+  var d = emptyStates(numStates);
   df.forEach(function(pf, sf) {
     if (pf === 0) return;
     dm.forEach(function(pm, sm) {
-      d[sf | sm | extraBits] += pf * pm;
+      d[childState(sf, sm, extraBits, numStates)] += pf * pm;
     });
   });
   return d;
@@ -536,7 +556,7 @@ var combine = function(df, dm, extraBits) {
  * Marginal genotype distribution of every person, parents before children (the two parents of
  * a child are treated as independent, which is exact without consanguinity loops).
  */
-var forwardPrior = function(mode, order, slotsOf, sexOf, received, limits) {
+var forwardPrior = function(mode, order, slotsOf, sexOf, received, limits, numStates) {
   var dist = {};
   order.forEach(function(id) {
     var sex = sexOf[id];
@@ -548,7 +568,7 @@ var forwardPrior = function(mode, order, slotsOf, sexOf, received, limits) {
     }
     var df = sourceDist(mode, srcF, 'f', sex, dist);
     var dm = sourceDist(mode, srcM, 'm', sex, dist);
-    dist[id] = combine(df, dm, deNovoBits(id, received));
+    dist[id] = combine(df, dm, deNovoBits(id, received), numStates);
   });
   return dist;
 };
@@ -559,13 +579,13 @@ var forwardPrior = function(mode, order, slotsOf, sexOf, received, limits) {
  * actual states (so related parents in a loop are handled correctly). Weighted by the evidence.
  * Throws BUDGET_EXCEEDED when more than budget.left configurations would be needed.
  *
- * @return {Object} { likelihood: P(evidence | line), posterior: {id: [p0..p3]} }
+ * @return {Object} { likelihood: P(evidence | line), posterior: probabilities over the internal genotype states }
  */
-var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budget) {
+var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budget, numStates) {
   var n = order.length;
   var state = {};
   var post = {};
-  order.forEach(function(id) { post[id] = [0, 0, 0, 0]; });
+  order.forEach(function(id) { post[id] = emptyStates(numStates); });
   var total = 0;
   var ONE = [1, 1, 1, 1];
   var NONE = [1, 0, 0, 0];
@@ -596,8 +616,8 @@ var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budg
       if (!(df[sf] > 0)) continue;
       for (var sm = 0; sm < 4; sm++) {
         if (!(dm[sm] > 0)) continue;
-        var s = sf | sm | extra;
-        var wi = w * df[sf] * dm[sm] * L[s];
+        var s = childState(sf, sm, extra, numStates);
+        var wi = w * df[sf] * dm[sm] * L[externalState(s)];
         if (!(wi > 0)) continue;
         state[id] = s;
         visit(i + 1, wi);
@@ -607,13 +627,14 @@ var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budg
   visit(0, 1);
   var posterior = {};
   order.forEach(function(id) {
-    posterior[id] = total > 0 ? post[id].map(function(v) { return v / total; }) : [1, 0, 0, 0];
+    posterior[id] = total > 0 ? post[id].map(function(v) { return v / total; }) : emptyStates(numStates);
+    if (!(total > 0)) posterior[id][0] = 1;
   });
   return { likelihood: total, posterior: posterior };
 };
 
 var isCertain = function(d) {
-  for (var s = 0; s < 4; s++) {
+  for (var s = 0; s < d.length; s++) {
     if (d[s] > 1 - 1e-12) return s;
   }
   return -1;
@@ -626,10 +647,13 @@ var isCertain = function(d) {
  * posterior of each person. Exact without consanguinity loops; a child with two uncertain
  * parents uses the prior of the second one (approximation).
  *
- * @return {Object} { likelihood: P(evidence | line), posterior: {id: [p0..p3]} }
+ * @return {Object} { likelihood: P(evidence | line), posterior: probabilities over the internal genotype states }
  */
-var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likelihood, limits) {
-  var L = function(id) { return likelihood[id] || [1, 1, 1, 1]; };
+var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likelihood, limits, numStates) {
+  var L = function(id) {
+    var observed = likelihood[id] || [1, 1, 1, 1];
+    return numStates === 6 ? observed.slice(0, 4).concat([observed[3], observed[3]]) : observed;
+  };
   var certain = {};
   order.forEach(function(id) { certain[id] = isCertain(prior[id]); });
 
@@ -664,11 +688,11 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
     var other = sourceDist(mode, oSrc, oSlot, sex, prior); // fixed, certain or (approx.) prior
     var extra = deNovoBits(id, received);
     var matrix = [];
-    for (var ps = 0; ps < 4; ps++) {
-      var t = [0, 0, 0, 0];
+    for (var ps = 0; ps < numStates; ps++) {
+      var t = emptyStates(numStates);
       t[ps] = 1;
       matrix.push(combine(pSlot === 'f' ? transmittedFrom(mode, t, 'f', sex) : other,
-                          pSlot === 'f' ? other : transmittedFrom(mode, t, 'm', sex), extra));
+                          pSlot === 'f' ? other : transmittedFrom(mode, t, 'm', sex), extra, numStates));
     }
     primary[id] = { parent: pSrc.parent, slot: pSlot };
     cond[id] = matrix;
@@ -683,13 +707,13 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
     if (certain[id] >= 0) continue;
     var b = L(id).slice();
     (children[id] || []).forEach(function(c) {
-      for (var s = 0; s < 4; s++) b[s] *= msg[c][s];
+      for (var s = 0; s < numStates; s++) b[s] *= msg[c][s];
     });
     beta[id] = b;
     if (primary[id]) {
-      var m = [0, 0, 0, 0];
-      for (var ps = 0; ps < 4; ps++) {
-        for (var cs = 0; cs < 4; cs++) m[ps] += cond[id][ps][cs] * b[cs];
+      var m = emptyStates(numStates);
+      for (var ps = 0; ps < numStates; ps++) {
+        for (var cs = 0; cs < numStates; cs++) m[ps] += cond[id][ps][cs] * b[cs];
       }
       msg[id] = m;
     }
@@ -699,8 +723,8 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
   var bad = false;
   roots.forEach(function(r) {
     var z = 0;
-    var p = [0, 0, 0, 0];
-    for (var s = 0; s < 4; s++) {
+    var p = emptyStates(numStates);
+    for (var s = 0; s < numStates; s++) {
       p[s] = prior[r][s] * beta[r][s];
       z += p[s];
     }
@@ -715,7 +739,7 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
   // downward pass (parents before children)
   order.forEach(function(id) {
     if (certain[id] >= 0) {
-      var e = [0, 0, 0, 0];
+      var e = emptyStates(numStates);
       e[certain[id]] = 1;
       posterior[id] = e;
       return;
@@ -723,16 +747,16 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
     if (!primary[id]) return; // root, done above
     var par = primary[id].parent;
     var pp = posterior[par];
-    var out = [0, 0, 0, 0];
+    var out = emptyStates(numStates);
     var z = 0;
-    for (var ps = 0; ps < 4; ps++) {
+    for (var ps = 0; ps < numStates; ps++) {
       if (!(pp[ps] > 0) || !(msg[id][ps] > 0)) continue;
       var f = pp[ps] / msg[id][ps];
-      for (var cs = 0; cs < 4; cs++) {
+      for (var cs = 0; cs < numStates; cs++) {
         out[cs] += f * cond[id][ps][cs] * beta[id][cs];
       }
     }
-    for (var s = 0; s < 4; s++) z += out[s];
+    for (var s = 0; s < numStates; s++) z += out[s];
     posterior[id] = z > 0 ? out.map(function(v) { return v / z; }) : prior[id];
   });
 

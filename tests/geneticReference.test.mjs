@@ -110,19 +110,41 @@ function compareDosage(actual, expected, id) {
   [zero, paternal + maternal, two].forEach((p, n) => close(assert, p, expectedDosage[n], 1e-12, id + ' dosage ' + n));
 }
 
-test('biallelic recessive index: exact probabilities over overlapping consanguinity with phenotype evidence', {
-  // Run as a strict failure with OPX_STRICT_REGRESSIONS=1.
-  todo: process.env.OPX_STRICT_REGRESSIONS === '1' ? false :
-    'Exact solver diverges from independent gene-drop reference after repeated consanguinity'
-}, () => {
+test('biallelic recessive index: exact probabilities over overlapping consanguinity', () => {
   const graph = makeGraph(pedigree);
   const q = 1 / 64;
   // Fully penetrant model, no phenocopies: an unaffected sibling excludes
   // exactly two physical familial copies (and does not exclude a carrier).
-  const expected = recessiveReference(pedigree, 8, q, { 9: [1, 1, 0] });
-  const actual = computeVariantRisks(graph, 8, 'AR', 'biallelic', q, { exact: true, likelihood: { 9: [1, 1, 1, 0] } });
-  assert.equal(actual.approximate.exact, true);
-  close(assert, actual.ibd, expected.ibd, 1e-12, 'index autozygosity conditioned on genotype and sibling evidence');
-  close(assert, actual.evidenceLikelihood, expected.evidenceLikelihood, 1e-12, 'unaffected sibling likelihood');
-  for (const id of [4, 5, 7, 9, 10]) compareDosage(actual, expected, id);
+  for (const unaffectedSibling of [false, true]) {
+    const expected = recessiveReference(pedigree, 8, q, unaffectedSibling ? { 9: [1, 1, 0] } : {});
+    // Cover both explicit enumeration and the default automatic solver.
+    for (const exact of [true, undefined]) {
+      const actual = computeVariantRisks(graph, 8, 'AR', 'biallelic', q, {
+        exact, likelihood: unaffectedSibling ? { 9: [1, 1, 1, 0] } : null
+      });
+      assert.equal(actual.approximate.exact, true);
+      assert.equal(actual.approximate.loop, false);
+      close(assert, actual.ibd, expected.ibd, 1e-12, 'conditional index autozygosity');
+      close(assert, actual.evidenceLikelihood, expected.evidenceLikelihood, 1e-12, 'unaffected sibling likelihood');
+      for (const id of [4, 5, 7, 9, 10]) compareDosage(actual, expected, id);
+    }
+  }
+});
+
+test('biallelic recessive loop retains a labelled approximation when enumeration exceeds its budget', () => {
+  const graph = makeGraph(pedigree);
+  const likelihood = { 9: [1, 1, 1, 0] };
+  const fast = computeVariantRisks(graph, 8, 'AR', 'biallelic', 1 / 64, { exact: false, likelihood });
+  const fallback = computeVariantRisks(graph, 8, 'AR', 'biallelic', 1 / 64, { exact: true, exactBudget: 1, likelihood });
+  assert.deepEqual(fallback, fast, 'the budget fallback uses the same labelled approximation');
+  assert.equal(fallback.approximate.exact, false);
+  assert.equal(fallback.approximate.loop, true);
+  assert.ok(fallback.evidenceLikelihood > 0 && fallback.evidenceLikelihood <= 1);
+  assert.ok(fallback.ibd > 0 && fallback.ibd <= 1);
+  for (const p of Object.values(fallback.probs)) {
+    assert.equal(p.length, 4, 'internal states remain hidden from API consumers');
+    assert.ok(p.every(x => x >= 0 && x <= 1));
+    close(assert, p.reduce((sum, x) => sum + x, 0), 1, 1e-12);
+  }
+  assert.equal(fallback.probs[9][3], 0, 'even the fallback excludes unaffected biallelic genotypes');
 });
