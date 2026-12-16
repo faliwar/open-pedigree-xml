@@ -39,11 +39,28 @@ class MiniXmlNode {
   getAttribute(name) {
     return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null;
   }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+  }
+  appendChild(node) {
+    this.children.push(node);
+    return node;
+  }
+  createElement(tagName) {
+    return new MiniXmlNode(tagName);
+  }
   hasAttribute(name) {
     return Object.prototype.hasOwnProperty.call(this.attributes, name);
   }
   querySelectorAll(selector) {
     const sel = selector.trim();
+    if (sel.includes(',')) {
+      return [...new Set(sel.split(',').flatMap((part) => this.querySelectorAll(part)))];
+    }
+    const matches = (node, part) => {
+      const [, tag, key, value] = /^(\*|[\w:-]+)(?:\[([\w:-]+)="([^"]*)"\])?$/.exec(part) || [];
+      return (tag === '*' || node.tagName === tag) && (!key || node.getAttribute(key) === value);
+    };
     if (sel.startsWith(':scope')) {
       const chain = sel
         .replace(/^:scope\s*>\s*/, '')
@@ -55,7 +72,7 @@ class MiniXmlNode {
         const next = [];
         for (const node of current) {
           for (const ch of node.children) {
-            if (tag === '*' || ch.tagName === tag) next.push(ch);
+            if (matches(ch, tag)) next.push(ch);
           }
         }
         current = next;
@@ -65,7 +82,7 @@ class MiniXmlNode {
     const out = [];
     const walk = (n) => {
       for (const ch of n.children) {
-        if (ch.tagName === sel) out.push(ch);
+        if (matches(ch, sel)) out.push(ch);
         walk(ch);
       }
     };
@@ -302,4 +319,172 @@ test('FHIR to XML retains an explicit OMIM code with or without a MONDO coding',
     assert.equal(xml.includes('opx_mondo="MONDO:0009878"'), coding.length === 2);
     assert.deepEqual(exportCondition(importXMLToDG(xml)).code.coding.map(c => c.code).sort(), coding.map(c => c.code).sort());
   }
+});
+
+// A shared family exercises clinical data attachment through graph relabeling, not just the
+// per-person attribute codec. MRNs are invented test keys, independent of graph/resource IDs.
+const { default: BaseGraph } = await import('../src/script/model/baseGraph.js');
+const { default: RelationshipTracker } = await import('../src/script/model/relationshipTracker.js');
+const MONDO = 'MONDO:0009861';
+const PRESENT_HPO = 'HP:0001250';
+const ABSENT_HPO = 'HP:0001249';
+const FIELDS = ['gene', 'variant', 'protein', 'zygosity', 'classification', 'testType', 'lab', 'date', 'comment'];
+const probandTests = [
+  { gene: 'PAH', transcript: 'NM_000277.3', method: 'Sanger', variant: 'c.1222C>T', protein: 'p.Arg408Trp',
+    zygosity: 'het', classification: 'P', testType: 'targeted', lab: 'Lab A & B', date: '2024-03-02', comment: 'Confirmed & phased' },
+  { gene: 'PAH', transcript: 'NM_000277.3', method: 'Sanger', variant: 'c.1066-11G>A',
+    zygosity: 'het', classification: 'P', testType: 'targeted' }
+];
+const halfSiblingTests = [
+  { gene: 'PAH', transcript: 'NM_000277.3', method: 'Sanger', variant: 'c.1222C>T', protein: 'p.Arg408Trp',
+    zygosity: 'hom', classification: 'P', testType: 'targeted' }
+];
+
+function roundTripFamily() {
+  const graph = new BaseGraph();
+  const rels = new RelationshipTracker(graph, 1);
+  const add = (externalID, gender, data = {}) => graph._addVertex(null, BaseGraph.TYPE.PERSON,
+    { externalID, fName: externalID, gender, ...data }, graph.defaultPersonNodeWidth);
+  const union = (parents, children, props = {}) => {
+    const hub = parents.length === 1 ? rels.createOrGetSingleParentChildhub(parents[0])
+      : rels.createOrGetChildhub(...parents);
+    for (const child of children) graph.addEdge(hub, child, 1);
+    Object.assign(graph.properties[graph.getInEdges(hub)[0]], props);
+  };
+
+  const grandparentA = add('G1', 'M');
+  const grandparentB = add('G2', 'F');
+  const mother = add('M', 'F', { consultand: true });
+  const father = add('F', 'M');
+  const formerPartner = add('E', 'F');
+  const twin = add('T', 'F', { twinGroup: 3, monozygotic: true });
+  const proband = add('P', 'F', {
+    probandFlag: true, twinGroup: 3, monozygotic: true, carrierStatus: 'affected',
+    disorders: [MONDO, 'Uncoded & clinical'],
+    disorderDetails: {
+      [MONDO]: { ontologyLabel: 'phenylketonuria', omim: '261600', atdiag: '5', note: 'Review & confirm' },
+      'Uncoded & clinical': { atdiag: '12' }
+    },
+    hpoTerms: [PRESENT_HPO], hpoAbsent: [ABSENT_HPO],
+    geneticTests: structuredClone(probandTests)
+  });
+  const halfSibling = add('H', 'M', {
+    geneticTests: structuredClone(halfSiblingTests)
+  });
+  const child = add('C', 'M');
+  union([grandparentA, grandparentB], [mother]);
+  union([father, mother], [twin, proband]);
+  union([father, formerPartner], [halfSibling], { broken: true });
+  union([proband], [child]);
+  return new DynamicPositionedGraph(new PositionedGraph(graph));
+}
+
+function people(graph) {
+  const byKey = new Map();
+  for (let i = 0; i <= graph.getMaxRealVertexId(); i++) {
+    if (!graph.isPerson(i)) continue;
+    const p = graph.properties[i];
+    if (p.isPlaceholder || p.isVirtualParent || p.isVirtualDummyChild) continue;
+    assert.ok(p.externalID, 'no anonymous person was added');
+    assert.equal(byKey.has(p.externalID), false, 'stable person key remains unique');
+    byKey.set(p.externalID, i);
+  }
+  return byKey;
+}
+
+function assertRoundTripFamily(graph, fields = FIELDS) {
+  const ids = people(graph);
+  assert.deepEqual([...ids.keys()].sort(), ['C', 'E', 'F', 'G1', 'G2', 'H', 'M', 'P', 'T']);
+  const relationships = [];
+  for (let rel = 0; rel <= graph.getMaxRealVertexId(); rel++) {
+    if (!graph.isRelationship(rel)) continue;
+    const parents = graph.getParents(rel).map((id) => graph.properties[id].externalID).sort();
+    const children = graph.getOutEdges(graph.getRelationshipChildhub(rel))
+      .map((id) => graph.properties[id].externalID).sort();
+    relationships.push([parents.join('+'), children.join('+'), !!graph.properties[rel].broken]);
+  }
+  assert.deepEqual(relationships.sort(), [['E+F', 'H', true], ['F+M', 'P+T', false], ['G1+G2', 'M', false], ['P', 'C', false]]);
+  const person = (key) => graph.properties[ids.get(key)];
+  assert.equal((graph.properties.find((p) => p?.probandFlag) || graph.properties[0]).externalID, 'P');
+  assert.equal(person('M').consultand, true);
+  assert.ok(person('P').twinGroup != null);
+  assert.equal(person('P').twinGroup, person('T').twinGroup);
+  assert.equal(person('P').monozygotic, true);
+  assert.equal(person('T').monozygotic, true);
+  assert.equal(person('H').twinGroup == null, true);
+  assert.deepEqual([...ids.keys()].map((key) => [key, person(key).gender]).sort(),
+    [['C', 'M'], ['E', 'F'], ['F', 'M'], ['G1', 'M'], ['G2', 'F'], ['H', 'M'], ['M', 'F'], ['P', 'F'], ['T', 'F']]);
+  // FHIR represents an affected person through Condition resources. The OPX
+  // person view defaults to affected when diagnoses exist and no override is set.
+  const p = person('P');
+  assert.equal(p.carrierStatus || (p.disorders?.length ? 'affected' : ''), 'affected');
+  assert.deepEqual(person('P').disorders.slice().sort(), [MONDO, 'Uncoded & clinical']);
+  const detail = person('P').disorderDetails[MONDO];
+  assert.equal(detail.omim, '261600');
+  // XML spells out years, whereas FHIR and native JSON use the bare number.
+  const years = (v) => String(v).replace(/ yrs$/, '');
+  assert.equal(years(detail.atdiag), '5');
+  assert.equal(detail.note, 'Review & confirm');
+  assert.equal(years(person('P').disorderDetails['Uncoded & clinical'].atdiag), '12');
+  assert.deepEqual(person('P').hpoTerms, [PRESENT_HPO]);
+  assert.deepEqual(person('P').hpoAbsent, [ABSENT_HPO]);
+
+  const pick = (t) => Object.fromEntries(fields.map((key) => [key, t[key] || '']));
+  for (const key of ids.keys()) {
+    const expected = key === 'P' ? probandTests : key === 'H' ? halfSiblingTests : [];
+    assert.deepEqual((person(key).geneticTests || []).map(pick), expected.map(pick), 'genotypes for ' + key);
+    if (key !== 'P') assert.deepEqual(person(key).disorders || [], [], 'diagnoses for ' + key);
+  }
+}
+
+function withResolvedHpo(fn) {
+  const original = new Map([PRESENT_HPO, ABSENT_HPO].map((id) => [id, lookup._cache[id]]));
+  lookup._cache[PRESENT_HPO] = { label: 'Seizure' };
+  lookup._cache[ABSENT_HPO] = { label: 'Intellectual disability' };
+  try { return fn(); } finally {
+    for (const [id, prev] of original) {
+      if (prev === undefined) delete lookup._cache[id];
+      else lookup._cache[id] = prev;
+    }
+  }
+}
+
+test('Invitae XML reload keeps a multigeneration family, clinical IDs and person-specific genotypes', () => {
+  const graph = roundTripFamily();
+  const reloaded = importXMLToDG(exportDGToXML(graph));
+  assertRoundTripFamily(reloaded.DG.GG.makeGWithCollapsedMultiRankEdges(), [...FIELDS, 'transcript', 'method']);
+});
+
+test('GA4GH FHIR JSON reload keeps a multigeneration family, clinical IDs and person-specific genotypes', () => {
+  const graph = roundTripFamily();
+  const reloaded = withResolvedHpo(() => FHIR.initFromFHIR(FHIR.exportAsFHIR(graph.DG, 'all')));
+  assertRoundTripFamily(reloaded);
+});
+
+test('native OPX JSON snapshot reload keeps the same family, transcripts, methods and genotypes', () => {
+  const snapshot = roundTripFamily().toJSON();
+  const empty = PedigreeImport.initFromPhenotipsInternal([{ name: 'unrelated initial state' }]);
+  const reloaded = new DynamicPositionedGraph(new PositionedGraph(empty));
+  reloaded.fromJSON(snapshot);
+  assertRoundTripFamily(reloaded.DG.GG.makeGWithCollapsedMultiRankEdges(), [...FIELDS, 'transcript', 'method']);
+});
+
+const strictRegressions = process.env.OPX_STRICT_REGRESSIONS === '1';
+
+test('Invitae XML keeps resolved present and absent HPO codes, not just their labels', {
+  todo: !strictRegressions && 'The XML exporter currently writes only the resolved label as the phenotype note value'
+}, () => {
+  const imported = withResolvedHpo(() => importXMLToDG(exportDGToXML(roundTripFamily())));
+  const g = imported.DG.GG;
+  const p = g.properties[people(g).get('P')];
+  assert.deepEqual([p.hpoTerms, p.hpoAbsent], [[PRESENT_HPO], [ABSENT_HPO]]);
+});
+
+test('GA4GH FHIR JSON preserves transcript and method of a recorded genetic test', {
+  todo: !strictRegressions && 'FHIR genetic-test observations currently omit both transcript and method'
+}, () => {
+  const graph = FHIR.initFromFHIR(FHIR.exportAsFHIR(roundTripFamily().DG, 'all'));
+  const tests = graph.properties[people(graph).get('P')].geneticTests;
+  const pick = (t) => ({ transcript: t.transcript, method: t.method });
+  assert.deepEqual(tests.map(pick), probandTests.map(pick));
 });
