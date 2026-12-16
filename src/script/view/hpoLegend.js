@@ -76,9 +76,14 @@ var HPOLegend = Class.create( Legend, {
   _generateElement: function($super, id, name) {
     var item = $super(id, '');
     var label = item.down('.disorder-name');
-    if (label) label.textContent = name;
-    var link = createHpoLink(id);
-    if (link) item.appendChild(link);
+    if (!label) return item;
+    var link = createHpoLink(id, name);
+    if (link) {
+      link.classList.add('disorder-name');
+      item.replaceChild(link, label);
+    } else {
+      label.textContent = name;
+    }
     return item;
   },
 

@@ -392,11 +392,13 @@ var NodeMenu = Class.create({
             var previousOnItemAdded = item._suggestPicker.onItemAdded;
             item._suggestPicker.onItemAdded = function(input) {
               previousOnItemAdded.call(this, input);
-              var row = input && input.up('li');
-              if (!row) return;
-              var link = createHpoLink(input.value);
+              var label = input && input.next('.value');
+              if (!label) return;
+              var link = createHpoLink(input.value, label.textContent);
               if (!link) return;
-              row.insertBefore(link, row.down('.delete-tool') || null);
+              // Keep the picker's .value contract for reading and removing terms.
+              link.classList.add('value');
+              label.parentNode.replaceChild(link, label);
             };
           }
         }

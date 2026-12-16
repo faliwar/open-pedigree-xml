@@ -3,7 +3,7 @@ import { translate } from 'pedigree/i18n';
 
 // Only a coded phenotype gets a link. The URL contains the public ontology
 // identifier, never the person's name or any text from the pedigree.
-export function createHpoLink(value) {
+export function createHpoLink(value, label) {
   var id = hpoId(value);
   if (!id) return null;
 
@@ -14,7 +14,6 @@ export function createHpoLink(value) {
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.title = title;
-  link.setAttribute('aria-label', title);
-  link.textContent = 'HPO ↗';
+  link.textContent = label || id;
   return link;
 }
