@@ -5,6 +5,7 @@ import Legend from 'pedigree/view/legend';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { INVITAE_PALETTE, AUTO_ORDER, normalizeHex } from 'pedigree/model/conditionColors';
 import { mondoId } from 'pedigree/model/conditionIds';
+import { createMondoLink } from 'pedigree/view/ontologyLink';
 import { isCancer } from 'pedigree/model/clinicalData';
 import { translate } from 'pedigree/i18n';
 
@@ -138,11 +139,8 @@ var DisorgerLegend = Class.create(Legend, {
       var code = mondoId(disorderID);
       var info = code && editor.getPedigreeInfo && editor.getPedigreeInfo();
       if (code) {
-        var term = new Element('a', {
-          href: 'https://monarchinitiative.org/' + encodeURIComponent(code),
-          target: '_blank', rel: 'noopener noreferrer', 'class': 'condition-mondo-link'
-        });
-        term.textContent = translate('Open MONDO term') + ': ' + code;
+        var term = createMondoLink(code, translate('Open MONDO term') + ': ' + code);
+        term.classList.add('condition-mondo-link');
         picker.insert(term);
       }
       picker.insert(new Element('div', { 'class': 'condition-color-title' }).update(translate(code ? 'Display name' : 'Name')));
@@ -614,12 +612,25 @@ var DisorgerLegend = Class.create(Legend, {
 
     var item = $super(disorderID, '');
     var label = item.down('.disorder-name');
-    if (label) label.textContent = this.getDisplayName(disorderID) || name;
+    var displayName = this.getDisplayName(disorderID) || name;
+    var link = createMondoLink(disorderID, displayName);
+    if (label && link) {
+      link.classList.add('disorder-name');
+      item.replaceChild(link, label);
+    } else if (label) {
+      label.textContent = displayName;
+    }
     var bubble = item.down('.disorder-color');
     if (bubble) {
       var _this = this;
       bubble.addClassName('editable-color');
-      bubble.title = translate('Click to change the color');
+      bubble.title = translate(link ? 'Click to rename or change the color' : 'Click to change the color');
+      if (link) {
+        // Keep the existing dot as the edit affordance while the name opens MONDO.
+        bubble.setAttribute('tabindex', '0');
+        bubble.setAttribute('role', 'button');
+        bubble.setAttribute('aria-label', bubble.title);
+      }
       var toggle = function (event) {
         event.stop();
         if (_this._picker && _this._pickerID === disorderID) {
@@ -629,8 +640,13 @@ var DisorgerLegend = Class.create(Legend, {
         }
       };
       bubble.observe('click', toggle);
+      if (link) {
+        bubble.observe('keydown', function (event) {
+          if (event.key === 'Enter' || event.key === ' ') toggle(event);
+        });
+      }
       var nameEl = item.down('.disorder-name');
-      if (nameEl) {
+      if (nameEl && !link) {
         nameEl.addClassName('editable-name');
         nameEl.title = translate('Click to rename or change the color');
         nameEl.observe('click', toggle);

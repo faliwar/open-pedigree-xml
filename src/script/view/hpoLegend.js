@@ -1,6 +1,6 @@
 import HPOTerm from 'pedigree/hpoTerm';
 import Legend from 'pedigree/view/legend';
-import { createHpoLink } from 'pedigree/view/hpoLink';
+import { createHpoLink } from 'pedigree/view/ontologyLink';
 
 /**
  * Class responsible for keeping track of HPO terms and their properties, and for

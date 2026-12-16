@@ -1631,14 +1631,14 @@ body,
   margin-bottom: 8px;
 }
 
-a.hpo-term-link:any-link {
+a.ontology-term-link:any-link {
   color: inherit;
   text-decoration: none;
   cursor: pointer !important;
 }
 
-a.hpo-term-link:any-link:hover,
-a.hpo-term-link:any-link:focus-visible {
+a.ontology-term-link:any-link:hover,
+a.ontology-term-link:any-link:focus-visible {
   text-decoration: underline;
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHpoLink } from '../src/script/view/hpoLink.js';
+import { createHpoLink, createMondoLink } from '../src/script/view/ontologyLink.js';
 
 test('coded phenotypes get a safe, localized link to their canonical HPO entry', () => {
   const original = globalThis.document;
@@ -27,6 +27,26 @@ test('coded phenotypes get a safe, localized link to their canonical HPO entry',
     }
     lang = 'en';
     assert.equal(createHpoLink('HP:0001263').title, 'Open HPO term: HP:0001263');
+  } finally {
+    globalThis.document = original;
+  }
+});
+
+test('a MONDO link keeps the display name and uses only a canonical ontology ID in its URL', () => {
+  const original = globalThis.document;
+  globalThis.document = {
+    documentElement: { getAttribute: () => 'en' },
+    createElement: tag => ({ tag })
+  };
+  try {
+    const link = createMondoLink('MONDO__0005277', 'Enxaqueca');
+    assert.equal(link.textContent, 'Enxaqueca');
+    assert.equal(link.href, 'https://monarchinitiative.org/MONDO%3A0005277');
+    assert.equal(link.target, '_blank');
+    assert.equal(link.rel, 'noopener noreferrer');
+    assert.equal(link.title, 'Open MONDO term: MONDO:0005277');
+    assert.equal(createMondoLink('Migraine'), null);
+    assert.equal(createMondoLink('HP:0002076'), null);
   } finally {
     globalThis.document = original;
   }
