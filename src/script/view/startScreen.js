@@ -17,12 +17,12 @@ var store = {
 
 // What's new in this version: [title, description, action]. Update it for each minor release.
 var NEWS = [
-  ['Live variant lookup card', 'Click any genetic variant to fetch ClinVar classification, gold stars, gnomAD allele frequency, REVEL, CADD and AlphaMissense scores, with direct links to ClinVar, gnomAD, Franklin and UCSC.', null],
-  ['Extract results from report text & copy familial variants', 'Paste lab report text to auto-fill gene, variant, zygosity and classification, or copy a variant from any relative in one click.', null],
-  ['Absent (ruled-out) phenotypes', 'Record both present and explicitly excluded HPO phenotypes ("no seizures"), preserved across XML, JSON, FHIR, search and the family summary.', null],
-  ['Cascade testing disease catalog & ACMG v4 calculator', 'Built-in clinical disease/gene presets auto-fill penetrance, inheritance mode and de novo rate, plus a Hardy–Weinberg prevalence-to-carrier-frequency converter.', function() { editor.getCascadeDialog && editor.getCascadeDialog().show(); }],
-  ['Installable mobile app (PWA)', 'Install OPX directly on Android, iOS or desktop for full-screen offline access.', null],
-  ['Descendants on grouped symbols', 'Numbered and "n" sibling group symbols can now have partners, parents and descendants.', null]
+  ['Cytogenetics, ISCN lookup & STR / mtDNA tests', 'Record karyotype, microarray, CNV, STR repeat sizes and mtDNA heteroplasmy, with integrated ISCN region lookup (ClinGen, UCSC, Ensembl) and chromosomal sex discordance alerts.', null],
+  ['Variant grouping, short protein & italic genes', 'Variants in the same gene group onto one line (variant 1 / variant 2), with optional 1-letter protein notation (W402X), compact STR alleles (ATXN3 60/35), summarized negative panels and italicized HGNC symbols.', function() { editor.getLabelOptionsSelector && editor.getLabelOptionsSelector().show(); }],
+  ['Cancer highlighting & separate Cancers legend', 'Switch chart colours and legend between All diagnoses, Cancers only or Hide while keeping diagnoses visible under symbols, or group cancers into a dedicated Cancers legend.', function() { editor.getLabelOptionsSelector && editor.getLabelOptionsSelector().show(); }],
+  ['Ancestry suggestions from biological ancestors', 'One-click suggestions in the person menu offer to import ancestral background recorded on parents, grandparents or earlier biological ancestors.', null],
+  ['GA4GH Pedigree (FHIR R4) & CanRisk checklist', 'HL7 FHIR R4 compliant GA4GH Pedigree export and round-trip import preserving MONDO/OMIM/HPO codes, genetic tests and family structure, plus a pre-export readiness checklist for CanRisk.', function() { editor.getExportSelector && editor.getExportSelector().show(); }],
+  ['Dynamic PDF symbol legend & cleaner layout', 'Optional PDF symbol key explaining only the pedigree symbols used in the chart, alongside fewer relationship line crossings and clearer label backdrops.', function() { editor.getExportSelector && editor.getExportSelector().show(); }]
 ];
 
 var timeAgo = function(savedAt) {

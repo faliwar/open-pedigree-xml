@@ -891,6 +891,19 @@ const translations = {
   , 'Infertility': 'Infertilidade'
   , 'Gestational carrier (S)': 'Gestante de substituição (S)'
   , 'Unknown family history': 'História familiar desconhecida'
+  // What's new in 1.9
+  , 'Cytogenetics, ISCN lookup & STR / mtDNA tests': 'Citogenética, consulta ISCN e testes de STR / mtDNA'
+  , 'Record karyotype, microarray, CNV, STR repeat sizes and mtDNA heteroplasmy, with integrated ISCN region lookup (ClinGen, UCSC, Ensembl) and chromosomal sex discordance alerts.': 'Registre cariótipo, microarray, CNV, repetições STR e heteroplasmia de mtDNA, com consulta integrada de regiões ISCN (ClinGen, UCSC, Ensembl) e alerta de discordância de sexo cromossômico.'
+  , 'Variant grouping, short protein & italic genes': 'Agrupamento de variantes, proteína curta e genes em itálico'
+  , 'Variants in the same gene group onto one line (variant 1 / variant 2), with optional 1-letter protein notation (W402X), compact STR alleles (ATXN3 60/35), summarized negative panels and italicized HGNC symbols.': 'Variantes no mesmo gene são agrupadas em uma linha (variante 1 / variante 2), com opção de proteína em 1 letra (W402X), alelos STR compactos (ATXN3 60/35), resumo de painéis negativos e genes HGNC em itálico.'
+  , 'Cancer highlighting & separate Cancers legend': 'Destaque de cânceres e legenda separada de Cânceres'
+  , 'Switch chart colours and legend between All diagnoses, Cancers only or Hide while keeping diagnoses visible under symbols, or group cancers into a dedicated Cancers legend.': 'Alterne cores e legenda entre Todos os diagnósticos, Apenas cânceres ou Ocultar mantendo diagnósticos abaixo dos símbolos, ou agrupe cânceres em uma legenda própria.'
+  , 'Ancestry suggestions from biological ancestors': 'Sugestão de ancestralidade a partir de ancestrais'
+  , 'One-click suggestions in the person menu offer to import ancestral background recorded on parents, grandparents or earlier biological ancestors.': 'Sugestões em um clique no menu da pessoa permitem importar a ancestralidade registrada nos pais, avós ou ancestrais biológicos anteriores.'
+  , 'GA4GH Pedigree (FHIR R4) & CanRisk checklist': 'GA4GH Pedigree (FHIR R4) e checklist do CanRisk'
+  , 'HL7 FHIR R4 compliant GA4GH Pedigree export and round-trip import preserving MONDO/OMIM/HPO codes, genetic tests and family structure, plus a pre-export readiness checklist for CanRisk.': 'Exportação e reimportação GA4GH Pedigree compatível com HL7 FHIR R4 preservando códigos MONDO/OMIM/HPO, testes genéticos e estrutura familiar, além de checklist pré-exportação no CanRisk.'
+  , 'Dynamic PDF symbol legend & cleaner layout': 'Legenda dinâmica de símbolos no PDF e layout mais limpo'
+  , 'Optional PDF symbol key explaining only the pedigree symbols used in the chart, alongside fewer relationship line crossings and clearer label backdrops.': 'Legenda opcional no PDF explicando apenas os símbolos utilizados no heredograma, além de menos cruzamentos de linhas e rótulos mais legíveis.'
 };
 
 export function getLanguage() {
