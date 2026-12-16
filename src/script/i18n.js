@@ -3,6 +3,16 @@ const translations = {
   'CanRisk export options:': 'Opções da exportação CanRisk:', 'Calculate risk for ': 'Calcular o risco para ',
   'Names are replaced by generation identifiers (I-1, II-3) and dates by age and year of birth, because the file is uploaded to canrisk.org.': 'Os nomes são substituídos pelos identificadores de geração (I-1, II-3) e as datas por idade e ano de nascimento, porque o arquivo é enviado ao canrisk.org.',
   'CanRisk export failed: ': 'Falha na exportação CanRisk: ', 'CanRisk file created with the following notes:': 'Arquivo CanRisk criado com as seguintes observações:',
+  'Before exporting to CanRisk, check these items:': 'Antes de exportar para o CanRisk, confira estes itens:',
+  'Ready for CanRisk export': 'Pronto para exportação CanRisk',
+  'The selected target person cannot be exported (unknown sex, pregnancy, or group of people).': 'A pessoa selecionada para o cálculo não pode ser exportada (sexo desconhecido, gestação ou grupo de pessoas).',
+  'Add current age / birth date for the target person': 'Informe a idade atual / data de nascimento da pessoa-alvo',
+  'Add age at diagnosis for breast, ovarian, prostate or pancreatic cancer': 'Informe a idade ao diagnóstico para câncer de mama, ovário, próstata ou pâncreas',
+  'Add breast tumor receptors (ER, PR, HER2) in Clinical details': 'Informe os receptores do tumor de mama (ER, PR, HER2) em Detalhes clínicos',
+  'Add birth date / age (or age at death) for relatives': 'Informe a data de nascimento / idade (ou idade no óbito) dos familiares',
+  'Assign sex (M/F) or these individuals will be omitted': 'Defina o sexo (M/F) ou estas pessoas serão omitidas',
+  'Also consider recording Ashkenazi Jewish ancestry and genetic test results (BRCA1/2, PALB2, ATM, CHEK2, etc.) before exporting. Lifestyle/reproductive factors (menarche, BMI, mammographic density, PRS) can be added on canrisk.org.': 'Considere também registrar ancestralidade judaica asquenaze e resultados de testes genéticos (BRCA1/2, PALB2, ATM, CHEK2 etc.) antes de exportar. Fatores de risco (menarca, IMC, densidade mamária, PRS) podem ser adicionados no canrisk.org.',
+  'Lifestyle and reproductive risk factors (menarche, BMI, mammographic density, PRS) can be completed after upload on canrisk.org.': 'Fatores de risco de estilo de vida e reprodutivos (menarca, IMC, densidade mamária, PRS) podem ser completados após o envio no canrisk.org.',
   'The person chosen for the risk calculation cannot be exported (unknown sex, pregnancy or group).': 'A pessoa escolhida para o cálculo de risco não pode ser exportada (sexo desconhecido, gestação ou grupo).',
   ' unrecorded parent(s) added as "dummy" (CanRisk needs both parents or none).': ' genitor(es) não registrado(s) adicionado(s) como "dummy" (o CanRisk exige os dois pais ou nenhum).',
   ': not one of the cancers used by CanRisk (breast, ovarian, prostate, pancreatic); not exported.': ': não é um dos cânceres usados pelo CanRisk (mama, ovário, próstata, pâncreas); não exportado.',
@@ -76,10 +86,17 @@ const translations = {
   'gnomAD AF': 'Frequência gnomAD', 'In silico': 'Preditores in silico',
   'Conditions': 'Condições', 'Apply ClinVar data to test': 'Aplicar dados do ClinVar ao teste',
   'Show under each person': 'Mostrar abaixo de cada pessoa', 'Chart': 'Heredograma', 'Diagnoses': 'Diagnósticos',
+  'Cancers': 'Cânceres',
+  'Hide': 'Ocultar',
+  'All diagnoses': 'Todos os diagnósticos',
+  'Cancers only': 'Apenas cânceres',
+  'Choose which diagnoses colour the symbols and appear in the legend.': 'Escolha quais diagnósticos colorem os símbolos e aparecem na legenda.',
   'Phenotypes (HPO)': 'Fenótipos (HPO)', 'Genetic tests': 'Testes genéticos', 'Comments': 'Comentários',
   'Candidate genes (old files)': 'Genes candidatos (arquivos antigos)', 'Category symbols': 'Símbolos de categoria',
   'Colour by disorder': 'Colorir por condição',
   'Fill the symbol of affected people with the disorder colour, and show the disorders legend.': 'Preenche o símbolo das pessoas afetadas com a cor da condição e mostra a legenda de condições.',
+  'Group cancers in legend': 'Agrupar cânceres na legenda',
+  'Show cancer conditions in a separate "Cancers" section in the legend (and in SVG/PNG/PDF exports).': 'Exibir condições oncológicas em uma seção separada "Cânceres" na legenda (e nas exportações SVG/PNG/PDF).',
   'Colour by gene': 'Colorir por gene', 'Numbering (I-1, II-3)': 'Numeração (I-1, II-3)',
   "Choose how much of each individual's name to display on the pedigree chart.": 'Escolha quanto do nome de cada pessoa exibir no heredograma.',
   'Colour Individuals by Gene': 'Colorir pessoas por gene',
@@ -278,6 +295,8 @@ const translations = {
   'A person cannot be their own ancestor': 'Uma pessoa não pode ser ancestral de si mesma',
   'A person can only have one set of parents': 'Uma pessoa só pode ter um par de pais',
   'Unsupported pedigree: some components of the imported pedigree are disconnected from each other': 'Heredograma não suportado: algumas partes do heredograma importado estão desconectadas entre si',
+  'Error importing pedigree: ': 'Erro ao importar o heredograma: ',
+  'The FHIR pedigree contains a disconnected component. Check the family links or export the original pedigree again with the updated OPX.': 'O heredograma FHIR contém um grupo desconectado. Confira os vínculos familiares ou exporte novamente o heredograma original com o OPX atualizado.',
   // Family history summary
   'Family history summary': 'Resumo da história familiar', 'Language': 'Idioma', 'Copy': 'Copiar',
   'All blood relatives': 'Todos os parentes consanguíneos',
@@ -872,6 +891,19 @@ const translations = {
   , 'Infertility': 'Infertilidade'
   , 'Gestational carrier (S)': 'Gestante de substituição (S)'
   , 'Unknown family history': 'História familiar desconhecida'
+  // What's new in 1.9
+  , 'Cytogenetics, ISCN lookup & STR / mtDNA tests': 'Citogenética, consulta ISCN e testes de STR / mtDNA'
+  , 'Record karyotype, microarray, CNV, STR repeat sizes and mtDNA heteroplasmy, with integrated ISCN region lookup (ClinGen, UCSC, Ensembl) and chromosomal sex discordance alerts.': 'Registre cariótipo, microarray, CNV, repetições STR e heteroplasmia de mtDNA, com consulta integrada de regiões ISCN (ClinGen, UCSC, Ensembl) e alerta de discordância de sexo cromossômico.'
+  , 'Variant grouping, short protein & italic genes': 'Agrupamento de variantes, proteína curta e genes em itálico'
+  , 'Variants in the same gene group onto one line (variant 1 / variant 2), with optional 1-letter protein notation (W402X), compact STR alleles (ATXN3 60/35), summarized negative panels and italicized HGNC symbols.': 'Variantes no mesmo gene são agrupadas em uma linha (variante 1 / variante 2), com opção de proteína em 1 letra (W402X), alelos STR compactos (ATXN3 60/35), resumo de painéis negativos e genes HGNC em itálico.'
+  , 'Cancer highlighting & separate Cancers legend': 'Destaque de cânceres e legenda separada de Cânceres'
+  , 'Switch chart colours and legend between All diagnoses, Cancers only or Hide while keeping diagnoses visible under symbols, or group cancers into a dedicated Cancers legend.': 'Alterne cores e legenda entre Todos os diagnósticos, Apenas cânceres ou Ocultar mantendo diagnósticos abaixo dos símbolos, ou agrupe cânceres em uma legenda própria.'
+  , 'Ancestry suggestions from biological ancestors': 'Sugestão de ancestralidade a partir de ancestrais'
+  , 'One-click suggestions in the person menu offer to import ancestral background recorded on parents, grandparents or earlier biological ancestors.': 'Sugestões em um clique no menu da pessoa permitem importar a ancestralidade registrada nos pais, avós ou ancestrais biológicos anteriores.'
+  , 'GA4GH Pedigree (FHIR R4) & CanRisk checklist': 'GA4GH Pedigree (FHIR R4) e checklist do CanRisk'
+  , 'HL7 FHIR R4 compliant GA4GH Pedigree export and round-trip import preserving MONDO/OMIM/HPO codes, genetic tests and family structure, plus a pre-export readiness checklist for CanRisk.': 'Exportação e reimportação GA4GH Pedigree compatível com HL7 FHIR R4 preservando códigos MONDO/OMIM/HPO, testes genéticos e estrutura familiar, além de checklist pré-exportação no CanRisk.'
+  , 'Dynamic PDF symbol legend & cleaner layout': 'Legenda dinâmica de símbolos no PDF e layout mais limpo'
+  , 'Optional PDF symbol key explaining only the pedigree symbols used in the chart, alongside fewer relationship line crossings and clearer label backdrops.': 'Legenda opcional no PDF explicando apenas os símbolos utilizados no heredograma, além de menos cruzamentos de linhas e rótulos mais legíveis.'
 };
 
 export function getLanguage() {

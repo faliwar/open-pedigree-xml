@@ -925,9 +925,13 @@ var Person = Class.create(AbstractPerson, {
   getAllNodeColors: function () {
     var result = [];
     var disorderLegend = editor.getDisorderLegend();
-    if (!disorderLegend.isEnabled || disorderLegend.isEnabled()) { // colouring by disorder can be turned off in Labels
+    if (!disorderLegend.isEnabled || disorderLegend.isEnabled()) { // colouring by disorder can be turned off or limited to cancers in Labels
       for (var i = 0; i < this.getDisorders().length; i++) {
-        result.push(disorderLegend.getObjectColor(this.getDisorders()[i]));
+        var dId = this.getDisorders()[i];
+        if (disorderLegend.isDisorderVisible && !disorderLegend.isDisorderVisible(dId)) {
+          continue;
+        }
+        result.push(disorderLegend.getObjectColor(dId));
       }
     }
     var geneLegend = editor.getGeneLegend();
@@ -1679,7 +1683,11 @@ var Person = Class.create(AbstractPerson, {
         this.setBirthDate(info.dob);
       }
       if (info.disorders) {
-        this.setDisorders(info.disorders);
+        // Use the saved name immediately, including when OLS is offline.
+        this.setDisorders(info.disorders.map(function(id) {
+          var detail = info.disorderDetails && info.disorderDetails[id];
+          return detail && detail.ontologyLabel ? new Disorder(id, detail.ontologyLabel) : id;
+        }));
       }
       if (info.hpoTerms) {
         this.setHPO(info.hpoTerms);

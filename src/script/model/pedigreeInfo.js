@@ -1,3 +1,4 @@
+import { xmlConditionKey } from 'pedigree/model/conditionIds';
 import Disorder from 'pedigree/disorder';
 import { INVITAE_PALETTE, normalizeHex } from 'pedigree/model/conditionColors';
 
@@ -252,7 +253,7 @@ var infoFromInvitaeXML = function(xmlText) {
     var condEls = tree.querySelectorAll(':scope > indi > conditions > condition');
     var colourOwner = {};
     for (var c = 0; c < condEls.length; c++) {
-      var cTitle = condEls[c].getAttribute('title') || condEls[c].getAttribute('code');
+      var cTitle = xmlConditionKey(condEls[c]);
       if (!cTitle) continue;
       var cId = Disorder.sanitizeID(cTitle);
       if (data.conditionColors.hasOwnProperty(cId)) continue;

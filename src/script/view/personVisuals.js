@@ -964,8 +964,8 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
 
-    var names = [];
-    var nameIds = [];
+    var seenNames = [];
+    var items = [];
     for (var i = 0; i < disorders.length; i++) {
       var dId = disorders[i];
       var disorder = editor.getDisorderLegend ? editor.getDisorderLegend().getDisorder(dId) : null;
@@ -973,23 +973,23 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       if (name === 'affected') {
         name = 'Affected';
       }
-      if (name && names.indexOf(name) === -1) {
-        names.push(name);
-        nameIds.push(dId);
+      if (name && seenNames.indexOf(name) === -1) {
+        seenNames.push(name);
+        items.push({ id: dId, name: name });
       }
     }
 
-    if (names.length === 0) {
+    if (items.length === 0) {
       this.drawLabels();
       return;
     }
 
     var prefix = PedigreeEditorParameters.attributes.showLabelPrefixes ? '\u2B22\u00A0' : '';
     var formattedLines = [];
-    for (var j = 0; j < names.length; j++) {
+    for (var j = 0; j < items.length; j++) {
       // standard notation: age at diagnosis after the condition, e.g. "Breast cancer dx 51y"
-      var detail = person.getDisorderDetail ? person.getDisorderDetail(nameIds[j]) : null;
-      var line = prefix + names[j] + (detail && detail.atdiag ? ' dx ' + compactAge(detail.atdiag) : '');
+      var detail = person.getDisorderDetail ? person.getDisorderDetail(items[j].id) : null;
+      var line = prefix + items[j].name + (detail && detail.atdiag ? ' dx ' + compactAge(detail.atdiag) : '');
       formattedLines.push(this._wrapText(line, 20));
     }
     var text = formattedLines.join('\n');
@@ -1273,19 +1273,20 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
 
     if (hasLabels) {
       if (!this._labelsBox) {
-        this._labelsBox = editor.getPaper().rect(0, 0, 10, 10).attr({
-          fill: '#FFFFFF',
-          'fill-opacity': 0.75,
+        this._labelsBox = editor.getPaper().rect(0, 0, 10, 10, 4).attr({
+          fill: '#F0F0F0',
+          'fill-opacity': 0.92,
           stroke: 'none'
         });
         if (this._labelsBox.node) {
           this._labelsBox.node.style.pointerEvents = 'none';
+          this._labelsBox.node.setAttribute('data-opx-label-bg', '1');
         }
       }
       this._labelsBox.attr({
-        x: minX - 4,
+        x: minX - 5,
         y: minY - 2,
-        width: Math.max(0, (maxX - minX) + 8),
+        width: Math.max(0, (maxX - minX) + 10),
         height: Math.max(0, (maxY - minY) + 4)
       });
       this._labelsBox.oy = (this._labelsBox.attr('y') - selectionOffset);

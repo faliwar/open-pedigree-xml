@@ -322,4 +322,223 @@ var exportAsCanRisk = function(options) {
   return { text: lines.join('\n') + '\n', warnings: warnings, count: rows.length };
 };
 
-export { exportAsCanRisk, COLUMNS as CANRISK_COLUMNS };
+/**
+ * Inspects the current pedigree before exporting to CanRisk (BOADICEA v4) and returns
+ * actionable items to complete for an accurate risk calculation.
+ *
+ * @param {Object} [options] { targetId }
+ * @return {{ targetLabel: String, items: Array<{ severity: 'error'|'warn'|'info', key: String, text: String, people?: Array<String> }> }}
+ */
+var checkCanRiskReadiness = function(options) {
+  options = options || {};
+  var graph = editor.getGraph();
+  var numbering = computeStandardNumbering(editor);
+  var targetId = (options.targetId !== undefined && options.targetId !== null) ? options.targetId : graph.getProbandId();
+  var items = [];
+
+  var labelOf = function(id) {
+    var node = editor.getNode(id);
+    var std = numbering.byId[id] ? numbering.byId[id].label : '';
+    var name = node && node.getName ? node.getName() : '';
+    return std || name || ('#' + id);
+  };
+
+  var formatPeople = function(list) {
+    if (!list.length) return '';
+    if (list.length <= 5) return list.join(', ');
+    return list.slice(0, 5).join(', ') + ' (+' + (list.length - 5) + ')';
+  };
+
+  var included = {};
+  for (var id = 0; id <= graph.getMaxNodeId(); id++) {
+    if (!graph.isPerson(id)) continue;
+    var props = graph.getProperties(id) || {};
+    if (props.isPlaceholder || props.isVirtualDummyChild) continue;
+    var node = editor.getNode(id);
+    if (!node) continue;
+    if (props.numPersons && props.numPersons > 1) continue;
+    var state = node.getLifeStatus ? node.getLifeStatus() : 'alive';
+    if (EXCLUDED_STATES[state]) continue;
+    included[id] = true;
+  }
+
+  var roleSex = {};
+  Object.keys(included).forEach(function(k) {
+    var slots = getParentSlots(graph, parseInt(k, 10));
+    if (slots.f !== null) roleSex[slots.f] = roleSex[slots.f] || 'M';
+    if (slots.m !== null) roleSex[slots.m] = roleSex[slots.m] || 'F';
+  });
+
+  var unknownSexPeople = [];
+  Object.keys(included).forEach(function(k) {
+    var pid = parseInt(k, 10);
+    var g = graph.getGender(pid);
+    if (g === 'M' || g === 'F') return;
+    var partners = [];
+    try { partners = graph.DG.GG.getAllPartners(pid); } catch (e) {}
+    var partnerSex = partners.map(function(p) { return graph.getGender(p); }).filter(function(s) { return s === 'M' || s === 'F'; })[0];
+    var inferred = roleSex[pid] || (partnerSex ? (partnerSex === 'M' ? 'F' : 'M') : null);
+    if (!inferred) {
+      delete included[pid];
+      if (!graph.isVirtualParent(pid)) unknownSexPeople.push(labelOf(pid));
+    }
+  });
+
+  var targetLabel = labelOf(targetId);
+  if (!included[targetId]) {
+    items.push({
+      severity: 'error',
+      key: 'target_unexportable',
+      text: 'The selected target person cannot be exported (unknown sex, pregnancy, or group of people).'
+    });
+    return { targetLabel: targetLabel, items: items };
+  }
+
+  var missingTargetAge = false;
+  var missingRelativeAges = [];
+  var missingCancerAges = [];
+  var missingBreastReceptors = [];
+  var hasCanRiskGeneTest = false;
+  var hasAshkenazi = false;
+  var allGenes = GENES.concat(['HOXB13']);
+
+  var order = Object.keys(included).map(function(k) { return parseInt(k, 10); });
+  order.sort(function(a, b) {
+    var na = numbering.byId[a] || { generation: 99, index: a }, nb = numbering.byId[b] || { generation: 99, index: b };
+    return (na.generation - nb.generation) || (na.index - nb.index);
+  });
+
+  order.forEach(function(pid) {
+    if (graph.isVirtualParent(pid)) return;
+    var node = editor.getNode(pid);
+    if (!node) return;
+    var lbl = labelOf(pid);
+
+    var dead = node.getLifeStatus && node.getLifeStatus() === 'deceased';
+    var dob = node.getBirthDate && node.getBirthDate();
+    var dod = node.getDeathDate && node.getDeathDate();
+    var hasDob = !!(dob && dob.getFullYear);
+    var hasAge = false;
+    if (dead) {
+      var aad = parseAge(node.getAgeAtDeath ? node.getAgeAtDeath() : '');
+      hasAge = aad !== null || (hasDob && !!(dod && dod.getFullYear));
+    } else {
+      hasAge = hasDob;
+    }
+
+    if (!hasAge) {
+      if (pid === targetId) missingTargetAge = true;
+      else missingRelativeAges.push(lbl);
+    }
+
+    if (node.getAshkenazi && node.getAshkenazi()) {
+      hasAshkenazi = true;
+    }
+
+    var tests = (node.getGeneticTests && node.getGeneticTests()) || [];
+    for (var ti = 0; ti < tests.length; ti++) {
+      if (allGenes.indexOf(tests[ti].gene) !== -1 && tests[ti].testType !== 'cytogenetics') {
+        var tr = testResult(tests[ti]);
+        if (tr === 'positive' || tr === 'negative') {
+          hasCanRiskGeneTest = true;
+          break;
+        }
+      }
+    }
+
+    var personMissingCancerAge = false;
+    var hasBreastCancer = false;
+    var hasBreastReceptors = false;
+    (node.getDisorders && node.getDisorders() || []).forEach(function(d) {
+      if (d === 'affected') return;
+      var name = disorderName(d);
+      if (IN_SITU.test(name)) return;
+      var type = null;
+      for (var i = 0; i < CANCER_TYPES.length; i++) {
+        if (CANCER_TYPES[i].pattern.test(name)) { type = CANCER_TYPES[i]; break; }
+      }
+      if (!type) return;
+      var detail = node.getDisorderDetail ? node.getDisorderDetail(d) : null;
+      var dxAge = detail ? (parseAge(detail.atdiag) !== null ? parseAge(detail.atdiag) : parseAge(detail.onset)) : null;
+      if (dxAge === null) {
+        personMissingCancerAge = true;
+      }
+      if (type.column === 'BC1') {
+        hasBreastCancer = true;
+        var fields = (detail && detail.fields) || [];
+        for (var fi = 0; fi < fields.length; fi++) {
+          var fn = String(fields[fi].name || '').toLowerCase();
+          if ((fn === 'er' || fn === 'pr' || fn === 'her2') && receptor(fields[fi].value) !== '0') {
+            hasBreastReceptors = true;
+            break;
+          }
+        }
+      }
+    });
+    if (personMissingCancerAge) missingCancerAges.push(lbl);
+    if (hasBreastCancer && !hasBreastReceptors) missingBreastReceptors.push(lbl);
+  });
+
+  if (missingTargetAge) {
+    items.push({
+      severity: 'error',
+      key: 'target_missing_age',
+      text: 'Add current age / birth date for the target person',
+      detail: targetLabel
+    });
+  }
+  if (missingCancerAges.length) {
+    items.push({
+      severity: 'warn',
+      key: 'missing_cancer_age',
+      text: 'Add age at diagnosis for breast, ovarian, prostate or pancreatic cancer',
+      detail: formatPeople(missingCancerAges),
+      people: missingCancerAges
+    });
+  }
+  if (missingBreastReceptors.length) {
+    items.push({
+      severity: 'warn',
+      key: 'missing_breast_receptors',
+      text: 'Add breast tumor receptors (ER, PR, HER2) in Clinical details',
+      detail: formatPeople(missingBreastReceptors),
+      people: missingBreastReceptors
+    });
+  }
+  if (missingRelativeAges.length) {
+    items.push({
+      severity: 'warn',
+      key: 'missing_relative_ages',
+      text: 'Add birth date / age (or age at death) for relatives',
+      detail: formatPeople(missingRelativeAges),
+      people: missingRelativeAges
+    });
+  }
+  if (unknownSexPeople.length) {
+    items.push({
+      severity: 'warn',
+      key: 'unknown_sex',
+      text: 'Assign sex (M/F) or these individuals will be omitted',
+      detail: formatPeople(unknownSexPeople),
+      people: unknownSexPeople
+    });
+  }
+
+  if (!hasAshkenazi || !hasCanRiskGeneTest) {
+    items.push({
+      severity: 'info',
+      key: 'optional_data_reminder',
+      text: 'Also consider recording Ashkenazi Jewish ancestry and genetic test results (BRCA1/2, PALB2, ATM, CHEK2, etc.) before exporting. Lifestyle/reproductive factors (menarche, BMI, mammographic density, PRS) can be added on canrisk.org.'
+    });
+  } else {
+    items.push({
+      severity: 'info',
+      key: 'canrisk_site_reminder',
+      text: 'Lifestyle and reproductive risk factors (menarche, BMI, mammographic density, PRS) can be completed after upload on canrisk.org.'
+    });
+  }
+
+  return { targetLabel: targetLabel, items: items };
+};
+
+export { exportAsCanRisk, checkCanRiskReadiness, COLUMNS as CANRISK_COLUMNS };
