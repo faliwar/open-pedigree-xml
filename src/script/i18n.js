@@ -219,6 +219,7 @@ const translations = {
   'Draft saved in this browser': 'Rascunho salvo neste navegador', 'A reload or a closed tab no longer loses your work.': 'Recarregar a página ou fechar a aba não perde mais o trabalho.',
   // HPO checklist by diagnosis
   'HPO checklist': 'Checklist de HPO',
+  'HPO checklist (under the mouse, or the proband)': 'Checklist de HPO (pessoa sob o mouse ou probando)',
   'Review findings for a diagnosis without assigning it to this person. The list does not confirm or rule out a diagnosis.': 'Revise achados associados a um diagnóstico sem atribuí-lo a esta pessoa. A lista não confirma nem exclui um diagnóstico.',
   'Person to review': 'Pessoa a avaliar',
   'Reference diagnosis (MONDO)': 'Diagnóstico de referência (MONDO)',

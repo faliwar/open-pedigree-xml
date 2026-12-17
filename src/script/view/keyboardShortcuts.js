@@ -51,7 +51,7 @@ var SHORTCUT_GROUPS = [
       ['L', 'Labels'],
       ['H', 'Modification history'],
       ['K', 'Cascade testing'],
-      ['V', 'HPO checklist'],
+      ['V', 'HPO checklist (under the mouse, or the proband)'],
       ['N', 'Add note on chart'],
       ['Y', 'Family history summary'],
       ['/ / ' + MOD + '+F', 'Find people'],
@@ -205,7 +205,7 @@ var KeyboardShortcuts = Class.create({
       l: function() { editor.getLabelOptionsSelector().show(); },
       h: function() { editor.getHistory().show(); },
       k: function() { editor.getCascadeTestingDialog().show(); },
-      v: function() { showPhenotypeChecklist(editor); },
+      v: this._openPhenotypeChecklist,
       n: function() { editor.getAnnotationLayer().addNote(); },
       y: function() { editor.getFamilySummaryDialog().show(); }
     };
@@ -384,6 +384,22 @@ var KeyboardShortcuts = Class.create({
     if (!this._personOnly(node)) return;
     this._closeMenus();
     editor.getClinicalDetailsDialog().show(node);
+  },
+
+  _openPhenotypeChecklist: function() {
+    var hoverbox = AbstractHoverbox.activeHoverbox;
+    // A pinned hoverbox can remain active when the cursor has moved away.
+    // The draggable symbol is one of the front elements, above the hover mask.
+    var person = null;
+    if (hoverbox) {
+      hoverbox.getFrontElements().forEach(function(el) {
+        if (el.node && el.node.matches(':hover')) {
+          person = hoverbox.getNode();
+          return false;
+        }
+      });
+    }
+    showPhenotypeChecklist(editor, this._isPerson(person) ? person.getID() : undefined);
   },
 
   _openMenu: function() {

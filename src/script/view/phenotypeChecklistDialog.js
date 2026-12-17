@@ -60,7 +60,7 @@ function records(ed) {
   return { people: people, diseases: diseases, graph: graph };
 }
 
-export function showPhenotypeChecklist(ed) {
+export function showPhenotypeChecklist(ed, personId) {
   if (currentDialog) return;
   var data = records(ed);
   var content = element('div', 'opx-hpo-checklist');
@@ -69,8 +69,8 @@ export function showPhenotypeChecklist(ed) {
   var controls = element('div', 'opx-hpo-checklist-controls');
   var personSelect = element('select', 'opx-hpo-person');
   data.people.forEach(function(entry, id) { option(personSelect, String(id), entry.label); });
-  var proband = String(data.graph.getProbandId());
-  if (data.people.has(Number(proband))) personSelect.value = proband;
+  var initialPerson = data.people.has(personId) ? personId : data.graph.getProbandId();
+  if (data.people.has(initialPerson)) personSelect.value = String(initialPerson);
   field(controls, 'Person to review', personSelect);
   var diseaseSelect = element('select', 'opx-hpo-disease');
   [...data.diseases.entries()].sort(function(a, b) { return a[1].localeCompare(b[1]); })
