@@ -46,6 +46,17 @@ var HPOLegend = Class.create( Legend, {
     return this._termCache[hpoID];
   },
 
+  /** Cache the public label supplied with an annotation, without another lookup. */
+  rememberTerm: function(id, label) {
+    id = HPOTerm.sanitizeID(id);
+    if (!this._termCache.hasOwnProperty(id)) {
+      this._termCache[id] = new HPOTerm(id, label);
+    } else if (this._termCache[id].getName() === 'loading...') {
+      this._termCache[id]._name = label;
+      this._updateTermName(id);
+    }
+  },
+
   /**
      * Retrieve the color associated with the given object
      *

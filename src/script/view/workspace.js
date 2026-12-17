@@ -450,6 +450,7 @@ var Workspace = Class.create({
           { key : 'add-note',  label : translate('Add note on chart'), icon : 'sticky-note'},
           { key : 'history',   label : translate('History'),   icon : 'history'},
           { key : 'cascade',   label : translate('Cascade testing'), icon : 'project-diagram'},
+          { key : 'hpo-checklist', label : translate('HPO checklist'), icon : 'clipboard-list'},
           { key : 'family-summary', label : translate('Family history summary'), icon : 'file-medical-alt'},
           { key : 'split-merge', label : translate('Split or merge pedigrees'), icon : 'object-group'},
           { key : 'copy-image', label : translate('Copy as image'), icon : 'image'},

@@ -6826,3 +6826,30 @@ textarea.pedigree-info-input {
   color: #64748B;
   font-style: italic;
 }
+
+/* Phenotype checklist: the same compact dialog on desktop and mobile. */
+.msdialog-box.opx-hpo-checklist-modal,
+.xdialog-box.opx-hpo-checklist-modal {
+  width: 620px !important;
+  max-width: 94vw !important;
+}
+.opx-hpo-checklist { color: #1e293b; text-align: left; font-size: 13px; }
+.opx-hpo-checklist [hidden] { display: none !important; }
+.opx-hpo-checklist-note { color: #475569; line-height: 1.4; margin: 6px 0 10px; }
+.opx-hpo-checklist-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opx-hpo-checklist-field { display: grid; gap: 4px; min-width: 0; }
+.opx-hpo-checklist select, .opx-hpo-checklist input[type="search"] {
+  box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px;
+  padding: 4px 6px; border: 1px solid #94a3b8; border-radius: 4px; background: #fff; color: #1e293b;
+}
+.opx-hpo-checklist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
+.opx-hpo-checklist-actions small, .opx-hpo-checklist-row small { color: #475569; }
+.opx-hpo-checklist-rows { overflow: auto; max-height: 34vh; max-height: 34dvh; overscroll-behavior: contain; margin-top: 6px; }
+.opx-hpo-checklist-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 35%); align-items: center;
+  gap: 8px; padding: 4px 2px; min-height: 40px; overflow-wrap: anywhere; border-bottom: 1px solid #e2e8f0;
+}
+.opx-hpo-checklist-row small { display: block; }
+@media (max-width: 520px) {
+  .opx-hpo-checklist-controls { grid-template-columns: minmax(0, 1fr); }
+}

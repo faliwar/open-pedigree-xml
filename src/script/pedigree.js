@@ -21,6 +21,7 @@ import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import DefaultFhirTerminologyHelper from 'pedigree/DefaultFhirTerminologyHelper';
 import PedigreeOverlay from 'pedigree/view/pedigreeOverlay';
 import CascadeTestingDialog from 'pedigree/view/cascadeTestingDialog';
+import { showPhenotypeChecklist } from 'pedigree/view/phenotypeChecklistDialog';
 import SearchPanel from 'pedigree/view/searchPanel';
 import ModificationHistory from 'pedigree/view/modificationHistory';
 import KeyboardShortcuts from 'pedigree/view/keyboardShortcuts';
@@ -177,6 +178,11 @@ var PedigreeEditor = Class.create({
     var cascadeButton = $('action-cascade');
     cascadeButton && cascadeButton.on('click', function (event) {
       editor.getCascadeTestingDialog().show();
+    });
+
+    var hpoChecklistButton = $('action-hpo-checklist');
+    hpoChecklistButton && hpoChecklistButton.on('click', function () {
+      showPhenotypeChecklist(editor);
     });
 
     var infoButton = $('action-pedigree-info');
