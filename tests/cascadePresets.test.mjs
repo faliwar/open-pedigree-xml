@@ -114,7 +114,7 @@ test('ACMG v4 / Hardy-Weinberg population carrier frequency and max credible AF 
 });
 
 
-test('legacy v1 JSON retains numeric strings, false flags, zero overrides, and ignored metadata', () => {
+test('legacy v1 JSON preserves the original data and applies textual penetrance as a number', () => {
   const file = {
     format: 'open-pedigree-x/cascade-model',
     version: 1,
@@ -134,7 +134,7 @@ test('legacy v1 JSON retains numeric strings, false flags, zero overrides, and i
   assert.equal(result.indexGenotype, 'het');
   assert.equal(result.carrierFreqN, 100);
   assert.deepEqual(result.model, {
-    penetrance: '72',
+    penetrance: 72,
     unrecordedUnaffected: false,
     onsetFrom: 0,
     onsetTo: 65,
@@ -153,4 +153,35 @@ test('legacy files without version, model or condition list retain defaults', ()
     ascertainment: false,
     unmatched: []
   });
+});
+
+test('resolves textual penetrance for single and multiple conditions without changing the preset', () => {
+  const preset = {
+    mode: 'XLD',
+    model: { penetrance: '80', femalePen: '60.5' },
+    conditions: [
+      { name: 'Condition one', penetrance: '0', femalePen: ' 37,5 ' },
+      { name: 'Condition two', penetrance: '42.25', femalePen: '100' }
+    ]
+  };
+  const first = { id: 'one', name: 'Condition one' };
+  const second = { id: 'two', name: 'Condition two' };
+  const single = resolvePreset(preset, [first]).model;
+  assert.equal(single.penetrance, 0);
+  assert.equal(single.femalePen, 37.5);
+  const multiple = resolvePreset(preset, [first, second]).model;
+  assert.equal(multiple.penetrance, 80);
+  assert.equal(multiple.femalePen, 60.5);
+  assert.deepEqual(multiple.conditionParams, {
+    one: { penetrance: 0, femalePen: 37.5 },
+    two: { penetrance: 42.25, femalePen: 100 }
+  });
+  assert.equal(preset.conditions[0].femalePen, ' 37,5 ');
+});
+
+test('does not coerce malformed or out-of-range penetrance text into a number', () => {
+  for (const input of ['', '   ', '-1', '100,01', '0x64', 'Infinity', '70abc', '2e1']) {
+    assert.equal(resolvePreset({ mode: 'AD', model: { penetrance: input } }).model.penetrance, input);
+  }
+  assert.equal(resolvePreset({ mode: 'AD', model: { penetrance: 73 } }).model.penetrance, 73);
 });

@@ -165,6 +165,19 @@ var parsePreset = function(text: unknown): PresetParseResult {
   return problems.length ? { problems: problems } : { preset: p as ImportedCascadePreset };
 };
 
+// Older JSON can store a percentage as text. Convert only unambiguous values in
+// the percentage range; leave other fields and the imported file itself untouched.
+function normalizePresetPenetrance(params: { penetrance?: unknown; femalePen?: unknown }): void {
+  for (const key of ['penetrance', 'femalePen'] as const) {
+    const input = params[key];
+    if (typeof input !== 'string') continue;
+    const text = input.trim();
+    if (!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text)) continue;
+    const percent = Number(text.replace(',', '.'));
+    if (Number.isFinite(percent) && percent >= 0 && percent <= 100) params[key] = percent;
+  }
+}
+
 /**
  * Applies a model to the disorders of the current pedigree.
  * @param {Object} p model
@@ -217,9 +230,11 @@ var resolvePreset = function<Id extends ConditionId>(p: PresetForResolution, dis
     }
     if (matched.indexOf(id) === -1) matched.push(id);
     var own = pickKeys(c, CONDITION_KEYS);
+    normalizePresetPenetrance(own);
     if (Object.keys(own).length) conditionParams[id] = own;
   });
   var model = pickKeys((p.model || {}) as JsonRecord, MODEL_KEYS);
+  normalizePresetPenetrance(model);
   // When only one condition of a multi-condition preset is present in the pedigree (e.g. only
   // Ovarian cancer in a BRCA1 family), copy its specific parameters into the single-condition
   // model fields so the single-condition UI and risk engine use them directly.
