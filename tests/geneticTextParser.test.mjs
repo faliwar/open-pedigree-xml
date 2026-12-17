@@ -1,7 +1,7 @@
 // Free-text genetic results (lab reports, notes in the medical record) split into test fields.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseGeneticText } from '../src/script/model/geneticTextParser.js';
+import { parseGeneticText } from '../src/script/model/geneticTextParser.ts';
 
 const pick = (t) => ({ gene: t.gene, variant: t.variant, protein: t.protein, zygosity: t.zygosity, classification: t.classification });
 

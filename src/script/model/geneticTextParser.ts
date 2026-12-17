@@ -6,7 +6,7 @@
  *
  *   "BRCA2 NM_000059.4:c.5946del p.(Ser1982Argfs*22) em heterozigose, patogênica (Fleury, 12/03/2023)"
  *   → { gene: 'BRCA2', variant: 'c.5946del', protein: 'p.(Ser1982Argfs*22)', zygosity: 'het',
- *       classification: 'P', lab: 'Fleury', date: '2023-03-12', comment: 'NM_000059.4' }
+ *       classification: 'P', lab: 'Fleury', date: '2023-03-12', transcript: 'NM_000059.4' }
  *
  * Several variants in the same text give several results. Each variant takes the gene written
  * nearest before it (or right after it), and the zygosity, classification and so on written between
@@ -16,6 +16,25 @@
  *
  * Nothing is looked up: the fields are only filled from the text, to be checked by the user.
  */
+
+import type { GeneticTest } from 'pedigree/model/types';
+
+interface TextSpan {
+  index: number;
+  end: number;
+}
+interface GeneToken extends TextSpan {
+  symbol: string;
+}
+type ParsedVariant = TextSpan & (
+  | { kind: 'c' | 'cnv' | 'rs'; variant: string }
+  | { kind: 'p'; variant: ''; protein: string }
+);
+type MatchPattern<Code extends string> = readonly [code: Code, pattern: RegExp];
+type VariantClass = 'LP' | 'P' | 'VUS' | 'LB' | 'B';
+type RepeatClass = 'PRE' | 'INT' | 'P' | 'NEG';
+type Zygosity = 'hemi' | 'hom' | 'het';
+type PositionRange = [start: number, end: number];
 
 // Words in capitals that are not gene symbols (methods, classes, units, words of reports)
 var NOT_GENES = ('DNA RNA CDNA MRNA VUS VSI CNV CNVS SNV SNVS INDEL MLPA PCR QPCR NGS WES WGS HGVS ACMG AMP CAP ' +
@@ -28,7 +47,7 @@ var NOT_GENES = ('DNA RNA CDNA MRNA VUS VSI CNV CNVS SNV SNVS INDEL MLPA PCR QPC
   'CMA CGH FISH ISCN ROH UPD AOH LOH STR CGG CAG CTG CCG GCN CCTG AAGGG GGGGCC ' +
   'GRCH37 GRCH38 HG18 HG19 HG38 T2T MB KB BP').split(' ');
 
-var STOP = {};
+var STOP: Partial<Record<string, true>> = {};
 NOT_GENES.forEach(function(w) { STOP[w] = true; });
 
 // ACMG criteria (PVS1, PM2, BP4...) and similar codes
@@ -39,9 +58,9 @@ var KNOWN_LABS = ['Fleury', 'DASA', 'Mendelics', 'Invitae', 'Ambry', 'GeneDx', '
   'Albert Einstein', 'Sírio-Libanês', 'Progenética', 'GenePro', 'Neogenomica', 'Oncoclínicas', 'Natera',
   'PreventionGenetics', 'Prevention Genetics', 'Fulgent', 'Quest', 'LabCorp', 'Baylor', 'Mayo Clinic', 'Labforce', 'Genera', 'Hospital Israelita'];
 
-var escapeRe = function(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+var escapeRe = function(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
 
-var isGeneToken = function(token) {
+var isGeneToken = function(token: string): boolean {
   if (!token || token.length < 2 || token.length > 10) return false;
   var upper = token.toUpperCase();
   if (STOP[upper] || CRITERION.test(upper)) return false;
@@ -54,8 +73,8 @@ var isGeneToken = function(token) {
 };
 
 /** Every gene-like token with its position: [{ symbol, index, end }] */
-var findGenes = function(text) {
-  var out = [];
+var findGenes = function(text: string): GeneToken[] {
+  var out: GeneToken[] = [];
   // accented letters are part of the word ("PATOGÊNICA" is one word, not the symbol "PATOG")
   var re = /[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9]*(?:-[A-Z0-9]+)?/g;
   var m;
@@ -76,7 +95,7 @@ var findGenes = function(text) {
 };
 
 // trims punctuation that ends the sentence, and closing brackets with no opening one
-var trimNotation = function(s) {
+var trimNotation = function(s: string) {
   s = s.replace(/\s+/g, '');
   for (;;) {
     var last = s.charAt(s.length - 1);
@@ -97,8 +116,8 @@ var trimNotation = function(s) {
 };
 
 /** Variants with their position: [{ variant, index, end, kind }] */
-var findVariants = function(text) {
-  var out = [];
+var findVariants = function(text: string): ParsedVariant[] {
+  var out: ParsedVariant[] = [];
   var m;
   // HGVS c. (nuclear) and m. (mitochondrial: m.3243A>G)
   var reC = /(^|[^A-Za-z0-9_])([cm]\.\s?[-*+(?0-9][^\s,;]*)/gi;
@@ -135,10 +154,10 @@ var findVariants = function(text) {
   out.sort(function(a, b) { return a.index - b.index; });
   // drop overlaps (a CNV matched twice) and rsIDs / protein changes that go with a nearby c.
   var cs = out.filter(function(v) { return v.kind === 'c' || v.kind === 'cnv'; });
-  var near = function(v, dist) {
+  var near = function(v: ParsedVariant, dist: number) {
     return cs.some(function(c) { return Math.abs(c.index - v.index) <= dist; });
   };
-  var kept = [];
+  var kept: ParsedVariant[] = [];
   out.forEach(function(v) {
     if ((v.kind === 'rs' && near(v, 80)) || (v.kind === 'p' && near(v, 70))) return;
     var last = kept[kept.length - 1];
@@ -149,8 +168,10 @@ var findVariants = function(text) {
 };
 
 // earliest match of any of the patterns: [code, regex] pairs; returns { code, index } or null
-var earliest = function(text, patterns) {
-  var best = null;
+var earliest = function<Code extends string>(
+  text: string, patterns: readonly MatchPattern<Code>[]
+): { code: Code; index: number } | null {
+  var best: { code: Code; index: number } | null = null;
   patterns.forEach(function(p) {
     p[1].lastIndex = 0;
     var m = p[1].exec(text);
@@ -159,7 +180,7 @@ var earliest = function(text, patterns) {
   return best;
 };
 
-var CLASS_PATTERNS = [
+var CLASS_PATTERNS: readonly MatchPattern<VariantClass>[] = [
   ['LP', /provavelmente\s+patog[eê]nic|likely\s+pathogenic|probablemente\s+patog[eé]nic|\bLP\b|\bclass[e]?\s*(?:IV|4)\b/i],
   ['P', /(?:^|[^a-zà-ú])(?:patog[eê]nic|pathogenic|patog[eé]nic|deleteri)|\bclass[e]?\s*(?:V|5)\b/i],
   ['VUS', /\bVUS\b|\bVSI\b|significado\s+(?:cl[ií]nico\s+)?incerto|uncertain\s+significance|significado\s+incierto|\bclass[e]?\s*(?:III|3)\b/i],
@@ -167,7 +188,7 @@ var CLASS_PATTERNS = [
   ['B', /(?:^|[^a-zà-ú])(?:benign|benigna|benigno)|\bclass[e]?\s*(?:I|1)\b/i]
 ];
 
-var ZYG_PATTERNS = [
+var ZYG_PATTERNS: readonly MatchPattern<Zygosity>[] = [
   ['hemi', /hemiz[iy]g|hemic[iy]g|\bhemi\b/i],
   ['hom', /homoz[iy]g|homoc[iy]g|\bhom\b/i],
   ['het', /heteroz[iy]g|heteroc[iy]g|compound\s+het|\bem\s+trans\b|\bin\s+trans\b|\bhet\b/i]
@@ -178,7 +199,7 @@ var TARGETED = /segrega|variante\s+familiar|familial\s+variant|known\s+variant|t
 var NEGATIVE = /negativ|n[aã]o\s+(?:foram\s+|foi\s+)?(?:identificad|detectad|encontrad)|no\s+(?:pathogenic\s+|clinically\s+significant\s+)?(?:variants?|mutations?)\s+(?:were\s+)?(?:identified|detected|found)|sem\s+variantes|no\s+se\s+(?:identificaron|detectaron)/i;
 
 // ISO date (yyyy-mm-dd) from dd/mm/yyyy, dd-mm-yyyy, dd.mm.yyyy, yyyy-mm-dd or mm/yyyy
-var findDate = function(text) {
+var findDate = function(text: string): string {
   var m = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(text);
   var y, mo, d;
   if (m) {
@@ -193,11 +214,11 @@ var findDate = function(text) {
     return '';
   }
   if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 1980 && y <= 2100)) return '';
-  var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+  var pad = function(n: number) { return (n < 10 ? '0' : '') + n; };
   return y + '-' + pad(mo) + '-' + pad(d);
 };
 
-var findLab = function(text) {
+var findLab = function(text: string): string {
   // the name must start with a capital (no "i" flag: "laboratório de referência" is not a name)
   var m = /(?:[Ll]aborat[óo]rio|LABORAT[ÓO]RIO|[Ll]aboratory|LABORATORY|\b[Ll]ab\b\.?)\s*[:\-–]?\s*([A-ZÀ-Ú][^\n,;()]{1,40}?)(?=\s*(?:[,;()\n]|\.\s|\.$|$|\s+em\s+\d|\s+on\s+\d|\s+\d{1,2}\/))/.exec(text);
   if (m) {
@@ -210,41 +231,41 @@ var findLab = function(text) {
   return '';
 };
 
-var findTranscript = function(text) {
+var findTranscript = function(text: string): string {
   var m = /\b(NM_\d+(?:\.\d+)?)/.exec(text);
   return m ? m[1] : '';
 };
 
-var emptyTest = function() {
+var emptyTest = function(): GeneticTest {
   return { gene: '', transcript: '', classification: '', variant: '', protein: '', zygosity: '', method: '', testType: '', lab: '', date: '', comment: '' };
 };
 
-var REPEAT_CLASS_PATTERNS = [
+var REPEAT_CLASS_PATTERNS: readonly MatchPattern<RepeatClass>[] = [
   ['PRE', /pr[eé][- ]?muta[cç][aã]o|premutation|penetr[aâ]ncia\s+reduzida|reduced\s+penetrance/i],
   ['INT', /intermedi[aá]ri[oa]|intermediate|zona\s+cinzenta|gr[ae]y\s+zone/i],
   ['P',   /muta[cç][aã]o\s+completa|full\s+mutation|expans[aã]o\s+patog[eê]nic|pathogenic\s+expansion|(?:^|[^a-zà-ú])(?:patog[eê]nic|pathogenic|patog[eé]nic)/i],
   ['NEG', /\b(?:faixa\s+)?normal\b|sem\s+expans[aã]o|no\s+expansion|negativ/i]
 ];
 
-var LOCUS_TO_GENE = {
+var LOCUS_TO_GENE: Partial<Record<string, string>> = {
   SCA1: 'ATXN1', SCA2: 'ATXN2', SCA3: 'ATXN3', SCA6: 'CACNA1A', SCA7: 'ATXN7', SCA8: 'ATXN8OS',
   SCA10: 'ATXN10', SCA12: 'PPP2R2B', SCA17: 'TBP', SCA27B: 'FGF14', SCA31: 'BEAN1', SCA36: 'NOP56', DRPLA: 'ATN1'
 };
 
-var DEFAULT_MOTIF_BY_GENE = {
+var DEFAULT_MOTIF_BY_GENE: Partial<Record<string, string>> = {
   FMR1: 'CGG', AFF2: 'CCG', HTT: 'CAG', DMPK: 'CTG', CNBP: 'CCTG', C9orf72: 'GGGGCC', C9ORF72: 'GGGGCC',
   FXN: 'GAA', ATXN1: 'CAG', ATXN2: 'CAG', ATXN3: 'CAG', ATXN8OS: 'CTG', ATXN10: 'ATTCT', CACNA1A: 'CAG',
   ATXN7: 'CAG', PPP2R2B: 'CAG', TBP: 'CAG', FGF14: 'GAA', NOP56: 'GGCCTG',
   ATN1: 'CAG', AR: 'CAG', PABPN1: 'GCN', RFC1: 'AAGGG'
 };
 
-var findSize = function(text) {
+var findSize = function(text: string): string {
   var m = /(\d+(?:[.,]\d+)?)\s*(Mb|Kb|kb|mb)\b/.exec(text);
   return m ? (m[1].replace(',', '.') + ' ' + (m[2].toLowerCase() === 'kb' ? 'kb' : 'Mb')) : '';
 };
 
 /** Heteroplasmy of a mitochondrial variant: "65%", "Homoplasmy (100%)", "Heteroplasmy" or '' */
-var findHeteroplasmy = function(text) {
+var findHeteroplasmy = function(text: string): string {
   if (/homoplasm/i.test(text)) return 'Homoplasmy (100%)';
   var pct = /(\d{1,3}(?:[.,]\d+)?)\s*%/.exec(text);
   if (pct) return pct[1].replace(',', '.') + '%';
@@ -253,7 +274,7 @@ var findHeteroplasmy = function(text) {
 };
 
 /** Number of cells analysed in a karyotype: "20 metaphases", "100 nuclei" or '' */
-var findCellCount = function(text) {
+var findCellCount = function(text: string): string {
   var m = /(\d{1,4})\s*(?:met[aá]fases|metaphases|metafases|c[eé]lulas|cells)/i.exec(text);
   if (m) return m[1] + ' metaphases';
   m = /(\d{1,4})\s*(?:n[uú]cleos|nuclei)/i.exec(text);
@@ -264,16 +285,15 @@ var findCellCount = function(text) {
  * Cytogenetic, CNV and repeat-expansion results, in the same shape as sequencing results:
  * { gene, testType, variant, protein, zygosity, classification, lab, date, comment }
  */
-var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
-  var special = [];
-  var consumed = [];
-  var mark = function(s, e) { consumed.push([s, e]); };
-  var overlaps = function(s, e) {
+var parseSpecialTests = function(text: string, labAll: string, dateAll: string, targetedAll: boolean): GeneticTest[] {
+  var special: GeneticTest[] = [];
+  var consumed: PositionRange[] = [];
+  var mark = function(s: number, e: number) { consumed.push([s, e]); };
+  var overlaps = function(s: number, e: number) {
     return consumed.some(function(c) { return s < c[1] && e > c[0]; });
   };
-  var make = function(fields) {
-    var t = emptyTest();
-    Object.keys(fields).forEach(function(k) { t[k] = fields[k]; });
+  var make = function(fields: Partial<GeneticTest>): GeneticTest {
+    var t = Object.assign(emptyTest(), fields);
     t.lab = labAll;
     t.date = dateAll;
     return t;
@@ -401,12 +421,10 @@ var parseSpecialTests = function(text, labAll, dateAll, targetedAll) {
 };
 
 /**
- * @param {String} text
- * @return {Array} test results ({ gene, testType, variant, protein, zygosity, classification, ... }),
- *   possibly empty
+ * Test results with the fields inferred from the input, or an empty list.
  */
-var parseGeneticText = function(text) {
-  text = String(text || '').replace(/\r/g, '').replace(/[‐-‒−]/g, '-').replace(/ /g, ' ');
+var parseGeneticText = function(input: unknown): GeneticTest[] {
+  var text = String(input || '').replace(/\r/g, '').replace(/[‐-‒−]/g, '-').replace(/ /g, ' ');
   if (!text.trim()) return [];
 
   var labAll = findLab(text), dateAll = findDate(text), targetedAll = TARGETED.test(text);
@@ -417,7 +435,7 @@ var parseGeneticText = function(text) {
   }
 
   // words inside the notation (p.(Ser1982Argfs*22)) are not genes
-  var notation = [];
+  var notation: PositionRange[] = [];
   var reNotation = /(^|[^A-Za-z0-9_])([cpgnrm]\.\s?[^\s,;]+)/gi;
   var nm;
   while ((nm = reNotation.exec(text))) notation.push([nm.index + nm[1].length, nm.index + nm[0].length]);
@@ -429,7 +447,7 @@ var parseGeneticText = function(text) {
   if (!variants.length) {
     // negative report: one negative result per gene named in the sentences that say so
     if (!NEGATIVE.test(text)) return results;
-    var seen = {};
+    var seen: Partial<Record<string, true>> = {};
     text.split(/\n|;|\.\s+(?=[A-ZÀ-Ú])/).forEach(function(sentence) {
       if (!NEGATIVE.test(sentence)) return;
       findGenes(sentence).forEach(function(g) {
@@ -449,7 +467,7 @@ var parseGeneticText = function(text) {
 
   // the gene of each variant: the nearest one written before it (after the previous variant),
   // otherwise the first one right after it
-  var leads = [];
+  var leads: { gene: GeneToken | null; start: number }[] = [];
   variants.forEach(function(v, i) {
     var prevEnd = i > 0 ? variants[i - 1].end : 0;
     var nextStart = i + 1 < variants.length ? variants[i + 1].index : text.length;
@@ -478,7 +496,7 @@ var parseGeneticText = function(text) {
     var single = variants.length === 1;
     var scope = single ? text : region;
     var t = emptyTest();
-    t.gene = leads[i].gene ? leads[i].gene.symbol : '';
+    t.gene = leads[i].gene?.symbol ?? '';
     if (v.kind === 'p') {
       t.protein = v.protein;
     } else {

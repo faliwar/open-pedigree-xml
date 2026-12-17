@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sexOf, sexOfProperties, canShareSex, sharedSex, sexAtBirthFor } from '../src/script/model/twinSex.js';
+import { sexOf, sexOfProperties, canShareSex, sharedSex, sexAtBirthFor } from '../src/script/model/twinSex.ts';
 
 test('sex comes from the sex at birth when recorded, else from the symbol', () => {
   assert.equal(sexOf('M', ''), 'M');

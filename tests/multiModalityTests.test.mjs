@@ -138,7 +138,7 @@ const {
   classificationsForTestType,
   isMitochondrialTest
 } = await import('../src/script/model/clinicalData.js');
-const { parseGeneticText } = await import('../src/script/model/geneticTextParser.js');
+const { parseGeneticText } = await import('../src/script/model/geneticTextParser.ts');
 const { default: PedigreeImport } = await import('../src/script/model/import.js');
 const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
 const { default: DynamicPositionedGraph } = await import('../src/script/model/dynamicGraph.js');

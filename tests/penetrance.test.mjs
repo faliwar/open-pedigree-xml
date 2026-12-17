@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePenetranceCurve, curveValue, curveFraction } from '../src/script/model/penetrance.js';
+import { activeCurve, parsePenetranceCurve, curveValue, curveFraction, curveLifetime } from '../src/script/model/penetrance.ts';
 
 test('parses and sorts age:% points', () => {
   assert.deepEqual(parsePenetranceCurve('50:25 30:3, 40:10; 70:55%'), [[30, 3], [40, 10], [50, 25], [70, 55]]);
@@ -23,4 +23,13 @@ test('interpolates linearly from 0 at birth and is flat after the last point', (
   assert.equal(curveValue(c, 90), 30);
   assert.equal(curveFraction(c, 50), 20 / 30);
   assert.equal(curveFraction(c, 90), 1);
+});
+
+test('a condition-specific curve wins over its range; a range suppresses the general curve', () => {
+  const general = { curve: '40:10 60:30,5' };
+  const own = activeCurve({ curve: '50:25', onsetFrom: '30' }, general);
+  assert.deepEqual(own, [[50, 25]]);
+  assert.equal(curveLifetime(own), 25);
+  assert.equal(activeCurve({ curve: 'invalid', onsetTo: '' }, general), null);
+  assert.deepEqual(activeCurve({ curve: 'invalid' }, general), [[40, 10], [60, 30.5]]);
 });

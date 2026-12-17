@@ -24,19 +24,19 @@ var AUTO_ORDER = [0, 9, 1, 6, 8, 7, 5, 4, 3, 2];
 var HEX_RE = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i;
 
 /** "#abc123" / "abc123" -> "#ABC123"; anything else -> '' */
-var normalizeHex = function(value) {
+var normalizeHex = function(value: unknown): string {
   var m = HEX_RE.exec(String(value || '').trim());
   return m ? ('#' + m[1] + m[2] + m[3]).toUpperCase() : '';
 };
 
 /** Invitae index of the palette colour closest to the given colour (-1 if not a colour) */
-var closestPaletteIndex = function(hex) {
+var closestPaletteIndex = function(hex: unknown): number {
   var m = HEX_RE.exec(String(hex || ''));
   if (!m) return -1;
   var r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
   var best = -1, bestDist = Infinity;
   INVITAE_PALETTE.forEach(function(p, i) {
-    var pm = HEX_RE.exec(p);
+    var pm = HEX_RE.exec(p)!; // The palette contains only six-digit hex colours.
     var d = Math.pow(r - parseInt(pm[1], 16), 2) + Math.pow(g - parseInt(pm[2], 16), 2) + Math.pow(b - parseInt(pm[3], 16), 2);
     if (d < bestDist) { bestDist = d; best = i; }
   });

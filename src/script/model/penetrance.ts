@@ -7,12 +7,19 @@
  * the curve is 0 at age 0, linear between points and flat after the last one.
  */
 
-/**
- * @return {Array|null} [[age, percent], ...] sorted by age, or null when the text has no valid point
- */
-var parsePenetranceCurve = function(text) {
+export type PenetrancePoint = [age: number, percent: number];
+export type PenetranceCurve = readonly (readonly [age: number, percent: number])[];
+
+interface CurveOptions {
+  curve?: unknown;
+  onsetFrom?: unknown;
+  onsetTo?: unknown;
+}
+
+/** Sorted points, or null when the text has no valid point. */
+var parsePenetranceCurve = function(text: unknown): PenetranceCurve | null {
   if (typeof text !== 'string' || !text.trim()) return null;
-  var points = [];
+  var points: PenetrancePoint[] = [];
   // points are separated by spaces or semicolons; a comma is a decimal mark unless it ends a point
   text.split(/[\s;]+/).forEach(function(part) {
     var m = /^(\d+(?:[.,]\d+)?)[:=](\d+(?:[.,]\d+)?)%?,?$/.exec(part.trim());
@@ -31,7 +38,7 @@ var parsePenetranceCurve = function(text) {
 };
 
 /** Cumulative penetrance (%) at an age */
-var curveValue = function(curve, age) {
+var curveValue = function(curve: PenetranceCurve, age: number): number {
   if (age <= 0) return 0;
   var prevAge = 0, prevPct = 0;
   for (var i = 0; i < curve.length; i++) {
@@ -49,13 +56,13 @@ var curveValue = function(curve, age) {
  * Share of eventual cases already affected at this age (0 to 1): the curve value divided by its
  * final value. The lifetime penetrance itself is set separately in the model.
  */
-var curveFraction = function(curve, age) {
+var curveFraction = function(curve: PenetranceCurve, age: number): number {
   var last = curve[curve.length - 1][1];
   return last > 0 ? Math.max(0, Math.min(1, curveValue(curve, age) / last)) : 1;
 };
 
 /** Lifetime penetrance (%) of a curve: its last point */
-var curveLifetime = function(curve) {
+var curveLifetime = function(curve: PenetranceCurve): number {
   return curve[curve.length - 1][1];
 };
 
@@ -63,7 +70,7 @@ var curveLifetime = function(curve) {
  * Curve that applies to a condition: its own curve; none when it has its own age range;
  * otherwise the general curve. Returns the parsed curve or null (age range applies).
  */
-var activeCurve = function(own, general) {
+var activeCurve = function(own?: CurveOptions | null, general?: CurveOptions | null): PenetranceCurve | null {
   own = own || {};
   if (typeof own.curve === 'string' && parsePenetranceCurve(own.curve)) return parsePenetranceCurve(own.curve);
   if (own.hasOwnProperty('onsetFrom') || own.hasOwnProperty('onsetTo')) return null;

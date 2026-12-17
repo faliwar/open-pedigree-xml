@@ -82,15 +82,19 @@ npm run build
 
 `npm ci` replaces existing dependencies with the versions in `package-lock.json`, including Webpack 5. Run it again when the lockfile changes or the build reports a different Webpack version. The build updates `pedigree.min.js`, its license file, the asset files, and `version.json` in the repository root.
 
-### TypeScript Pilot
+### Incremental TypeScript migration
 
-JavaScript and TypeScript coexist in `src/script/model/`. The first pilot is
-`conditionIds.ts` (ontology identifiers at the XML/FHIR boundary); `types.ts`
-provides initial model contracts, not validation of files on import.
-`npm run typecheck` checks the TypeScript files strictly without emitting
-JavaScript. The existing Webpack build removes type syntax, and `npm test`
-still runs the same Node test suite. The legacy JavaScript, graph engine and
-editor UI are unchanged by the pilot.
+JavaScript and TypeScript coexist in `src/script/model/`. The typed modules cover
+ontology IDs and MONDO suggestions, diagnosis colours, twin sex rules, standard
+pedigree numbering, ancestry suggestions, penetrance curves, genetic report
+parsing and embedded pedigree XML in PDFs. `types.ts` provides shared model
+contracts, not runtime validation of imported files.
+
+Use `npm run typecheck` for strict checking and `npm test` for behaviour.
+Webpack removes the type syntax during the existing build. New typed model
+modules should keep their legacy inputs and outputs compatible and use small
+interfaces at JavaScript boundaries rather than typing the entire editor.
+The graph engine, interface and file formats are outside this migration phase.
 
 ### Google Apps Script Deployment
 

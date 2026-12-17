@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "types": []
   },
-  "include": ["src/script/model/**/*.ts"]
+  "include": ["src/script/model/**/*.ts", "tests/types/**/*.ts"]
 }

@@ -27,7 +27,7 @@ const { default: DynamicPositionedGraph } = await import('../src/script/model/dy
 const {
   suggestAncestryFromAncestors,
   formatAncestrySuggestionHint
-} = await import('../src/script/model/ancestryInheritance.js');
+} = await import('../src/script/model/ancestryInheritance.ts');
 const { toPortuguese } = await import('../src/script/i18n.js');
 
 function buildFromPED(pedLines) {

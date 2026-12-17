@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchMondoSuggestions, rankMondoSuggestions } from '../src/script/model/mondoSuggestions.js';
+import { fetchMondoSuggestions, rankMondoSuggestions } from '../src/script/model/mondoSuggestions.ts';
 
 const misleading = { obo_id: 'HP:0002076', label: 'Migraine', ontology_prefix: 'MONDO' };
 const exact = { obo_id: 'MONDO:0005277', label: 'migraine disorder', synonym: ['migraine'] };
@@ -37,4 +37,12 @@ test('MONDO code lookups and partial results still work if exact search is unava
     return reply([misleading, subtype]);
   });
   assert.deepEqual(broad.map(x => x.id), ['MONDO:0043219']);
+});
+
+test('failed exact and broad MONDO queries report the broad error', async () => {
+  const broadError = new Error('Synthetic broad error');
+  const exactError = new Error('Synthetic exact error');
+  await assert.rejects(fetchMondoSuggestions('Migraine', async (url) => {
+    throw new URL(url).searchParams.has('exact') ? exactError : broadError;
+  }), error => error === broadError);
 });

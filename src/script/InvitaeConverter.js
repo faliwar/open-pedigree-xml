@@ -80,7 +80,7 @@ InvitaeConverter._combineFullName = function (name, fName, lName) {
   return (base + ' ' + last).trim();
 };
 
-// Invitae colour index -> colour (see model/conditionColors.js)
+// Invitae colour index -> colour (see model/conditionColors)
 InvitaeConverter.PREF_COLORS = INVITAE_PALETTE;
 
 InvitaeConverter._findClosestPaletteIndex = closestPaletteIndex;
