@@ -5,7 +5,7 @@ import {
   buildPreset, validatePreset, parsePreset, resolvePreset,
   BUILTIN_PRESETS, CATALOG_CATEGORIES, getBuiltInPreset, findMatchingPresets,
   carrierFreqFromPrevalence, maxCredibleAlleleFreq
-} from '../src/script/model/cascadePresets.js';
+} from '../src/script/model/cascadePresets.ts';
 
 const hboc = buildPreset({
   name: 'HBOC - BRCA1', notes: 'Kuchenbaecker 2017', mode: 'AD', indexGenotype: 'het', carrierFreqN: 400,
@@ -113,3 +113,44 @@ test('ACMG v4 / Hardy-Weinberg population carrier frequency and max credible AF 
   assert.ok(Math.abs(af - 0.00005) < 1e-9);
 });
 
+
+test('legacy v1 JSON retains numeric strings, false flags, zero overrides, and ignored metadata', () => {
+  const file = {
+    format: 'open-pedigree-x/cascade-model',
+    version: 1,
+    name: 'Legacy preset',
+    mode: 'AD',
+    carrierFreqN: '100',
+    model: { penetrance: '72', curve: '40:20 60:60', unrecordedUnaffected: false, unknownSetting: 10 },
+    conditions: [{ name: 'Breast cancer', aliases: ['Câncer de mama'], onsetFrom: 0, onsetTo: 65, phenocopy: null }],
+    legacyNote: 'preserved on import'
+  };
+  const { preset, problems } = parsePreset(JSON.stringify(file));
+  assert.equal(problems, undefined);
+  assert.deepEqual(preset, file);
+
+  const result = resolvePreset(preset, [{ id: 'mama', name: 'Cancer de mama bilateral' }]);
+  assert.deepEqual(result.condition, ['mama']);
+  assert.equal(result.indexGenotype, 'het');
+  assert.equal(result.carrierFreqN, 100);
+  assert.deepEqual(result.model, {
+    penetrance: '72',
+    unrecordedUnaffected: false,
+    onsetFrom: 0,
+    onsetTo: 65,
+    conditionParams: { mama: { onsetFrom: 0, onsetTo: 65 } }
+  });
+});
+
+test('legacy files without version, model or condition list retain defaults', () => {
+  const { preset } = parsePreset('{"format":"open-pedigree-x/cascade-model","name":"Minimal","mode":"AR","ascertainment":false}');
+  assert.deepEqual(resolvePreset(preset, []), {
+    mode: 'AR',
+    indexGenotype: 'het',
+    carrierFreqN: 100,
+    model: { conditionParams: {} },
+    condition: null,
+    ascertainment: false,
+    unmatched: []
+  });
+});

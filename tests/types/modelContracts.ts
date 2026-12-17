@@ -33,3 +33,16 @@ const notASymbol: PdfSymbolId = 'index_patient';
 // @ts-expect-error Unknown modes are not valid for the built-in catalog.
 const notAMode: InheritanceMode = 'recessive';
 void [misspelledModel, notASymbol, notAMode];
+
+import { buildPreset, parsePreset } from 'pedigree/model/cascadePresets';
+buildPreset({ mode: 'AD', model: { penetrance: 72 } });
+// @ts-expect-error Newly built trusted presets use numeric penetrance.
+buildPreset({ mode: 'AD', model: { penetrance: '72' } });
+const importedPreset = parsePreset('{}');
+if (importedPreset.preset) {
+  const mode: InheritanceMode = importedPreset.preset.mode;
+  void mode;
+  // @ts-expect-error Nested data from a legacy JSON is not validated as a CatalogModel.
+  const importedModel: CatalogModel = importedPreset.preset.model;
+  void importedModel;
+}
