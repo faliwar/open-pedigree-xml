@@ -46,3 +46,14 @@ if (importedPreset.preset) {
   const importedModel: CatalogModel = importedPreset.preset.model;
   void importedModel;
 }
+
+import { mergePedigrees, splitPedigree } from 'pedigree/model/pedigreeSplitMerge';
+const serializedFamily = [{ id: 0, prop: { externalId: 'legacy-id' } }];
+splitPedigree(serializedFamily, 'origin', 0);
+mergePedigrees(serializedFamily, serializedFamily, { type: 'same', baseId: 0, incomingId: 0 });
+// @ts-expect-error A split mode must be one of the supported operations.
+splitPedigree(serializedFamily, 'ancestors', 0);
+// @ts-expect-error The merge requires a numeric node ID from the incoming pedigree.
+mergePedigrees(serializedFamily, serializedFamily, { type: 'same', baseId: 0, incomingId: 'legacy-id' });
+// @ts-expect-error Serialized edge targets are numeric node IDs.
+splitPedigree([{ id: 0, outedges: [{ to: '1' }] }], 'origin', 0);
