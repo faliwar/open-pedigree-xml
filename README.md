@@ -87,7 +87,8 @@ npm run build
 JavaScript and TypeScript coexist in `src/script/model/`. The typed modules cover
 ontology IDs and MONDO suggestions, diagnosis colours, twin sex rules, standard
 pedigree numbering, ancestry suggestions, penetrance curves, genetic report
-parsing and embedded pedigree XML in PDFs. `types.ts` provides shared model
+parsing, the built-in disease preset catalog, the PDF symbol legend, and embedded
+pedigree XML in PDFs. `types.ts` provides shared model
 contracts, not runtime validation of imported files.
 
 Use `npm run typecheck` for strict checking and `npm test` for behaviour.

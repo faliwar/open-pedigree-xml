@@ -18,3 +18,18 @@ if (curve) curveLifetime(curve);
 curveLifetime(curve);
 // @ts-expect-error A birthday string is not a pedigree sex code.
 sexAtBirthFor('2000-01-01');
+
+// Built-in catalogs cannot introduce misspelled condition keys or inheritance modes.
+import type { CatalogModel, InheritanceMode } from 'pedigree/model/diseaseCatalog';
+import type { PdfSymbolId } from 'pedigree/model/pdfSymbolLegend';
+const model: CatalogModel = { penetrance: 50 };
+const inheritance: InheritanceMode = 'AR';
+const symbol: PdfSymbolId = 'proband';
+void [model, inheritance, symbol];
+// @ts-expect-error Built-in presets use penetrance, not penetrence.
+const misspelledModel: CatalogModel = { penetrence: 50 };
+// @ts-expect-error The legend knows about proband, not index_patient.
+const notASymbol: PdfSymbolId = 'index_patient';
+// @ts-expect-error Unknown modes are not valid for the built-in catalog.
+const notAMode: InheritanceMode = 'recessive';
+void [misspelledModel, notASymbol, notAMode];

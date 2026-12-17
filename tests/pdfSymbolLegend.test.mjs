@@ -27,7 +27,7 @@ const {
   collectUsedPedigreeSymbols,
   measureSymbolLegend,
   drawSymbolLegend
-} = await import('../src/script/model/pdfSymbolLegend.js');
+} = await import('../src/script/model/pdfSymbolLegend.ts');
 const { toPortuguese } = await import('../src/script/i18n.js');
 const { default: PedigreeImport } = await import('../src/script/model/import.js');
 const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
