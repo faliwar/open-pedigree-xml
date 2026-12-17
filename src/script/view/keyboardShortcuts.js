@@ -1,6 +1,7 @@
 import AbstractHoverbox from 'pedigree/view/abstractHoverbox';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { translate } from 'pedigree/i18n';
+import { showPhenotypeChecklist } from 'pedigree/view/phenotypeChecklistDialog';
 
 var IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 var MOD = IS_MAC ? '⌘' : 'Ctrl';
@@ -50,6 +51,7 @@ var SHORTCUT_GROUPS = [
       ['L', 'Labels'],
       ['H', 'Modification history'],
       ['K', 'Cascade testing'],
+      ['V', 'HPO checklist'],
       ['N', 'Add note on chart'],
       ['Y', 'Family history summary'],
       ['/ / ' + MOD + '+F', 'Find people'],
@@ -68,6 +70,7 @@ var TOOLBAR_HINTS = {
   'action-labels': 'L',
   'action-history': 'H',
   'action-cascade': 'K',
+  'action-hpo-checklist': 'V',
   'action-search': '/',
   'action-add-note': 'N',
   'action-family-summary': 'Y',
@@ -202,6 +205,7 @@ var KeyboardShortcuts = Class.create({
       l: function() { editor.getLabelOptionsSelector().show(); },
       h: function() { editor.getHistory().show(); },
       k: function() { editor.getCascadeTestingDialog().show(); },
+      v: function() { showPhenotypeChecklist(editor); },
       n: function() { editor.getAnnotationLayer().addNote(); },
       y: function() { editor.getFamilySummaryDialog().show(); }
     };

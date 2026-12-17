@@ -3741,7 +3741,8 @@ div.suggestItems .hide-button-wrapper {
 }
 
 .cascade-buttons .button.cascade-primary,
-.history-buttons .button.history-close-btn {
+.history-buttons .button.history-close-btn,
+.opx-hpo-checklist-footer .button.opx-hpo-checklist-primary {
   background-color: #0066CC;
   color: #FFF;
   border: none;
@@ -6843,6 +6844,9 @@ textarea.pedigree-info-input {
   padding: 4px 6px; border: 1px solid #94a3b8; border-radius: 4px; background: #fff; color: #1e293b;
 }
 .opx-hpo-checklist-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; }
+.opx-hpo-checklist-actions .buttonwrapper { margin: 0; }
+.opx-hpo-checklist-actions .button { min-height: 34px; padding: 4px 10px; }
+.opx-hpo-checklist-footer { justify-content: flex-end; margin-top: 12px; }
 .opx-hpo-checklist-actions small, .opx-hpo-checklist-row small { color: #475569; }
 .opx-hpo-checklist-rows { overflow: auto; max-height: 34vh; max-height: 34dvh; overscroll-behavior: contain; margin-top: 6px; }
 .opx-hpo-checklist-row {

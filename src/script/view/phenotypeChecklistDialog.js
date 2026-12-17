@@ -21,10 +21,13 @@ function option(select, value, label) {
   select.appendChild(node);
 }
 
-function button(label, handler) {
-  var node = element('button', 'button', translate(label));
+function addButton(container, label, handler, primary) {
+  var wrapper = element('span', 'buttonwrapper');
+  var node = element('button', primary ? 'button opx-hpo-checklist-primary' : 'button secondary', translate(label));
   node.type = 'button';
   node.addEventListener('click', handler);
+  wrapper.appendChild(node);
+  container.appendChild(wrapper);
   return node;
 }
 
@@ -76,8 +79,8 @@ export function showPhenotypeChecklist(ed) {
   content.appendChild(controls);
 
   var lookup = element('div', 'opx-hpo-checklist-actions');
-  var loadButton = button('Load HPO checklist', load);
-  lookup.append(loadButton, element('small', null, translate('Only the public MONDO code is sent to Monarch. No person or pedigree data are sent.')));
+  var loadButton = addButton(lookup, 'Load HPO checklist', load);
+  lookup.appendChild(element('small', null, translate('Only the public MONDO code is sent to Monarch. No person or pedigree data are sent.')));
   content.appendChild(lookup);
   var status = element('p', 'opx-hpo-checklist-note');
   status.setAttribute('role', 'status');
@@ -91,9 +94,9 @@ export function showPhenotypeChecklist(ed) {
   var list = element('div', 'opx-hpo-checklist-rows');
   list.hidden = true;
   content.appendChild(list);
-  var footer = element('div', 'opx-hpo-checklist-actions');
-  var saveButton = button('Apply findings', save);
-  footer.append(saveButton, button('Close', close));
+  var footer = element('div', 'opx-hpo-checklist-actions opx-hpo-checklist-footer');
+  var saveButton = addButton(footer, 'Apply findings', save, true);
+  addButton(footer, 'Close', close);
   content.appendChild(footer);
 
   var result = null;
