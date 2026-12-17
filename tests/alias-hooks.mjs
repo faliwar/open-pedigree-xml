@@ -1,4 +1,4 @@
-// Module resolution hook: 'pedigree/model/x' -> <repo>/src/script/model/x.js (as in webpack.config.js)
+// Module resolution hook: like webpack, prefer JS, then TS for extensionless source imports.
 const ROOT = new URL('../src/script/', import.meta.url);
 const VENDOR_ROOT = new URL('../public/vendor/', import.meta.url);
 const EMPTY_ASSET_STUB = 'data:text/javascript,' + encodeURIComponent('export default "";');
@@ -18,6 +18,15 @@ const RAPHAEL_STUB = 'data:text/javascript,' + encodeURIComponent(`
   export default Raphael;
 `);
 
+async function resolveSource(stem, context, nextResolve) {
+  try {
+    return await nextResolve(stem + '.js', context);
+  } catch (error) {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+    return nextResolve(stem + '.ts', context);
+  }
+}
+
 export async function resolve(specifier, context, nextResolve) {
   if (specifier === 'raphael') {
     return { url: RAPHAEL_STUB, shortCircuit: true };
@@ -26,9 +35,9 @@ export async function resolve(specifier, context, nextResolve) {
     return { url: EMPTY_ASSET_STUB, shortCircuit: true };
   }
   if (specifier.startsWith('pedigree/')) {
-    let path = specifier.slice('pedigree/'.length);
-    if (!/\.m?js$/.test(path)) path += '.js';
-    return nextResolve(new URL(path, ROOT).href, context);
+    const path = specifier.slice('pedigree/'.length);
+    const url = new URL(path, ROOT).href;
+    return /\.(?:[cm]?[jt]s)$/.test(path) ? nextResolve(url, context) : resolveSource(url, context, nextResolve);
   }
   if (specifier.startsWith('vendor/')) {
     let path = specifier.slice('vendor/'.length);
@@ -36,7 +45,7 @@ export async function resolve(specifier, context, nextResolve) {
     return nextResolve(new URL(path, VENDOR_ROOT).href, context);
   }
   if ((specifier.startsWith('./') || specifier.startsWith('../')) && !/\.[a-z0-9]+$/i.test(specifier)) {
-    return nextResolve(specifier + '.js', context);
+    return resolveSource(specifier, context, nextResolve);
   }
   return nextResolve(specifier, context);
 }

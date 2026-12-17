@@ -82,6 +82,16 @@ npm run build
 
 `npm ci` replaces existing dependencies with the versions in `package-lock.json`, including Webpack 5. Run it again when the lockfile changes or the build reports a different Webpack version. The build updates `pedigree.min.js`, its license file, the asset files, and `version.json` in the repository root.
 
+### TypeScript Pilot
+
+JavaScript and TypeScript coexist in `src/script/model/`. The first pilot is
+`conditionIds.ts` (ontology identifiers at the XML/FHIR boundary); `types.ts`
+provides initial model contracts, not validation of files on import.
+`npm run typecheck` checks the TypeScript files strictly without emitting
+JavaScript. The existing Webpack build removes type syntax, and `npm test`
+still runs the same Node test suite. The legacy JavaScript, graph engine and
+editor UI are unchanged by the pilot.
+
 ### Google Apps Script Deployment
 
 1. Follow the local production build steps above to generate `dist/pedigree-js.html`.
