@@ -1617,6 +1617,9 @@ body,
   position: fixed;
   z-index: 20000;
   width: 220px;
+  max-width: calc(100vw - 38px);
+  max-height: calc(100vh - 38px);
+  overflow: auto;
   padding: 10px;
   background: #FFF;
   border: 1px solid #D6D6D6;
@@ -1661,6 +1664,9 @@ a.ontology-term-link:any-link:focus-visible {
   gap: 6px;
   margin-bottom: 10px;
 }
+
+.condition-mondo-row { margin: 5px 0 8px; }
+.condition-mondo-error:not(:empty) { color: #991b1b; margin-bottom: 8px; }
 
 .condition-name-input {
   flex: 1;

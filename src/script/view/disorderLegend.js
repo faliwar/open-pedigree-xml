@@ -4,7 +4,7 @@ import Disorder from 'pedigree/disorder';
 import Legend from 'pedigree/view/legend';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { INVITAE_PALETTE, AUTO_ORDER, normalizeHex } from 'pedigree/model/conditionColors';
-import { mondoId } from 'pedigree/model/conditionIds';
+import { mondoId, omimId } from 'pedigree/model/conditionIds';
 import { createMondoLink } from 'pedigree/view/ontologyLink';
 import { isCancer } from 'pedigree/model/clinicalData';
 import { translate } from 'pedigree/i18n';
@@ -62,6 +62,9 @@ var DisorgerLegend = Class.create(Legend, {
     });
     document.observe('pedigree:condition:rename', function (event) {
       _this._onRename(event);
+    });
+    document.observe('pedigree:condition:link-mondo', function (event) {
+      _this._applyMondoLink(event.memo);
     });
     var closeOutside = function (event) {
       if (_this._picker && !event.findElement('.condition-color-picker') && !event.findElement('.disorder-color') && !event.findElement('.disorder-name')) {
@@ -172,6 +175,8 @@ var DisorgerLegend = Class.create(Legend, {
           restore.observe('click', function () { _this.renameCondition(disorderID, ''); });
           picker.insert(restore);
         }
+      } else {
+        this._addMondoField(picker, disorderID);
       }
     }
 
@@ -212,6 +217,132 @@ var DisorgerLegend = Class.create(Legend, {
     if (input) {
       input.focus();
       input.select();
+    }
+  },
+
+  _addMondoField: function (picker, disorderID) {
+    var _this = this;
+    var row = new Element('div', { 'class': 'condition-name-row condition-mondo-row' });
+    var input = new Element('input', { type: 'text', id: 'condition-mondo-code', 'class': 'condition-name-input',
+      placeholder: 'MONDO:0000000', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
+    var button = new Element('button', { type: 'button', 'class': 'condition-rename' }).update(translate('Link MONDO'));
+    var feedback = new Element('div', { role: 'alert', 'class': 'condition-mondo-error' });
+    var submit = function () {
+      var error = _this._linkMondo(disorderID, input.value);
+      if (error) {
+        feedback.textContent = translate(error);
+        input.setAttribute('aria-invalid', 'true');
+        var overflow = picker.getBoundingClientRect().bottom - window.innerHeight + 8;
+        if (overflow > 0) picker.style.top = Math.max(8, picker.getBoundingClientRect().top - overflow) + 'px';
+      }
+    };
+    input.observe('input', function () {
+      input.removeAttribute('aria-invalid');
+      feedback.textContent = '';
+    });
+    input.observe('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === 'Escape') {
+        event.stop();
+        if (event.key === 'Enter') submit(); else _this._closePicker();
+      }
+    });
+    button.observe('click', submit);
+    picker.insert(new Element('label', { 'for': input.id, 'class': 'condition-color-title' }).update(translate('MONDO code')));
+    picker.insert(row.insert(input).insert(button)).insert(feedback);
+    var note = new Element('div', { 'class': 'condition-label-note' });
+    note.textContent = translate('The code applies to everyone with this diagnosis in the pedigree.');
+    picker.insert(note);
+  },
+
+  _linkMondo: function (fromID, value) {
+    var code = mondoId(value);
+    if (!code) return 'Enter a MONDO code with seven digits.';
+    if (fromID === 'affected' || mondoId(fromID) || !this._hasAffectedNodes(fromID)) return;
+    if (Object.keys(this._affectedNodes).some(function (id) { return mondoId(id) === code; })) {
+      return 'This MONDO code is already used in this pedigree. No diagnoses were merged.';
+    }
+    var toID = Disorder.sanitizeID(code);
+    var label = this.getDisplayName(fromID);
+    var fromKeys = [String(fromID), Disorder.desanitizeID(String(fromID)), label];
+    var nodes = this._affectedNodes[fromID].slice();
+    var before = [], after = [];
+    // Verify every case before changing any; never overwrite conflicting clinical details.
+    for (var i = 0; i < nodes.length; i++) {
+      var node = editor.getNode(nodes[i]);
+      if (!node || !node.getDisorders) continue;
+      var disorders = node.getDisorders().slice();
+      if (!disorders.some(function (d) { return String(d) === String(fromID); })) continue;
+      var details = node.getDisorderDetails();
+      var nextDetails = Object.assign({}, details);
+      var keys = Object.keys(details).filter(function (key) { return fromKeys.indexOf(key) >= 0 || mondoId(key) === code; });
+      var clinical = keys.length ? details[keys[0]] : {};
+      if (keys.some(function (key) { return JSON.stringify(details[key]) !== JSON.stringify(clinical); })) {
+        return 'This diagnosis has conflicting details. No changes were made.';
+      }
+      keys.forEach(function (key) { delete nextDetails[key]; });
+      nextDetails[code] = Object.assign({}, clinical, { ontologyLabel: clinical.ontologyLabel || label });
+      var oldOmim = omimId(fromID);
+      if (oldOmim && !nextDetails[code].omim) nextDetails[code].omim = oldOmim;
+      before.push({ id: nodes[i], disorders: disorders, details: details });
+      after.push({ id: nodes[i], disorders: disorders.map(function (d) { return String(d) === String(fromID) ? toID : d; }), details: nextDetails });
+    }
+    if (!after.length) return;
+    var info = editor.getPedigreeInfo();
+    var oldInfo = info.get(), newInfo = info.get();
+    newInfo.conditionColors[toID] = this.getObjectColor(fromID);
+    delete newInfo.conditionColors[fromID];
+    newInfo.conditionLabels[code] = label;
+    var cascade = editor.getCascadeTestingDialog();
+    var oldCascade = cascade.getPedigreeState();
+    var newCascade = this._remapCascadeCondition(oldCascade, fromKeys, toID);
+    var description = translate('Linked MONDO code') + ': ' + label + ' (' + code + ')';
+    this._closePicker();
+    document.fire('pedigree:condition:link-mondo', {
+      state: { nodes: after, info: newInfo, cascade: newCascade },
+      previous: { nodes: before, info: oldInfo, cascade: newCascade ? oldCascade : null },
+      _opxDesc: description
+    });
+  },
+
+  _remapCascadeCondition: function (state, fromKeys, toID) {
+    if (!state) return null;
+    var changed = false;
+    var remap = function (id) {
+      if (fromKeys.indexOf(String(id)) < 0) return id;
+      changed = true;
+      return toID;
+    };
+    var condition = Array.isArray(state.condition) ? state.condition.map(remap) : remap(state.condition);
+    var model = state.model;
+    var params = model && model.conditionParams;
+    if (params) {
+      var oldKey = fromKeys.find(function (key) { return Object.prototype.hasOwnProperty.call(params, key); });
+      if (oldKey !== undefined) {
+        var nextParams = Object.assign({}, params);
+        nextParams[toID] = params[oldKey];
+        fromKeys.forEach(function (key) { delete nextParams[key]; });
+        model = Object.assign({}, model, { conditionParams: nextParams });
+        changed = true;
+      }
+    }
+    return changed ? Object.assign({}, state, { condition: condition, model: model }) : null;
+  },
+
+  _applyMondoLink: function (memo) {
+    var state = memo.state;
+    state.nodes.forEach(function (entry) {
+      var node = editor.getNode(entry.id);
+      node.setDisorders(entry.disorders.slice());
+      node.setDisorderDetails(entry.details);
+      editor.getGraph().setProperties(entry.id, node.getProperties());
+    });
+    editor.getPedigreeInfo().load(state.info);
+    if (state.cascade) editor.getCascadeTestingDialog().loadPedigreeState(state.cascade);
+    if (!memo.noUndoRedo) {
+      editor.getActionStack().addState(
+        { eventName: 'pedigree:condition:link-mondo', memo: { state: state, _opxDesc: memo._opxDesc } },
+        { eventName: 'pedigree:condition:link-mondo', memo: { state: memo.previous } }
+      );
     }
   },
 
