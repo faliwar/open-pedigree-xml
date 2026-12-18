@@ -22,6 +22,7 @@ import DefaultFhirTerminologyHelper from 'pedigree/DefaultFhirTerminologyHelper'
 import PedigreeOverlay from 'pedigree/view/pedigreeOverlay';
 import CascadeTestingDialog from 'pedigree/view/cascadeTestingDialog';
 import { showPhenotypeChecklist } from 'pedigree/view/phenotypeChecklistDialog';
+import AbstractHoverbox from 'pedigree/view/abstractHoverbox';
 import SearchPanel from 'pedigree/view/searchPanel';
 import ModificationHistory from 'pedigree/view/modificationHistory';
 import KeyboardShortcuts from 'pedigree/view/keyboardShortcuts';
@@ -181,8 +182,13 @@ var PedigreeEditor = Class.create({
     });
 
     var hpoChecklistButton = $('action-hpo-checklist');
-    hpoChecklistButton && hpoChecklistButton.on('click', function () {
-      showPhenotypeChecklist(editor);
+    hpoChecklistButton && hpoChecklistButton.on('click', function (event) {
+      // Touch selection stays pinned while the mobile menu overlays the chart.
+      var fromTouchMenu = event.pointerType === 'touch' || hpoChecklistButton.up('#editor-menu.mobile-open');
+      var hoverbox = fromTouchMenu && AbstractHoverbox.pinnedHoverbox;
+      var person = hoverbox && hoverbox.isPinned() && hoverbox.getNode();
+      var id = person && person.getType() === 'Person' ? person.getID() : undefined;
+      showPhenotypeChecklist(editor, id !== undefined && editor.getNode(id) === person ? id : undefined);
     });
 
     var infoButton = $('action-pedigree-info');
