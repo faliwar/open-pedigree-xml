@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://fabianoposwar.com/pedigree/" target="_blank" rel="noopener noreferrer">
-    <img src="https://img.shields.io/badge/Live%20Demo-fabianoposwar.com-0052cc?logo=googlechrome&logoColor=white" alt="Live Demo">
+  <a href="https://openpedigreex.org" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Live%20Demo-openpedigreex.org-0052cc?logo=googlechrome&logoColor=white" alt="Live Demo">
   </a>
   <a href="https://opensource.org/licenses/LGPL-2.1" target="_blank" rel="noopener noreferrer">
     <img src="https://img.shields.io/badge/License-LGPL_v2.1-blue.svg" alt="License: LGPL-2.1">

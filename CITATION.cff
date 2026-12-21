@@ -16,7 +16,7 @@ authors:
     orcid: "https://orcid.org/0000-0002-0804-2876"
     affiliation: "Medical Genetics Service, Hospital de Clínicas de Porto Alegre; Postgraduate Program in Genetics and Molecular Biology, Universidade Federal do Rio Grande do Sul"
 repository-code: "https://github.com/faliwar/open-pedigree-xml"
-url: "https://fabianoposwar.com/pedigree/"
+url: "https://openpedigreex.org"
 license: LGPL-2.1-only
 keywords:
   - pedigree

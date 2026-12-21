@@ -31,7 +31,7 @@
       "resource_type": "software"
     },
     {
-      "identifier": "https://fabianoposwar.com/pedigree/",
+      "identifier": "https://openpedigreex.org",
       "relation": "isDocumentedBy",
       "resource_type": "other"
     }
