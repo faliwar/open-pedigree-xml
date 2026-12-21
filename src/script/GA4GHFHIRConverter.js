@@ -3,6 +3,7 @@ import RelationshipTracker from 'pedigree/model/relationshipTracker';
 import DefaultFhirTerminologyHelper from 'pedigree/DefaultFhirTerminologyHelper';
 import Disorder from 'pedigree/disorder';
 import HPOTerm from 'pedigree/hpoTerm';
+import { hpoId } from 'pedigree/model/conditionIds';
 
 /**
  * Generates an RFC 4122 v4 UUID suitable for HL7 FHIR R4 logical Resource.id ([A-Za-z0-9\-\.]{1,64}).
@@ -1912,7 +1913,7 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
         'code': phenotypeObsCode,
         'subject': { 'reference': this.patRefAsRef(ref) }
       };
-      let cc = fhirTerminologyHelper.getCodeableConceptFromPhenotype(hpoTerms[j]);
+      let cc = fhirTerminologyHelper.getCodeableConceptFromPhenotype(hpoTerms[j], nodeProperties.hpoLabels?.[hpoId(hpoTerms[j])]);
       if (cc && cc.coding) {
         fhirObservation['valueCodeableConcept'] = cc;
       } else {
@@ -1940,7 +1941,7 @@ GA4GHFHIRConverter.addObservations = function (nodeProperties, ref, observations
           }]
         }]
       };
-      let cc = fhirTerminologyHelper.getCodeableConceptFromPhenotype(hpoAbsent[j]);
+      let cc = fhirTerminologyHelper.getCodeableConceptFromPhenotype(hpoAbsent[j], nodeProperties.hpoLabels?.[hpoId(hpoAbsent[j])]);
       if (cc && cc.coding) {
         fhirObservation['valueCodeableConcept'] = cc;
       } else {

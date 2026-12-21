@@ -1615,7 +1615,8 @@ body,
 /* Colour picker opened from the legend */
 .condition-color-picker {
   position: fixed;
-  z-index: 20000;
+  /* Above chart navigation and the mobile menu, below modal dialogs. */
+  z-index: 100050;
   width: 220px;
   max-width: calc(100vw - 38px);
   max-height: calc(100vh - 38px);
@@ -1665,8 +1666,55 @@ a.ontology-term-link:any-link:focus-visible {
   margin-bottom: 10px;
 }
 
-.condition-mondo-row { margin: 5px 0 8px; }
-.condition-mondo-error:not(:empty) { color: #991b1b; margin-bottom: 8px; }
+.condition-color-picker.condition-picker-with-search { width: 328px; }
+.condition-mondo-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 8px;
+}
+.condition-mondo-heading .condition-color-title { margin: 0; }
+.condition-mondo-reuse {
+  background: none;
+  border: 0;
+  padding: 3px 0;
+  color: #075fae;
+  cursor: pointer;
+  font-size: 12px;
+}
+.condition-mondo-reuse:hover { text-decoration: underline; }
+.condition-mondo-row { margin: 5px 0 0; }
+.condition-mondo-row .condition-name-input { padding: 7px 6px; }
+.condition-mondo-row .condition-rename { color: white; background: #075fae; border-color: #075fae; }
+.condition-mondo-row .condition-rename:disabled {
+  color: #64748b;
+  background: #f1f5f9;
+  border-color: #d6dce4;
+  cursor: default;
+}
+.condition-mondo-results {
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  max-height: min(216px, 32vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 3px;
+}
+.condition-mondo-option {
+  padding: 6px 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.condition-mondo-option + .condition-mondo-option { border-top: 1px solid #e5e7eb; }
+.condition-mondo-option small { display: block; color: #475569; font-size: 11px; margin-top: 2px; }
+.condition-mondo-option:hover,
+.condition-mondo-option[aria-selected=true] { background: #e5f1ff; color: #004e98; }
+.condition-mondo-status { color: #075fae; margin: 4px 0 10px; }
+.condition-mondo-status + .condition-label-note { margin: 6px 0 10px; line-height: 1.35; }
+.condition-field-error:not(:empty) { color: #991b1b; margin-bottom: 8px; }
 
 .condition-name-input {
   flex: 1;

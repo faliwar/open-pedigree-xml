@@ -17,6 +17,10 @@ var HPOLegend = Class.create( Legend, {
     // phenotypes have no colour on the chart: the list is left out of exported legends
     this._legendBox.writeAttribute('data-opx-export', 'omit');
 
+    this.resetTerms();
+  },
+
+  resetTerms: function() {
     this._termCache = {};
   },
 
@@ -38,8 +42,9 @@ var HPOLegend = Class.create( Legend, {
   getTerm: function(hpoID) {
     hpoID = HPOTerm.sanitizeID(hpoID);
     if (!this._termCache.hasOwnProperty(hpoID)) {
+      var cache = this._termCache;
       var whenNameIsLoaded = function() {
-        this._updateTermName(hpoID);
+        if (cache === this._termCache) this._updateTermName(hpoID);
       };
       this._termCache[hpoID] = new HPOTerm(hpoID, null, whenNameIsLoaded.bind(this));
     }

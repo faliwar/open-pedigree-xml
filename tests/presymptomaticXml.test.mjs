@@ -489,12 +489,17 @@ test('offline XML re-export preserves both HPO labels and codes without consulti
     '<note string_title="Phenotype" string_value="Seizure &amp; convulsions" opx_hpo="HP:0001250"/>' +
     '<note string_title="Phenotype absent" value="Intellectual disability" opx_hpo="HP:0001249"/>' +
     '</notes></indi></tree>';
-  const saved = exportDGToXML(importXMLToDG(xml));
+  const graph = importXMLToDG(xml);
+  const saved = exportDGToXML(graph);
   const notes = parseMiniXml(saved).querySelectorAll('note').filter(n => n.hasAttribute('opx_hpo'));
   assert.deepEqual(notes.map(n => ['string_title', 'opx_hpo', 'value', 'string_value'].map(k => n.getAttribute(k))), [
     ['Phenotype', 'HP:0001250', 'Seizure & convulsions', 'Seizure & convulsions'],
     ['Phenotype absent', 'HP:0001249', 'Intellectual disability', 'Intellectual disability']
   ]);
+  const bundle = JSON.parse(FHIR.exportAsFHIR(graph.DG, 'all'));
+  const labels = bundle.entry.flatMap(e => e.resource.valueCodeableConcept?.coding || [])
+    .filter(c => c.code?.startsWith('HP:')).map(c => [c.code, c.display]);
+  assert.deepEqual(labels, [['HP:0001250', 'Seizure & convulsions'], ['HP:0001249', 'Intellectual disability']]);
 });
 
 test('Invitae XML still imports uncoded phenotype notes and ignores invalid OPX HPO attributes', () => {
