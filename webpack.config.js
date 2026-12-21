@@ -12,6 +12,9 @@ const cssLoader = {
 module.exports = {
   entry: './src/app.js',
 
+  // Strip type syntax in webpack; tsc checks types without emitting files.
+  experiments: { typescript: true },
+
   output: {
     filename: 'pedigree.min.js',
     // Keep asset URLs relative, including when Apps Script inlines the bundle.
@@ -162,6 +165,7 @@ module.exports = {
   ],
 
   resolve: {
+    extensions: ['.js', '.ts', '.json', '.wasm'],
   	alias: {
       'pedigree': path.resolve(__dirname, 'src/script/'),
       'vendor': path.resolve(__dirname, 'public/vendor/'),

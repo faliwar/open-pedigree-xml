@@ -4,7 +4,10 @@ import Disorder from 'pedigree/disorder';
 import Legend from 'pedigree/view/legend';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { INVITAE_PALETTE, AUTO_ORDER, normalizeHex } from 'pedigree/model/conditionColors';
-import { isCancer } from 'pedigree/model/clinicalData';
+import { mondoId, omimId } from 'pedigree/model/conditionIds';
+import { createMondoLink } from 'pedigree/view/ontologyLink';
+import { addMondoSearch } from 'pedigree/view/mondoSearch';
+import { clone, isCancer } from 'pedigree/model/clinicalData';
 import { translate } from 'pedigree/i18n';
 
 /**
@@ -56,9 +59,13 @@ var DisorgerLegend = Class.create(Legend, {
     var _this = this;
     document.observe('pedigree:info:changed', function () {
       _this._applyChosenColors();
+      _this._applyDisplayNames();
     });
     document.observe('pedigree:condition:rename', function (event) {
       _this._onRename(event);
+    });
+    document.observe('pedigree:condition:link-mondo', function (event) {
+      _this._applyMondoLink(event.memo);
     });
     var closeOutside = function (event) {
       if (_this._picker && !event.findElement('.condition-color-picker') && !event.findElement('.disorder-color') && !event.findElement('.disorder-name')) {
@@ -133,13 +140,29 @@ var DisorgerLegend = Class.create(Legend, {
 
     // name (free-text conditions and coded ones alike; 'affected' is the generic shading and keeps its name)
     if (disorderID !== 'affected') {
-      picker.insert(new Element('div', { 'class': 'condition-color-title' }).update(translate('Name')));
+      var code = mondoId(disorderID);
+      var info = code && editor.getPedigreeInfo && editor.getPedigreeInfo();
+      if (code) {
+        var term = createMondoLink(code, translate('Open MONDO term') + ': ' + code);
+        term.classList.add('condition-mondo-link');
+        picker.insert(term);
+      }
+      picker.insert(new Element('div', { 'class': 'condition-color-title' }).update(translate(code ? 'Display name' : 'Name')));
       var nameRow = new Element('div', { 'class': 'condition-name-row' });
-      var nameInput = new Element('input', { 'type': 'text', 'class': 'condition-name-input', 'value': this.getDisorder(disorderID).getName() });
+      var nameInput = new Element('input', { 'type': 'text', 'class': 'condition-name-input', 'value': this.getDisplayName(disorderID) });
       var renameBtn = new Element('button', { 'type': 'button', 'class': 'condition-rename' }).update(translate('Rename'));
+      var renameError = new Element('div', { role: 'alert', 'class': 'condition-field-error' });
       var doRename = function () {
-        _this.renameCondition(disorderID, nameInput.value);
+        var error = _this.renameCondition(disorderID, nameInput.value);
+        if (error) {
+          renameError.textContent = translate(error);
+          nameInput.setAttribute('aria-invalid', 'true');
+        }
       };
+      nameInput.observe('input', function () {
+        renameError.textContent = '';
+        nameInput.removeAttribute('aria-invalid');
+      });
       renameBtn.observe('click', doRename);
       nameInput.observe('keydown', function (event) {
         if (event.keyCode === 13) {
@@ -151,7 +174,26 @@ var DisorgerLegend = Class.create(Legend, {
         }
       });
       nameRow.insert(nameInput).insert(renameBtn);
-      picker.insert(nameRow);
+      picker.insert(nameRow).insert(renameError);
+      if (code) {
+        var note = new Element('div', { 'class': 'condition-label-note' });
+        note.textContent = translate('Changes the label in this pedigree, not the diagnosis code.');
+        picker.insert(note);
+        if (info && info.getConditionLabel && info.getConditionLabel(disorderID)) {
+          var restore = new Element('button', { type: 'button', 'class': 'condition-color-reset condition-label-reset' });
+          restore.textContent = translate('Restore ontology name');
+          restore.observe('click', function () { _this.renameCondition(disorderID, ''); });
+          picker.insert(restore);
+        }
+      } else {
+        picker.addClassName('condition-picker-with-search');
+        this._disposeMondoSearch = addMondoSearch(picker, {
+          name: this.getDisplayName(disorderID),
+          isUsed: function (code) { return _this._hasMondo(code); },
+          link: function (code, term) { return _this._linkMondo(disorderID, code, term); },
+          close: function () { _this._closePicker(); }
+        });
+      }
     }
 
     picker.insert(new Element('div', { 'class': 'condition-color-title' }).update(translate('Condition color')));
@@ -194,9 +236,128 @@ var DisorgerLegend = Class.create(Legend, {
     }
   },
 
+  _hasMondo: function (code) {
+    return Object.keys(this._affectedNodes).some(function (id) { return mondoId(id) === code; });
+  },
+
+  _linkMondo: function (fromID, value, ontologyName) {
+    var code = mondoId(value);
+    if (!code) return 'Enter a MONDO code with seven digits.';
+    if (fromID === 'affected' || mondoId(fromID) || !this._hasAffectedNodes(fromID)) return;
+    if (this._hasMondo(code)) {
+      return 'This MONDO code is already used in this pedigree. No diagnoses were merged.';
+    }
+    var toID = Disorder.sanitizeID(code);
+    var label = this.getDisplayName(fromID);
+    var fromKeys = [String(fromID), Disorder.desanitizeID(String(fromID)), label];
+    var nodes = this._affectedNodes[fromID].slice();
+    var before = [], after = [];
+    // Verify every case before changing any; never overwrite conflicting clinical details.
+    for (var i = 0; i < nodes.length; i++) {
+      var node = editor.getNode(nodes[i]);
+      if (!node || !node.getDisorders) continue;
+      var disorders = node.getDisorders().slice();
+      if (!disorders.some(function (d) { return String(d) === String(fromID); })) continue;
+      var details = node.getDisorderDetails();
+      var nextDetails = Object.assign({}, details);
+      var keys = Object.keys(details).filter(function (key) { return fromKeys.indexOf(key) >= 0 || mondoId(key) === code; });
+      var clinical = keys.length ? details[keys[0]] : {};
+      if (keys.some(function (key) { return JSON.stringify(details[key]) !== JSON.stringify(clinical); })) {
+        return 'This diagnosis has conflicting details. No changes were made.';
+      }
+      keys.forEach(function (key) { delete nextDetails[key]; });
+      nextDetails[code] = Object.assign({}, clinical, { ontologyLabel: ontologyName || clinical.ontologyLabel || label });
+      var oldOmim = omimId(fromID);
+      if (oldOmim && !nextDetails[code].omim) nextDetails[code].omim = oldOmim;
+      before.push({ id: nodes[i], disorders: disorders, details: details });
+      after.push({ id: nodes[i], disorders: disorders.map(function (d) { return String(d) === String(fromID) ? toID : d; }), details: nextDetails });
+    }
+    if (!after.length) return;
+    var info = editor.getPedigreeInfo();
+    var oldInfo = info.get(), newInfo = info.get();
+    newInfo.conditionColors[toID] = this.getObjectColor(fromID);
+    delete newInfo.conditionColors[fromID];
+    newInfo.conditionLabels[code] = label;
+    var cascade = editor.getCascadeTestingDialog();
+    var oldCascade = cascade.getPedigreeState();
+    var newCascade = this._remapCascadeCondition(oldCascade, fromKeys, toID);
+    var description = translate('Linked MONDO code') + ': ' + label + ' (' + code + ')';
+    // Use the selected OLS label immediately. The original chart label stays in conditionLabels.
+    if (ontologyName) this._disorderCache[toID] = new Disorder(toID, ontologyName);
+    this._closePicker();
+    document.fire('pedigree:condition:link-mondo', {
+      state: { nodes: after, info: newInfo, cascade: newCascade },
+      previous: { nodes: before, info: oldInfo, cascade: newCascade ? oldCascade : null },
+      _opxDesc: description
+    });
+  },
+
+  _remapCascadeCondition: function (state, fromKeys, toID) {
+    if (!state) return null;
+    var changed = false;
+    var remap = function (id) {
+      if (fromKeys.indexOf(String(id)) < 0) return id;
+      changed = true;
+      return toID;
+    };
+    var condition = Array.isArray(state.condition) ? state.condition.map(remap) : remap(state.condition);
+    // The dialog stores condition parameters separately for each inheritance mode.
+    // Work on a copy so undo still has the original condition keys.
+    var model = state.model && clone(state.model);
+    var remapParams = function (params) {
+      if (!params || typeof params !== 'object') return;
+      var oldKey = fromKeys.find(function (key) { return Object.prototype.hasOwnProperty.call(params, key); });
+      if (oldKey === undefined) return;
+      params[toID] = params[oldKey];
+      fromKeys.forEach(function (key) { delete params[key]; });
+      changed = true;
+    };
+    if (model) {
+      remapParams(model.conditionParams);
+      Object.keys(model).forEach(function (mode) {
+        remapParams(model[mode] && model[mode].conditionParams);
+      });
+    }
+    return changed ? Object.assign({}, state, { condition: condition, model: model }) : null;
+  },
+
+  _applyMondoLink: function (memo) {
+    var state = memo.state;
+    state.nodes.forEach(function (entry) {
+      var node = editor.getNode(entry.id);
+      node.setDisorders(entry.disorders.slice());
+      node.setDisorderDetails(entry.details);
+      editor.getGraph().setProperties(entry.id, node.getProperties());
+    });
+    editor.getPedigreeInfo().load(state.info);
+    if (state.cascade) editor.getCascadeTestingDialog().loadPedigreeState(clone(state.cascade));
+    if (!memo.noUndoRedo) {
+      editor.getActionStack().addState(
+        { eventName: 'pedigree:condition:link-mondo', memo: { state: state, _opxDesc: memo._opxDesc } },
+        { eventName: 'pedigree:condition:link-mondo', memo: { state: memo.previous } }
+      );
+    }
+  },
+
   // -------------------------------------------------------------------------------------------
   // Renaming: every person with the condition gets the new name, keeping its colour and
   // diagnosis details. One undo step.
+
+  _renameError: function (fromID, toID) {
+    if (mondoId(toID)) return 'Use the MONDO search below to link a code.';
+    if (toID === 'affected' || this._hasAffectedNodes(toID)) {
+      return 'Another diagnosis already uses this name. No diagnoses were merged.';
+    }
+    // Removed diagnoses can still have details in imported or edited records.
+    var toKey = Disorder.desanitizeID(String(toID));
+    var conflict = this._affectedNodes[fromID].some(function (id) {
+      var node = editor.getNode(id);
+      var details = node && node.getDisorderDetails && node.getDisorderDetails();
+      return details && (Object.prototype.hasOwnProperty.call(details, toID) ||
+        Object.prototype.hasOwnProperty.call(details, toKey));
+    });
+    if (conflict) return 'This diagnosis has conflicting details. No changes were made.';
+  },
 
   /**
    * @param {String} disorderID current id
@@ -204,12 +365,26 @@ var DisorgerLegend = Class.create(Legend, {
    */
   renameCondition: function (disorderID, newName) {
     newName = String(newName || '').replace(/\s+/g, ' ').trim();
-    if (!newName || !this._hasAffectedNodes(disorderID)) return;
+    if (!this._hasAffectedNodes(disorderID)) return;
+    var code = mondoId(disorderID);
+    if (code) {
+      var info = editor.getPedigreeInfo && editor.getPedigreeInfo();
+      if (!info || !info.setConditionLabel) return;
+      var canonical = this.getDisorder(disorderID).getName();
+      var before = this.getDisplayName(disorderID);
+      var label = newName === canonical || newName === code ? '' : newName;
+      this._closePicker();
+      info.setConditionLabel(code, label, translate('Renamed the condition') + ' ' + before + ' → ' + (label || canonical));
+      return;
+    }
+    if (!newName) return;
     var toID = Disorder.sanitizeID(newName);
     if (toID === disorderID) {
       this._closePicker();
       return;
     }
+    var error = this._renameError(disorderID, toID);
+    if (error) return error;
     var oldName = this.getDisorder(disorderID).getName();
     this._closePicker();
     document.fire('pedigree:condition:rename', {
@@ -224,6 +399,7 @@ var DisorgerLegend = Class.create(Legend, {
     var memo = event.memo || {};
     var fromID = memo.fromID, toID = memo.toID;
     if (!fromID || !toID || fromID === toID || !this._hasAffectedNodes(fromID)) return;
+    if (mondoId(fromID) || this._renameError(fromID, toID)) return;
 
     // keep the colour: a chosen colour moves to the new name; an automatic one is reused
     var info = editor.getPedigreeInfo && editor.getPedigreeInfo();
@@ -265,7 +441,7 @@ var DisorgerLegend = Class.create(Legend, {
     });
 
     if (!memo.noUndoRedo && editor.getActionStack) {
-      // undo restores the saved state as a whole (also right when two conditions were merged)
+      // Undo restores the saved state as a whole.
       editor.getActionStack().addState({ eventName: 'pedigree:condition:rename', memo: memo }, null);
     }
   },
@@ -287,11 +463,15 @@ var DisorgerLegend = Class.create(Legend, {
     });
     var custom = this._picker.down('.condition-color-custom');
     if (custom && current) custom.value = current.toLowerCase();
-    var reset = this._picker.down('.condition-color-reset');
+    var reset = this._picker.down('.condition-color-row .condition-color-reset');
     if (reset) reset.disabled = !chosen;
   },
 
   _closePicker: function () {
+    if (this._disposeMondoSearch) {
+      this._disposeMondoSearch();
+      this._disposeMondoSearch = null;
+    }
     if (this._picker) {
       this._picker.remove();
     }
@@ -511,6 +691,29 @@ var DisorgerLegend = Class.create(Legend, {
     }
   },
 
+  /** Display text only. getDisorder() still supplies the original clinical concept. */
+  getDisplayName: function (disorderID) {
+    var info = editor.getPedigreeInfo && editor.getPedigreeInfo();
+    var label = info && info.getConditionLabel && info.getConditionLabel(disorderID);
+    if (label) return label;
+    var name = this.getDisorder(disorderID).getName();
+    return name && name !== 'loading...' ? name : Disorder.desanitizeID(String(disorderID));
+  },
+
+  _applyDisplayNames: function () {
+    var changed = false;
+    Object.keys(this._affectedNodes).forEach(function (id) {
+      var item = this._getListElementForObjectWithID(id);
+      var name = item && item.down('.disorder-name');
+      if (!name) return;
+      var label = this.getDisplayName(id);
+      if (name.textContent === label) return;
+      name.textContent = label;
+      changed = true;
+    }, this);
+    if (changed && editor.getView && editor.getView().updateAllLabels) editor.getView().updateAllLabels();
+  },
+
   /**
      * Updates the displayed disorder name for the given disorder
      *
@@ -522,7 +725,7 @@ var DisorgerLegend = Class.create(Legend, {
     var item = this._getListElementForObjectWithID(disorderID);
     var name = item && item.down('.disorder-name');
     if (name) {
-      name.update(this.getDisorder(disorderID).getName());
+      name.textContent = this.getDisplayName(disorderID);
     }
     if ((this.getDisplayMode() === 'cancers_only' || this._groupCancers) && this._placeItem(disorderID)) {
       this._applyVisibility();
@@ -554,7 +757,9 @@ var DisorgerLegend = Class.create(Legend, {
       document.fire('disorder:color', { 'id': disorderID, color: color });
     }
 
-    var item = $super(disorderID, name);
+    var item = $super(disorderID, '');
+    var label = item.down('.disorder-name');
+    if (label) label.textContent = this.getDisplayName(disorderID) || name;
     var bubble = item.down('.disorder-color');
     if (bubble) {
       var _this = this;

@@ -9,6 +9,49 @@
  *   - Orphadata / Orphanet & HPO Annotations: age of onset intervals and carrier frequencies
  */
 
+import type { IndexGenotype, MondoId } from 'pedigree/model/types';
+
+export type InheritanceMode = 'AD' | 'AR' | 'XLR' | 'XLD' | 'MT' | 'YL';
+
+type CatalogCategory = typeof CATALOG_CATEGORIES[number]['id'];
+
+export interface ConditionParameters {
+  penetrance?: number;
+  femalePen?: number;
+  onsetFrom?: number;
+  onsetTo?: number;
+  curve?: string;
+  phenocopy?: number;
+}
+
+interface CatalogCondition extends ConditionParameters {
+  name: string;
+  aliases?: string[];
+}
+
+export interface CatalogModel extends ConditionParameters {
+  deNovo?: number;
+  mutationRatio?: number;
+  usePhenotypes?: boolean;
+  unrecordedUnaffected?: boolean;
+  useTests?: boolean;
+}
+
+export interface CatalogPreset {
+  id: string;
+  category: CatalogCategory;
+  name: string;
+  genes?: string[];
+  mondo?: MondoId[];
+  notes?: string;
+  mode: InheritanceMode;
+  indexGenotype: IndexGenotype;
+  carrierFreqN?: number;
+  model: CatalogModel;
+  conditions?: CatalogCondition[];
+  ascertainment?: boolean;
+}
+
 var CATALOG_CATEGORIES = [
   { id: 'cancer', label: 'Hereditary cancer' },
   { id: 'cardio', label: 'Cardiogenetics' },
@@ -17,10 +60,10 @@ var CATALOG_CATEGORIES = [
   { id: 'recessive', label: 'Autosomal recessive & metabolic' },
   { id: 'xlinked', label: 'X-linked & mitochondrial' },
   { id: 'acmg', label: 'ACMG v4 / ClinGen rare-disease archetypes' }
-];
+] as const;
 
 // Common reusable condition blocks with English and Portuguese aliases and MONDO codes
-var COND_BREAST = function(curve, pen, phenocopy) {
+var COND_BREAST = function(curve: string, pen: number, phenocopy?: number): CatalogCondition {
   return {
     name: 'Breast cancer',
     aliases: ['Câncer de mama', 'Cancer de mama', 'Carcinoma de mama', 'Neoplasia de mama',
@@ -29,7 +72,7 @@ var COND_BREAST = function(curve, pen, phenocopy) {
   };
 };
 
-var COND_OVARIAN = function(curve, pen) {
+var COND_OVARIAN = function(curve: string, pen: number): CatalogCondition {
   return {
     name: 'Ovarian cancer',
     aliases: ['Câncer de ovário', 'Cancer de ovario', 'Carcinoma de ovário', 'Neoplasia de ovário',
@@ -38,7 +81,7 @@ var COND_OVARIAN = function(curve, pen) {
   };
 };
 
-var COND_PROSTATE = function(curve, pen) {
+var COND_PROSTATE = function(curve: string, pen: number): CatalogCondition {
   return {
     name: 'Prostate cancer',
     aliases: ['Câncer de próstata', 'Cancer de prostata', 'Carcinoma de próstata', 'MONDO:0008315'],
@@ -46,7 +89,7 @@ var COND_PROSTATE = function(curve, pen) {
   };
 };
 
-var COND_PANCREATIC = function(pen) {
+var COND_PANCREATIC = function(pen: number): CatalogCondition {
   return {
     name: 'Pancreatic cancer',
     aliases: ['Câncer de pâncreas', 'Cancer de pancreas', 'Carcinoma pancreático', 'MONDO:0006047'],
@@ -54,7 +97,7 @@ var COND_PANCREATIC = function(pen) {
   };
 };
 
-var COND_COLORECTAL = function(curve, pen) {
+var COND_COLORECTAL = function(curve: string, pen: number): CatalogCondition {
   return {
     name: 'Colorectal cancer',
     aliases: ['Câncer colorretal', 'Cancer colorretal', 'Câncer de cólon', 'Cancer de colon',
@@ -63,7 +106,7 @@ var COND_COLORECTAL = function(curve, pen) {
   };
 };
 
-var COND_ENDOMETRIAL = function(curve, pen) {
+var COND_ENDOMETRIAL = function(curve: string, pen: number): CatalogCondition {
   return {
     name: 'Endometrial cancer',
     aliases: ['Câncer de endométrio', 'Cancer de endometrio', 'Câncer uterino', 'Uterine cancer', 'MONDO:0011962'],
@@ -71,7 +114,7 @@ var COND_ENDOMETRIAL = function(curve, pen) {
   };
 };
 
-var RAW_PRESETS = [
+var RAW_PRESETS: CatalogPreset[] = [
   // =========================================================================================
   // 1. Hereditary Cancer Syndromes (ASK2ME / CanRisk / ClinGen / GeneReviews)
   // =========================================================================================

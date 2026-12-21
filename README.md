@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://fabianoposwar.com/pedigree/" target="_blank" rel="noopener noreferrer">
-    <img src="https://img.shields.io/badge/Live%20Demo-fabianoposwar.com-0052cc?logo=googlechrome&logoColor=white" alt="Live Demo">
+  <a href="https://openpedigreex.org" target="_blank" rel="noopener noreferrer">
+    <img src="https://img.shields.io/badge/Live%20Demo-openpedigreex.org-0052cc?logo=googlechrome&logoColor=white" alt="Live Demo">
   </a>
   <a href="https://opensource.org/licenses/LGPL-2.1" target="_blank" rel="noopener noreferrer">
     <img src="https://img.shields.io/badge/License-LGPL_v2.1-blue.svg" alt="License: LGPL-2.1">
@@ -28,8 +28,10 @@ OPX (Open Pedigree X) is an enhanced fork of [Open Pedigree by PhenoTips](https:
 ## Key Features & Enhancements
 
 ### 🧬 Clinical Modeling & Genetics
+- **Link a diagnosis to MONDO**: Click an uncoded diagnosis in the legend. Choose **Search current name** or type a name or synonym, select a result, then click **Link MONDO**. The search sends the query to EMBL-EBI OLS. You can also paste a code directly. The link applies to everyone with that diagnosis and keeps the original chart label. Undo reverses the link in one step.
 - **Structured Molecular, Targeted & Cytogenetic Tests (`G`)**: Per-person records supporting sequencing panels/exomes/genomes, targeted variants, **karyotype, chromosomal microarray, CNV, STR repeat expansions, Southern blot, and mtDNA heteroplasmy**, with italicized HGNC symbols, same-gene variant grouping (`var1 / var2`), optional 1-letter protein notation (`W402X`), compact STR labels (*`ATXN3`*` 60/35`), and summarized negative tests. Click any variant for a live **ClinVar + MyVariant.info + Ensembl VEP** card (ACMG classification, gold stars, gnomAD AF, REVEL, CADD, AlphaMissense, and direct links to **ClinVar, gnomAD, Franklin, and UCSC**), or query **ISCN cytogenetic regions** across **ClinGen, UCSC, and Ensembl** with automatic chromosomal sex discordance alerts (including `AMAB`/`AFAB`).
 - **Present & Absent Phenotypes (HPO)**: Record both positive and explicitly excluded (`no ...` / `sem ...`) HPO features, preserved across Invitae/Progeny XML, PhenoTips JSON, GA4GH FHIR, search filters, and the family summary.
+- **HPO Checklist by Diagnosis (experimental)**: Under Tools → HPO checklist, select any person and a coded MONDO diagnosis already in the pedigree. The checklist requests direct disease-to-phenotype annotations from the Monarch Initiative using only the public MONDO code. Explicitly mark findings present, assessed and absent, or not assessed. Applying the checklist changes only the selected person’s HPO findings, not their diagnoses. It does not score or confirm a diagnosis.
 - **Detailed Diagnosis & Oncology Highlighting**: Annotate basis, age of onset, and diagnosis age (`dx 51y`) with tailored cancer fields (laterality, ER/PR/HER2, grade, stage). Filter chart colors and legends between **All diagnoses**, **Cancers only**, or **Hide** while keeping diagnoses readable beneath symbols, or separate cancers into a dedicated **Cancers** legend box.
 - **Cascade Testing & Disease Catalog**: Bayesian risk modeling for blood relatives up to the 3rd degree with a built-in disease/gene preset catalog (auto-filling penetrance, inheritance mode, and de novo rate) and an **ACMG v4 / Hardy–Weinberg** prevalence-to-carrier-frequency calculator. Accounts for inheritance patterns (AD, AR, X-linked Haldane equilibrium, mitochondrial), age-dependent penetrance, existing test results, and consanguinity. Exportable to CSV.
 - **High-Resolution PNG & Copy as Image**: Export the pedigree as PNG at 150/300/600 DPI (DPI written in the file, so it prints at the right size), with optional legend, black-and-white patterns and transparent background by default; *Tools → Copy as image* puts a 300 DPI PNG with legend on the clipboard, ready to paste into a report or e-mail.
@@ -81,6 +83,21 @@ npm run build
 ```
 
 `npm ci` replaces existing dependencies with the versions in `package-lock.json`, including Webpack 5. Run it again when the lockfile changes or the build reports a different Webpack version. The build updates `pedigree.min.js`, its license file, the asset files, and `version.json` in the repository root.
+
+### Incremental TypeScript migration
+
+JavaScript and TypeScript coexist in `src/script/model/`. The typed modules cover
+ontology IDs and MONDO suggestions, diagnosis colours, twin sex rules, standard
+pedigree numbering, ancestry suggestions, penetrance curves, genetic report
+parsing, the built-in disease catalog and cascade presets, the PDF symbol legend, and embedded
+pedigree XML in PDFs. `types.ts` provides shared model
+contracts, not runtime validation of imported files.
+
+Use `npm run typecheck` for strict checking and `npm test` for behaviour.
+Webpack removes the type syntax during the existing build. New typed model
+modules should keep their legacy inputs and outputs compatible and use small
+interfaces at JavaScript boundaries rather than typing the entire editor.
+The graph engine, interface and file formats are outside this migration phase.
 
 ### Google Apps Script Deployment
 

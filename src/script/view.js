@@ -787,7 +787,10 @@ var View = Class.create({
         }
         // the same as the data the node was drawn from (kept until the node is edited), or as
         // the data the node itself reports
-        var wanted = stableStringify(graph.getProperties(id));
+        var props = graph.getProperties(id);
+        // Even unchanged codes can have a different legend in the new document.
+        if (changeSet.replacePedigree && (props.hpoTerms || props.hpoAbsent)) continue;
+        var wanted = stableStringify(props);
         // the snapshot is trusted only if the object it was taken from was not changed in place
         var snapshotValid = node._drawnFrom && stableStringify(node._drawnProps) === node._drawnFrom;
         if (!(snapshotValid && wanted === node._drawnFrom) && wanted !== stableStringify(node.getProperties())) {
@@ -932,6 +935,10 @@ var View = Class.create({
       }
 
       timer.printSinceLast('=== Removal runtime: ');
+
+      if (changeSet.replacePedigree && editor.getHPOLegend) {
+        editor.getHPOLegend().resetTerms();
+      }
 
       var movedPersons = [];
       var movedRelationships = [];

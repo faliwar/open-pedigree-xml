@@ -1,4 +1,10 @@
 const translations = {
+  'Open MONDO term': 'Abrir no MONDO',
+  'Local text': 'Texto local',
+  'Open HPO term': 'Abrir ficha HPO',
+  'Display name': 'Nome no heredograma',
+  'Changes the label in this pedigree, not the diagnosis code.': 'Altera o nome em todo este heredograma, sem trocar o código do diagnóstico.',
+  'Restore ontology name': 'Restaurar nome da ontologia',
   // CanRisk export (longer fragments first: messages are translated piece by piece)
   'CanRisk export options:': 'Opções da exportação CanRisk:', 'Calculate risk for ': 'Calcular o risco para ',
   'Names are replaced by generation identifiers (I-1, II-3) and dates by age and year of birth, because the file is uploaded to canrisk.org.': 'Os nomes são substituídos pelos identificadores de geração (I-1, II-3) e as datas por idade e ano de nascimento, porque o arquivo é enviado ao canrisk.org.',
@@ -11,7 +17,9 @@ const translations = {
   'Add breast tumor receptors (ER, PR, HER2) in Clinical details': 'Informe os receptores do tumor de mama (ER, PR, HER2) em Detalhes clínicos',
   'Add birth date / age (or age at death) for relatives': 'Informe a data de nascimento / idade (ou idade no óbito) dos familiares',
   'Assign sex (M/F) or these individuals will be omitted': 'Defina o sexo (M/F) ou estas pessoas serão omitidas',
-  'Also consider recording Ashkenazi Jewish ancestry and genetic test results (BRCA1/2, PALB2, ATM, CHEK2, etc.) before exporting. Lifestyle/reproductive factors (menarche, BMI, mammographic density, PRS) can be added on canrisk.org.': 'Considere também registrar ancestralidade judaica asquenaze e resultados de testes genéticos (BRCA1/2, PALB2, ATM, CHEK2 etc.) antes de exportar. Fatores de risco (menarca, IMC, densidade mamária, PRS) podem ser adicionados no canrisk.org.',
+  'The selected person will export as Ashkn=0. Review Ashkenazi Jewish ancestry recorded in biological ancestors': 'A pessoa selecionada será exportada com Ashkn=0. Confira a ancestralidade judaica asquenaze registrada em ascendentes biológicos',
+  'Ashkenazi Jewish ancestry is not recorded for the selected person. The export will use Ashkn=0.': 'Sem registro de ancestralidade judaica asquenaze na pessoa selecionada. A exportação usará Ashkn=0.',
+  'Consider recording genetic test results (BRCA1/2, PALB2, ATM, CHEK2, etc.) before exporting.': 'Considere registrar os resultados dos testes genéticos (BRCA1/2, PALB2, ATM, CHEK2 etc.) antes de exportar.',
   'Lifestyle and reproductive risk factors (menarche, BMI, mammographic density, PRS) can be completed after upload on canrisk.org.': 'Fatores de risco de estilo de vida e reprodutivos (menarca, IMC, densidade mamária, PRS) podem ser completados após o envio no canrisk.org.',
   'The person chosen for the risk calculation cannot be exported (unknown sex, pregnancy or group).': 'A pessoa escolhida para o cálculo de risco não pode ser exportada (sexo desconhecido, gestação ou grupo).',
   ' unrecorded parent(s) added as "dummy" (CanRisk needs both parents or none).': ' genitor(es) não registrado(s) adicionado(s) como "dummy" (o CanRisk exige os dois pais ou nenhum).',
@@ -209,6 +217,30 @@ const translations = {
   'Better pedigrees from AI': 'Heredogramas melhores a partir da IA',
   'Clinical notes turned into XML with ages, names and comments in the right fields.': 'Notas clínicas convertidas em XML com idades, nomes e comentários nos campos certos.',
   'Draft saved in this browser': 'Rascunho salvo neste navegador', 'A reload or a closed tab no longer loses your work.': 'Recarregar a página ou fechar a aba não perde mais o trabalho.',
+  // HPO checklist by diagnosis
+  'HPO checklist': 'Checklist de HPO',
+  'HPO checklist (under the mouse, or the proband)': 'Checklist de HPO (pessoa sob o mouse ou probando)',
+  'Review findings for a diagnosis without assigning it to this person. The list does not confirm or rule out a diagnosis.': 'Revise achados associados a um diagnóstico sem atribuí-lo a esta pessoa. A lista não confirma nem exclui um diagnóstico.',
+  'Person to review': 'Pessoa a avaliar',
+  'Reference diagnosis (MONDO)': 'Diagnóstico de referência (MONDO)',
+  'Load HPO checklist': 'Carregar checklist de HPO',
+  'Only the public MONDO code is sent to Monarch. No person or pedigree data are sent.': 'Só o código público MONDO é enviado ao Monarch. Nenhum dado da pessoa ou do heredograma é enviado.',
+  'Filter by HPO name or code': 'Filtrar por nome ou código HPO',
+  'Apply findings': 'Aplicar achados',
+  'Discard unapplied checklist changes?': 'Descartar as alterações não aplicadas no checklist?',
+  'No matching HPO terms.': 'Nenhum termo HPO encontrado no filtro.',
+  'Not assessed': 'Não avaliado',
+  'Present': 'Presente',
+  'Absent (assessed)': 'Ausente (avaliado)',
+  'Conflicting records': 'Registros conflitantes',
+  'Loading HPO annotations from Monarch…': 'Carregando anotações HPO do Monarch…',
+  'Could not load HPO annotations. Try again later.': 'Não foi possível carregar as anotações HPO. Tente novamente mais tarde.',
+  'HPO terms from Monarch (direct annotations)': 'termos HPO do Monarch (anotações diretas)',
+  'No direct HPO annotations for this MONDO code in Monarch.': 'O Monarch não tem anotações HPO diretas para este código MONDO.',
+  'The list is partial.': 'A lista está incompleta.',
+  'The pedigree changed. Reopen this checklist before applying findings.': 'O heredograma mudou. Reabra o checklist antes de aplicar os achados.',
+  'Record a diagnosis with a MONDO code in the pedigree to use this checklist.': 'Registre um diagnóstico com código MONDO no heredograma para usar este checklist.',
+
   // Fit of the modes of inheritance (cascade testing)
   'Fit of the modes of inheritance': 'Compatibilidade dos padrões de herança',
   'How well each mode of inheritance explains the affected and unaffected relatives (for the condition chosen in the model), the sex and phenotype of the index and the test results, using the penetrance, de novo proportion and age at onset set for each mode. Recessive assumes an affected index with two variants.': 'Quanto cada padrão de herança explica os parentes afetados e não afetados (pela condição escolhida no modelo), o sexo e o fenótipo do caso índice e os resultados de testes, usando a penetrância, a proporção de novo e a idade de início definidas para cada padrão. A recessiva considera um caso índice afetado com duas variantes.',
@@ -259,6 +291,7 @@ const translations = {
   'Coefficient of relationship of the couple:': 'Coeficiente de parentesco do casal:',
   'Not calculated: the common ancestors are not in the pedigree.': 'Não calculado: os ancestrais comuns não estão no heredograma.',
   'Inbreeding coefficient (F)': 'Coeficiente de endogamia (F)',
+  'F is the probability of two gene copies at a locus being identical by descent, not the risk of disease.': 'F é a probabilidade de duas cópias de um gene serem idênticas por descendência em um locus, não o risco de doença.',
   "Write Wright's inbreeding coefficient of the children (e.g. F = 1/16 for first cousins) above the line of each consanguineous couple.": 'Mostra o coeficiente de endogamia de Wright dos filhos (ex.: F = 1/16 para primos de primeiro grau) acima da linha de cada casal consanguíneo.',
   'inbreeding coefficient of the index (parents related)': 'coeficiente de endogamia do caso índice (pais aparentados)',
   "Inbreeding coefficient of the index (Wright's F)": 'Coeficiente de endogamia do caso índice (F de Wright)',
@@ -330,6 +363,21 @@ const translations = {
   'Condition color': 'Cor da condição', 'Other color': 'Outra cor', 'Automatic color': 'Cor automática',
   'Click to change the color': 'Clique para mudar a cor', 'Rename': 'Renomear',
   'Renamed the condition': 'Renomeou a condição', 'Click to rename or change the color': 'Clique para renomear ou mudar a cor', 'Changed the color of': 'Mudou a cor de',
+  'MONDO code': 'Código MONDO', 'Link MONDO': 'Vincular',
+  'Link to MONDO': 'Vincular ao MONDO',
+  'Search current name': 'Buscar nome atual',
+  'Search for this diagnosis in EMBL-EBI OLS': 'Buscar este diagnóstico no OLS do EMBL-EBI',
+  'Name, synonym or code': 'Nome, sinônimo ou código',
+  'Searching MONDO…': 'Buscando no MONDO…',
+  'No available MONDO matches.': 'Nenhum resultado disponível no MONDO.',
+  'MONDO search unavailable. Try again or paste a code.': 'Busca no MONDO indisponível. Tente de novo ou cole um código.',
+  'Use the MONDO search below to link a code.': 'Use a busca MONDO abaixo para vincular um código.',
+  'Another diagnosis already uses this name. No diagnoses were merged.': 'Outro diagnóstico já usa esse nome. Nenhum diagnóstico foi unido.',
+  'Linked MONDO code': 'Vinculou código MONDO',
+  'Enter a MONDO code with seven digits.': 'Digite um código MONDO com sete dígitos.',
+  'This MONDO code is already used in this pedigree. No diagnoses were merged.': 'Este código MONDO já está em uso neste heredograma. Nenhum diagnóstico foi unido.',
+  'This diagnosis has conflicting details. No changes were made.': 'Há detalhes conflitantes neste diagnóstico. Nenhuma alteração foi feita.',
+  'Search terms go to EMBL-EBI OLS. The code applies to everyone with this diagnosis.': 'A busca envia o termo ao OLS do EMBL-EBI. O código vale para todas as pessoas com este diagnóstico.',
   'Add note on chart': 'Adicionar nota no heredograma', 'Note on the chart': 'Nota no heredograma',
   'Edit note': 'Editar nota', 'New note': 'Nova nota', 'Text shown on the chart': 'Texto exibido no heredograma',
   'Drag the note to move it. Ctrl+Enter saves.': 'Arraste a nota para movê-la. Ctrl+Enter salva.', 'Delete': 'Excluir',
@@ -904,6 +952,18 @@ const translations = {
   , 'HL7 FHIR R4 compliant GA4GH Pedigree export and round-trip import preserving MONDO/OMIM/HPO codes, genetic tests and family structure, plus a pre-export readiness checklist for CanRisk.': 'Exportação e reimportação GA4GH Pedigree compatível com HL7 FHIR R4 preservando códigos MONDO/OMIM/HPO, testes genéticos e estrutura familiar, além de checklist pré-exportação no CanRisk.'
   , 'Dynamic PDF symbol legend & cleaner layout': 'Legenda dinâmica de símbolos no PDF e layout mais limpo'
   , 'Optional PDF symbol key explaining only the pedigree symbols used in the chart, alongside fewer relationship line crossings and clearer label backdrops.': 'Legenda opcional no PDF explicando apenas os símbolos utilizados no heredograma, além de menos cruzamentos de linhas e rótulos mais legíveis.'
+  // What's new in 1.10
+  , 'MONDO search in the legend': 'Busca no MONDO pela legenda'
+  , 'Select a diagnosis, search by name or synonym and choose a suggested MONDO term.': 'Selecione um diagnóstico, busque por nome ou sinônimo e escolha um dos termos MONDO sugeridos.'
+  , 'Hover over a relative and press V to review findings for a MONDO diagnosis. Mark each as present, absent or not assessed.': 'Passe o mouse sobre um familiar e pressione V para revisar os achados de um diagnóstico MONDO. Marque cada um como presente, ausente ou não avaliado.'
+  , 'Recessive inheritance and consanguinity': 'Herança recessiva e consanguinidade'
+  , 'Recessive risk calculations now count both copies when related parents pass on the same variant. Wright’s F appears as a percentage.': 'O cálculo de risco recessivo agora conta as duas cópias quando pais consanguíneos transmitem a mesma variante. O F de Wright aparece em porcentagem.'
+  , 'Cascade testing settings': 'Configurações do teste em cascata'
+  , 'Linking a diagnosis to MONDO keeps your settings for each inheritance mode.': 'Ao vincular um diagnóstico ao MONDO, você mantém os parâmetros de cada modo de herança.'
+  , 'HPO names offline': 'Nomes dos termos HPO offline'
+  , 'HPO names saved in XML remain available when you reopen the file offline.': 'Os nomes dos termos HPO salvos no XML continuam disponíveis quando você reabre o arquivo sem internet.'
+  , 'FHIR and CanRisk exports': 'Exportações FHIR e CanRisk'
+  , 'FHIR preserves the transcript and test method. CanRisk flags missing information on Ashkenazi Jewish ancestry.': 'O FHIR preserva o transcrito e o método do teste. O CanRisk avisa quando faltam dados sobre ancestralidade judaica asquenaze.'
 };
 
 export function getLanguage() {

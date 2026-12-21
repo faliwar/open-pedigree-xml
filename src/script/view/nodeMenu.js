@@ -1,5 +1,8 @@
 import Disorder from 'pedigree/disorder';
 import HPOTerm from 'pedigree/hpoTerm';
+import { createHpoLink, createMondoLink } from 'pedigree/view/ontologyLink';
+import { mondoId } from 'pedigree/model/conditionIds';
+import { fetchMondoSuggestions, matchesMondoSuggestion, rankMondoSuggestions } from 'pedigree/model/mondoSuggestions';
 import AgeCalc from 'pedigree/view/ageCalc';
 import { translate } from 'pedigree/i18n';
 import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
@@ -319,31 +322,33 @@ var NodeMenu = Class.create({
               }
               abortController = new AbortController();
 
-              var url = config.buildUrl(rawInput);
-              var fetchPromise = inFlightRequests.get(url);
-
-              if (!fetchPromise) {
-                fetchPromise = fetch(url, {
-                  method: 'GET',
-                  headers: { 'Accept': 'application/json' },
-                  signal: abortController.signal
-                }).then(function(res) {
-                  return res.ok ? res.json() : Promise.reject(res.status);
-                }).finally(function() {
-                  inFlightRequests.delete(url);
-                });
-                inFlightRequests.set(url, fetchPromise);
-              }
-
-              fetchPromise.then(function(data) {
-                if (requestId !== activeRequestId) return;
+              var signal = abortController.signal;
+              var fetchJSON = function(url) {
+                var fetchPromise = inFlightRequests.get(url);
+                if (!fetchPromise) {
+                  fetchPromise = fetch(url, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    signal: signal
+                  }).then(function(res) {
+                    return res.ok ? res.json() : Promise.reject(res.status);
+                  }).finally(function() {
+                    inFlightRequests.delete(url);
+                  });
+                  inFlightRequests.set(url, fetchPromise);
+                }
+                return fetchPromise;
+              };
+              var fetchResults = config.fetchRemote ? config.fetchRemote(rawInput, fetchJSON) :
+                fetchJSON(config.buildUrl(rawInput)).then(config.parseResponse);
+              fetchResults.then(function(remoteDocs) {
+                if (signal.aborted || requestId !== activeRequestId) return;
                 abortController = null;
-                var remoteDocs = config.parseResponse(data);
                 cache.set(normQuery, remoteDocs);
                 var currentLocal = config.getLocal(normQuery);
                 callback(config.finalize(currentLocal, remoteDocs, rawInput));
               }).catch(function(err) {
-                if (err && err.name === 'AbortError') return;
+                if (signal.aborted || (err && err.name === 'AbortError')) return;
                 if (requestId !== activeRequestId) return;
                 abortController = null;
                 var currentLocal = config.getLocal(normQuery);
@@ -386,6 +391,22 @@ var NodeMenu = Class.create({
             'listInsertionPosition' : 'after',
             'acceptFreeText' : true
           });
+          var termLink = item.hasClassName('suggest-hpo') ? createHpoLink :
+            (item.hasClassName('suggest-omim') ? createMondoLink : null);
+          if (termLink) {
+            // Decorate this picker instance, not the shared vendor widget.
+            var previousOnItemAdded = item._suggestPicker.onItemAdded;
+            item._suggestPicker.onItemAdded = function(input) {
+              previousOnItemAdded.call(this, input);
+              var label = input && input.next('.value');
+              if (!label) return;
+              var link = termLink(input.value, label.textContent);
+              if (!link) return;
+              // Keep the picker's .value contract for reading and removing terms.
+              link.classList.add('value');
+              label.parentNode.replaceChild(link, label);
+            };
+          }
         }
 
         item.addClassName('initialized');
@@ -414,7 +435,7 @@ var NodeMenu = Class.create({
       });
     }.bind(this);
 
-    // 1. Diseases (MONDO via OLS4 with projected fieldList for minimal payload)
+    // 1. Diseases: search MONDO and show the code separately from the label.
     initFastSuggest('input.suggest-omim', {
       suggestOptions: {
         resultsParameter: 'rows'
@@ -423,40 +444,21 @@ var NodeMenu = Class.create({
         var legend = editor.getDisorderLegend();
         var knownCases = legend ? legend._affectedNodes || {} : {};
         var local = [];
-        for (var disorderId in knownCases) {
-          if (knownCases.hasOwnProperty(disorderId)) {
-            var disorder = legend.getDisorder(disorderId);
-            var name = disorder ? disorder.getName() : '';
-            if (q === '' || name.toLowerCase().indexOf(q) >= 0) {
-              local.push({id: disorderId, value: name, info: 'Local'});
-            }
-          }
-        }
+        Object.keys(knownCases).forEach(function(disorderId) {
+          var disorder = legend.getDisorder(disorderId);
+          var name = disorder ? disorder.getName() : '';
+          var id = mondoId(disorderId) || disorderId;
+          var item = { id: id, value: name, info: mondoId(id) || translate('Local text') };
+          if (!q || matchesMondoSuggestion(item, q, false)) local.push(item);
+        });
         return local;
       },
       filterCached: function(cachedList, q) {
-        return cachedList.filter(function(doc) {
-          return doc.value && doc.value.toLowerCase().indexOf(q) >= 0;
-        });
+        return cachedList.filter(function(doc) { return matchesMondoSuggestion(doc, q, false); });
       },
-      buildUrl: function(rawInput) {
-        return 'https://www.ebi.ac.uk/ols4/api/search?ontology=mondo&rows=8&fieldList=obo_id,short_form,label,ontology_prefix&q=' + encodeURIComponent(rawInput);
-      },
-      parseResponse: function(data) {
-        var docs = (data && data.response && data.response.docs) || [];
-        var remoteDocs = [];
-        for (var i = 0; i < docs.length; i++) {
-          var doc = docs[i];
-          remoteDocs.push({
-            id: doc.obo_id || doc.short_form,
-            value: doc.label,
-            info: doc.ontology_prefix
-          });
-        }
-        return remoteDocs;
-      },
-      finalize: function(localResults, remoteResults) {
-        return deduplicateTopN(localResults, remoteResults, 5);
+      fetchRemote: fetchMondoSuggestions,
+      finalize: function(localResults, remoteResults, query) {
+        return rankMondoSuggestions(localResults, remoteResults, query, 5);
       }
     });
 

@@ -11,24 +11,102 @@
 
 import { CATALOG_CATEGORIES, RAW_PRESETS } from 'pedigree/model/diseaseCatalog';
 
+import type { CatalogModel, ConditionParameters, InheritanceMode } from 'pedigree/model/diseaseCatalog';
+import type { IndexGenotype } from 'pedigree/model/types';
+
+type ConditionId = string | number;
+type JsonRecord = Record<string, unknown>;
+
+interface PresetCondition extends ConditionParameters {
+  name: string;
+  aliases?: string[];
+}
+
+interface PresetForResolution {
+  mode: InheritanceMode;
+  indexGenotype?: unknown;
+  carrierFreqN?: unknown;
+  model?: unknown;
+  conditions?: unknown;
+  ascertainment?: unknown;
+}
+
+export interface CascadePreset extends PresetForResolution {
+  format: typeof FORMAT;
+  version: number;
+  name: string;
+  notes: string;
+  created?: string;
+  indexGenotype: IndexGenotype;
+  carrierFreqN?: number;
+  model: CatalogModel;
+  conditions: PresetCondition[];
+  ascertainment: boolean;
+}
+
+interface PresetDraft {
+  name?: string;
+  notes?: string;
+  mode: InheritanceMode;
+  indexGenotype?: IndexGenotype;
+  carrierFreqN?: number;
+  model?: CatalogModel & { conditionParams?: Partial<Record<ConditionId, ConditionParameters>> };
+  conditionIds?: readonly ConditionId[];
+  conditionNames?: Partial<Record<ConditionId, string>>;
+  ascertainment?: boolean;
+}
+
+// The v1 file checks validate only the outer shape, not all of the clinical settings.
+// Keep nested values unknown here: legacy files can have omitted fields or numeric strings.
+export interface ImportedCascadePreset extends PresetForResolution {
+  format: typeof FORMAT;
+  name: unknown;
+  version?: unknown;
+  notes?: unknown;
+}
+
+export type PresetParseResult =
+  | { preset: ImportedCascadePreset; problems?: never }
+  | { problems: string[]; preset?: never };
+
+interface PedigreeDisorder<Id extends ConditionId = ConditionId> {
+  id: Id;
+  name: string;
+}
+
+interface PresetMatchContext {
+  genes?: readonly unknown[];
+  finding?: string;
+  disorders?: readonly (PedigreeDisorder | null | undefined)[];
+}
+
+interface BuiltInPreset extends CascadePreset {
+  id: string;
+  category: typeof CATALOG_CATEGORIES[number]['id'];
+  genes: string[];
+  mondo: string[];
+  carrierFreqN: number;
+}
+
 var FORMAT = 'open-pedigree-x/cascade-model';
 var VERSION = 1;
-var MODES = ['AD', 'AR', 'XLR', 'XLD', 'MT', 'YL'];
+var MODES: readonly InheritanceMode[] = ['AD', 'AR', 'XLR', 'XLD', 'MT', 'YL'];
 var MODEL_KEYS = ['deNovo', 'penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy',
-  'mutationRatio', 'usePhenotypes', 'unrecordedUnaffected', 'useTests'];
-var CONDITION_KEYS = ['penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy'];
+  'mutationRatio', 'usePhenotypes', 'unrecordedUnaffected', 'useTests'] as const satisfies readonly (keyof CatalogModel)[];
+var CONDITION_KEYS = ['penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy'] as const satisfies readonly (keyof ConditionParameters)[];
+type ConditionOverrides = Partial<Record<typeof CONDITION_KEYS[number], unknown>>;
 
-var normalizeName = function(name) {
+var normalizeName = function(name: unknown): string {
   return String(name || '').toLowerCase().replace(/[_\s]+/g, ' ').trim();
 };
 
-var stripAccents = function(text) {
+var stripAccents = function(text: unknown): string {
   var s = normalizeName(text);
   return typeof s.normalize === 'function' ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : s;
 };
 
-var pickKeys = function(source, keys) {
-  var out = {};
+var pickKeys = function<S extends object, K extends keyof S>(source: S | null | undefined, keys: readonly K[]): Partial<Pick<S, K>> {
+  var out: Partial<Pick<S, K>> = {};
   keys.forEach(function(k) {
     if (source && source.hasOwnProperty(k) && source[k] !== undefined && source[k] !== null) out[k] = source[k];
   });
@@ -40,7 +118,7 @@ var pickKeys = function(source, keys) {
  *   conditionNames: {id: name}, ascertainment }
  * @return {Object} preset
  */
-var buildPreset = function(s) {
+var buildPreset = function(s: PresetDraft): CascadePreset {
   var model = s.model || {};
   var params = model.conditionParams || {};
   return {
@@ -63,28 +141,42 @@ var buildPreset = function(s) {
 /**
  * Checks a model read from a file. @return {Array} problems (empty when valid)
  */
-var validatePreset = function(p) {
-  var problems = [];
-  if (!p || typeof p !== 'object') return ['not a model'];
+var validatePreset = function(value: unknown): string[] {
+  var problems: string[] = [];
+  if (!value || typeof value !== 'object') return ['not a model'];
+  var p = value as JsonRecord;
   if (p.format !== FORMAT) problems.push('not an OPX model');
   if (!p.name) problems.push('missing name');
-  if (MODES.indexOf(p.mode) === -1) problems.push('unknown mode of inheritance');
+  if (!MODES.some(function(mode) { return mode === p.mode; })) problems.push('unknown mode of inheritance');
   if (p.model && typeof p.model !== 'object') problems.push('invalid model settings');
   if (p.conditions && !Array.isArray(p.conditions)) problems.push('invalid conditions');
   return problems;
 };
 
 /** Parses JSON text into a model. @return {Object} { preset } or { problems } */
-var parsePreset = function(text) {
-  var p = null;
+var parsePreset = function(text: unknown): PresetParseResult {
+  var p: unknown;
   try {
     p = JSON.parse(String(text || '').trim());
   } catch (e) {
     return { problems: ['not valid JSON'] };
   }
   var problems = validatePreset(p);
-  return problems.length ? { problems: problems } : { preset: p };
+  return problems.length ? { problems: problems } : { preset: p as ImportedCascadePreset };
 };
+
+// Older JSON can store a percentage as text. Convert only unambiguous values in
+// the percentage range; leave other fields and the imported file itself untouched.
+function normalizePresetPenetrance(params: { penetrance?: unknown; femalePen?: unknown }): void {
+  for (const key of ['penetrance', 'femalePen'] as const) {
+    const input = params[key];
+    if (typeof input !== 'string') continue;
+    const text = input.trim();
+    if (!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text)) continue;
+    const percent = Number(text.replace(',', '.'));
+    if (Number.isFinite(percent) && percent >= 0 && percent <= 100) params[key] = percent;
+  }
+}
 
 /**
  * Applies a model to the disorders of the current pedigree.
@@ -93,22 +185,26 @@ var parsePreset = function(text) {
  * @return {Object} { mode, indexGenotype, carrierFreqN, model (with conditionParams by id),
  *   condition (null = automatic, or list of ids), ascertainment, unmatched: [names] }
  */
-var resolvePreset = function(p, disorders) {
+var resolvePreset = function<Id extends ConditionId>(p: PresetForResolution, disorders?: readonly PedigreeDisorder<Id>[] | null) {
   var list = disorders || [];
-  var byName = {};
-  var byStripped = {};
+  var byName: Partial<Record<string, Id>> = {};
+  var byStripped: Partial<Record<string, Id>> = {};
   list.forEach(function(d) {
     byName[normalizeName(d.name)] = d.id;
     byName[normalizeName(d.id)] = d.id;
     byStripped[stripAccents(d.name)] = d.id;
     byStripped[stripAccents(d.id)] = d.id;
   });
-  var matched = [];
-  var unmatched = [];
-  var conditionParams = {};
-  (p.conditions || []).forEach(function(c) {
-    var names = [c.name].concat(Array.isArray(c.aliases) ? c.aliases : []);
-    var id;
+  var matched: Id[] = [];
+  var unmatched: unknown[] = [];
+  var conditionParams: Partial<Record<ConditionId, ConditionOverrides>> = {};
+  // The old validator checks the container, not its individual condition rows.
+  var conditions = (p.conditions || []) as readonly unknown[];
+  conditions.forEach(function(row) {
+    var c = row as JsonRecord;
+    var aliases: readonly unknown[] = Array.isArray(c.aliases) ? c.aliases : [];
+    var names = [c.name].concat(aliases);
+    var id: Id | undefined;
     for (var i = 0; i < names.length && id === undefined; i++) {
       id = byName[normalizeName(names[i])];
       if (id === undefined) id = byStripped[stripAccents(names[i])];
@@ -134,14 +230,16 @@ var resolvePreset = function(p, disorders) {
     }
     if (matched.indexOf(id) === -1) matched.push(id);
     var own = pickKeys(c, CONDITION_KEYS);
+    normalizePresetPenetrance(own);
     if (Object.keys(own).length) conditionParams[id] = own;
   });
-  var model = pickKeys(p.model || {}, MODEL_KEYS);
+  var model = pickKeys((p.model || {}) as JsonRecord, MODEL_KEYS);
+  normalizePresetPenetrance(model);
   // When only one condition of a multi-condition preset is present in the pedigree (e.g. only
   // Ovarian cancer in a BRCA1 family), copy its specific parameters into the single-condition
   // model fields so the single-condition UI and risk engine use them directly.
-  if (matched.length === 1 && conditionParams[matched[0]]) {
-    var single = conditionParams[matched[0]];
+  const single = matched.length === 1 ? conditionParams[matched[0]] : undefined;
+  if (single) {
     CONDITION_KEYS.forEach(function(key) {
       if (single.hasOwnProperty(key)) model[key] = single[key];
     });
@@ -151,12 +249,11 @@ var resolvePreset = function(p, disorders) {
       delete model.curve;
     }
   }
-  model.conditionParams = conditionParams;
   return {
     mode: p.mode,
     indexGenotype: p.indexGenotype === 'biallelic' ? 'biallelic' : 'het',
     carrierFreqN: (typeof p.carrierFreqN === 'number' && p.carrierFreqN > 1) ? p.carrierFreqN : 100,
-    model: model,
+    model: Object.assign(model, { conditionParams: conditionParams }),
     condition: matched.length ? matched : null,
     ascertainment: p.ascertainment !== false,
     unmatched: unmatched
@@ -166,7 +263,7 @@ var resolvePreset = function(p, disorders) {
 // -------------------------------------------------------------------------------------------
 // Built-in disease & gene catalog and ACMG v4 / ClinGen helpers
 
-var BUILTIN_PRESETS = RAW_PRESETS.map(function(raw) {
+var BUILTIN_PRESETS: BuiltInPreset[] = RAW_PRESETS.map(function(raw) {
   return {
     id: raw.id,
     category: raw.category,
@@ -181,7 +278,7 @@ var BUILTIN_PRESETS = RAW_PRESETS.map(function(raw) {
     carrierFreqN: raw.carrierFreqN || 100,
     model: pickKeys(raw.model || {}, MODEL_KEYS),
     conditions: (raw.conditions || []).map(function(c) {
-      var out = Object.assign({ name: c.name }, pickKeys(c, CONDITION_KEYS));
+      var out: PresetCondition = Object.assign({ name: c.name }, pickKeys(c, CONDITION_KEYS));
       if (Array.isArray(c.aliases)) out.aliases = c.aliases.slice();
       return out;
     }),
@@ -194,7 +291,7 @@ var BUILTIN_PRESETS = RAW_PRESETS.map(function(raw) {
  * @param {String} idOrName
  * @return {Object|null}
  */
-var getBuiltInPreset = function(idOrName) {
+var getBuiltInPreset = function(idOrName: unknown): BuiltInPreset | null {
   if (!idOrName) return null;
   var q = normalizeName(idOrName);
   var upper = String(idOrName).trim().toUpperCase();
@@ -208,7 +305,7 @@ var getBuiltInPreset = function(idOrName) {
   return null;
 };
 
-var extractMondo = function(text) {
+var extractMondo = function(text: unknown): string | null {
   var m = /MONDO(?:_C_|__|[_:\s])+(\d{7})/i.exec(String(text || ''));
   return m ? 'MONDO:' + m[1] : null;
 };
@@ -223,13 +320,13 @@ var extractMondo = function(text) {
  * }
  * @return {Array} [{ preset, score, matchedBy }] best match first
  */
-var findMatchingPresets = function(context) {
+var findMatchingPresets = function(context?: PresetMatchContext | null) {
   context = context || {};
   var genes = (context.genes || []).map(function(g) { return String(g || '').trim().toUpperCase(); }).filter(Boolean);
   var findingWords = String(context.finding || '').toUpperCase().split(/[^A-Z0-9-]+/).filter(Boolean);
   var disorders = context.disorders || [];
-  var mondoCodes = [];
-  var disorderStrings = [];
+  var mondoCodes: string[] = [];
+  var disorderStrings: string[] = [];
   disorders.forEach(function(d) {
     if (!d) return;
     var m1 = extractMondo(d.id), m2 = extractMondo(d.name);
@@ -240,7 +337,7 @@ var findMatchingPresets = function(context) {
   });
   if (context.finding) disorderStrings.push(stripAccents(context.finding));
 
-  var matches = [];
+  var matches: { preset: BuiltInPreset; score: number; matchedBy: string }[] = [];
   BUILTIN_PRESETS.forEach(function(preset) {
     var score = 0;
     var matchedBy = '';
@@ -321,7 +418,7 @@ var findMatchingPresets = function(context) {
  * @param {Number} [penetrancePct=100] penetrance in biallelic individuals (%)
  * @return {Number} N such that carrier frequency is "1 in N" (at least 2)
  */
-var carrierFreqFromPrevalence = function(prevalenceDenom, penetrancePct) {
+var carrierFreqFromPrevalence = function(prevalenceDenom: unknown, penetrancePct?: unknown): number {
   var d = Number(prevalenceDenom);
   var pen = (typeof penetrancePct === 'number' && penetrancePct > 0) ? Math.min(100, penetrancePct) / 100 : 1;
   if (!(d > 1)) return 100;
@@ -349,7 +446,7 @@ var carrierFreqFromPrevalence = function(prevalenceDenom, penetrancePct) {
  * @param {Number} [penetrancePct=100] penetrance (%)
  * @return {Number} maximum credible population allele frequency (0 to 1)
  */
-var maxCredibleAlleleFreq = function(mode, prevalenceDenom, heterogeneity, penetrancePct) {
+var maxCredibleAlleleFreq = function(mode: InheritanceMode, prevalenceDenom: unknown, heterogeneity?: unknown, penetrancePct?: unknown): number {
   var d = Number(prevalenceDenom);
   if (!(d > 0)) return 0;
   var prev = 1 / d;

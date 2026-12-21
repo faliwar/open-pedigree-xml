@@ -533,5 +533,26 @@ var formatCoefficient = function(value, lang) {
   return fraction ? fraction + ' (' + pctText + '%)' : pctText + '%';
 };
 
+/**
+ * Wright's F for display only. Keep the chart compact, and show the coefficient
+ * on the 0–1 scale in detailed views. Fraction labels are reserved for familiar,
+ * exact values; a rounded value never gets a fraction.
+ */
+var formatInbreeding = function(value, lang, details) {
+  if (!(value > 0)) return '0%';
+  var local = function(text) { return lang === 'pt-BR' ? text.replace('.', ',') : text; };
+  var pct = value * 100;
+  var digits = pct >= 10 ? 1 : (pct >= 1 ? 2 : 3);
+  var rounded = Number(pct.toFixed(digits));
+  var percent = rounded ? local(String(rounded)) + '%' : '<' + local('0.001') + '%';
+  if (!details) return percent;
+
+  var decimal = Number(value.toPrecision(8));
+  var den = 1 / value;
+  var classic = [2, 4, 8, 16, 32, 64, 128, 256].indexOf(den) !== -1 && value === 1 / den;
+  return percent + ' (' + (decimal !== value ? '≈ ' : '') + local(String(decimal)) +
+    (classic ? ' = 1/' + den : '') + ')';
+};
+
 export { findBloodRelatives, describeKinship, relationshipName, isRealPerson, getGeneticSex, getParentSlots, getBiologicalParents,
-  makeInbreeding, makeTwinCanon, withMissingParents, inbreedingOfChildren, inbreedingOf, formatCoefficient, coupleIsConsanguineous };
+  makeInbreeding, makeTwinCanon, withMissingParents, inbreedingOfChildren, inbreedingOf, formatCoefficient, formatInbreeding, coupleIsConsanguineous };

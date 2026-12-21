@@ -193,9 +193,7 @@ var SaveLoadEngine = Class.create( {
       return;
     }
 
-    if (editor.getView().applyChanges(changeSet, false)) {
-      editor.getWorkspace().adjustSizeToScreen();
-    }
+    this._applyLoadedGraph(changeSet);
 
     // a different pedigree (template, file, draft): drop cascade choices made for the previous one
     // (undo and redo pass noUndo and keep them)
@@ -214,6 +212,14 @@ var SaveLoadEngine = Class.create( {
     }
 
     document.fire('pedigree:load:finish');
+  },
+
+  _applyLoadedGraph: function(changeSet) {
+    // Reset document-specific labels only after a successful load, including undo/redo.
+    changeSet.replacePedigree = true;
+    if (editor.getView().applyChanges(changeSet, false)) {
+      editor.getWorkspace().adjustSizeToScreen();
+    }
   },
 
   createGraphFromImportData: function(importString, importType, importOptions, noUndo, centerAround0) {
@@ -243,9 +249,7 @@ var SaveLoadEngine = Class.create( {
       var JSONString = editor.getGraph().toJSON();
     }
 
-    if (editor.getView().applyChanges(changeSet, false)) {
-      editor.getWorkspace().adjustSizeToScreen();
-    }
+    this._applyLoadedGraph(changeSet);
 
     // cascade testing settings and choices saved with the pedigree (Invitae/Progeny XML only)
     if (editor.getCascadeTestingDialog) {
@@ -289,9 +293,7 @@ var SaveLoadEngine = Class.create( {
 
     var JSONString = editor.getGraph().toJSON();
 
-    if (editor.getView().applyChanges(changeSet, false)) {
-      editor.getWorkspace().adjustSizeToScreen();
-    }
+    this._applyLoadedGraph(changeSet);
 
     // node ids changed: cascade choices made for the previous pedigree no longer apply
     if (editor.getCascadeTestingDialog) {

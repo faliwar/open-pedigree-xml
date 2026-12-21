@@ -10,9 +10,58 @@
 import { getBiologicalParents, getGeneticSex, isRealPerson } from 'pedigree/model/kinship';
 import { normalizeAncestry, hasAshkenaziAncestry } from 'pedigree/model/clinicalData';
 
+import type { PersonId } from 'pedigree/model/types';
+
+// The legacy graph stays in JavaScript. This is just the slice used for ancestry.
+interface AncestryGraph {
+  isPerson(id: PersonId): boolean;
+  isPlaceholder(id: PersonId): boolean;
+  isVirtualDummyChild(id: PersonId): boolean;
+  isVirtualParent(id: PersonId): boolean;
+  getGender?(id: PersonId): string;
+  getProperties?(id: PersonId): AncestryProperties | undefined | null;
+  getMaxNodeId?(): number;
+  isAdopted?(id: PersonId): boolean;
+  DG?: { GG: { getParents(id: PersonId): readonly PersonId[] | null } };
+}
+
+interface AncestryProperties {
+  ethnicities?: unknown;
+  ashkenazi?: unknown;
+  sexAtBirth?: string;
+  artLinks?: readonly (string | number)[];
+  artRole?: string;
+  artKey?: string | number | null;
+}
+
+type ParentSide = '' | 'paternal' | 'maternal';
+type AncestryReader = (id: PersonId) => unknown;
+type Translate = (text: string) => string;
+
+export interface AncestrySuggestion {
+  ancestry: string;
+  minDistance: number;
+  side: ParentSide | 'both';
+  sources: PersonId[];
+}
+
+interface VisitedAncestor {
+  id: PersonId;
+  distance: number;
+  side: ParentSide;
+}
+
+interface AncestryMatch {
+  ancestry: string;
+  minDistance: number;
+  paternal: boolean;
+  maternal: boolean;
+  sources: PersonId[];
+}
+
 var MAX_ANCESTOR_DEPTH = 12;
 
-function readAncestryOf(graph, id, getAncestry) {
+function readAncestryOf(graph: AncestryGraph, id: PersonId, getAncestry?: AncestryReader): string[] {
   if (typeof getAncestry === 'function') {
     var live = getAncestry(id);
     if (live !== null && live !== undefined) {
@@ -20,7 +69,7 @@ function readAncestryOf(graph, id, getAncestry) {
     }
   }
   var props = (graph && graph.getProperties && graph.getProperties(id)) || {};
-  var list = normalizeAncestry(props.ethnicities);
+  var list: string[] = normalizeAncestry(props.ethnicities);
   if (props.ashkenazi && !hasAshkenaziAncestry(list)) {
     list.push('Ashkenazi Jewish');
   }
@@ -30,36 +79,35 @@ function readAncestryOf(graph, id, getAncestry) {
 /**
  * Returns missing ancestry groups found on biological ancestors of `personId`,
  * ordered by closest generation first (`minDistance` ascending).
- *
- * @param {Object} graph DynamicPositionedGraph or compatible graph object
- * @param {Number} personId
- * @param {Object} [options]
- * @param {Function} [options.getAncestry] optional (id) => string[] reader for live view nodes
- * @return {Array<{ancestry: String, minDistance: Number, side: String, sources: Array<Number>}>}
  */
-function suggestAncestryFromAncestors(graph, personId, options) {
+function suggestAncestryFromAncestors(
+  graph: AncestryGraph | null | undefined,
+  personId: PersonId | null | undefined,
+  options?: { getAncestry?: AncestryReader }
+): AncestrySuggestion[] {
   if (!graph || personId === undefined || personId === null || !isRealPerson(graph, personId)) {
     return [];
   }
   var getAncestry = options && options.getAncestry;
   var ownList = readAncestryOf(graph, personId, getAncestry);
-  var ownSet = {};
+  var ownSet: Partial<Record<string, true>> = {};
   ownList.forEach(function (a) {
     ownSet[a.toLowerCase()] = true;
   });
 
-  var immediateParents = getBiologicalParents(graph, personId).filter(function (p) {
+  var parents: PersonId[] = getBiologicalParents(graph, personId);
+  var immediateParents = parents.filter(function (p) {
     return isRealPerson(graph, p);
   });
   if (!immediateParents.length) {
     return [];
   }
 
-  var queue = [];
-  var visited = {};
+  var queue: VisitedAncestor[] = [];
+  var visited: Partial<Record<string, true>> = {};
   immediateParents.forEach(function (pid) {
     var sex = getGeneticSex(graph, pid);
-    var side = sex === 'M' ? 'paternal' : (sex === 'F' ? 'maternal' : '');
+    var side: ParentSide = sex === 'M' ? 'paternal' : (sex === 'F' ? 'maternal' : '');
     var visitKey = pid + ':' + side;
     if (!visited[visitKey]) {
       visited[visitKey] = true;
@@ -67,11 +115,11 @@ function suggestAncestryFromAncestors(graph, personId, options) {
     }
   });
 
-  var foundByKey = {};
-  var order = [];
+  var foundByKey: Partial<Record<string, AncestryMatch>> = {};
+  var order: AncestryMatch[] = [];
 
   while (queue.length > 0) {
-    var cur = queue.shift();
+    var cur = queue.shift()!; // The loop only runs while the queue is non-empty.
     var ancList = readAncestryOf(graph, cur.id, getAncestry);
     ancList.forEach(function (group) {
       var key = group.toLowerCase();
@@ -100,7 +148,7 @@ function suggestAncestryFromAncestors(graph, personId, options) {
     });
 
     if (cur.distance < MAX_ANCESTOR_DEPTH) {
-      var nextParents = getBiologicalParents(graph, cur.id);
+      var nextParents: PersonId[] = getBiologicalParents(graph, cur.id);
       for (var i = 0; i < nextParents.length; i++) {
         var np = nextParents[i];
         if (!isRealPerson(graph, np)) continue;
@@ -115,7 +163,7 @@ function suggestAncestryFromAncestors(graph, personId, options) {
 
   return order
     .map(function (entry, idx) {
-      var side = (entry.paternal && entry.maternal)
+      var side: AncestrySuggestion['side'] = (entry.paternal && entry.maternal)
         ? 'both'
         : (entry.paternal ? 'paternal' : (entry.maternal ? 'maternal' : ''));
       return {
@@ -142,13 +190,12 @@ function suggestAncestryFromAncestors(graph, personId, options) {
 
 /**
  * Formats a short provenance tooltip for a suggested ancestry item.
- *
- * @param {{ancestry: String, minDistance: Number, side: String}} suggestion
- * @param {Function} [tr] translation function (defaults to identity)
- * @return {String}
  */
-function formatAncestrySuggestionHint(suggestion, tr) {
-  var t = typeof tr === 'function' ? tr : function (s) { return s; };
+function formatAncestrySuggestionHint(
+  suggestion?: Pick<AncestrySuggestion, 'minDistance' | 'side'> | null,
+  tr?: Translate
+): string {
+  var t = typeof tr === 'function' ? tr : function (s: string) { return s; };
   if (!suggestion) return '';
   var d = suggestion.minDistance || 1;
   var side = suggestion.side || '';

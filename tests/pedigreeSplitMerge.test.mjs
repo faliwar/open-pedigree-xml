@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   listPeople, getPartners, selectPart, extractPart, splitPedigree, mergePedigrees, validate, getProbandId, countPeople
-} from '../src/script/model/pedigreeSplitMerge.js';
+} from 'pedigree/model/pedigreeSplitMerge';
 
 /**
  * Tiny builder: people { key: props }, couples [[p1, p2, [children]]] -> serialized GG.
@@ -218,4 +218,20 @@ test('the result loads into the editor graph (BaseGraph)', async () => {
   PedigreeImport.initFromPhenotipsInternal(part).validate();
   // and round-trips through serialize()
   assert.equal(G.serialize().length, gg.length);
+});
+
+test('split and merge deep-copy opaque clinical data without changing inputs', () => {
+  const prop = { disorderDetails: { 'MONDO:0018150': { note: 'Synthetic' } }, geneticTests: [{ gene: 'GBA1' }] };
+  const original = [{ id: 0, prop }];
+  const part = splitPedigree(original, 'origin', 0);
+  assert.deepEqual(part, original);
+  part[0].prop.disorderDetails['MONDO:0018150'].note = 'Edited';
+  assert.equal(original[0].prop.disorderDetails['MONDO:0018150'].note, 'Synthetic');
+
+  const base = [{ id: 0, prop: { externalId: 'legacy' } }];
+  const { gg } = mergePedigrees(base, original, { type: 'same', baseId: 0, incomingId: 0 });
+  assert.deepEqual(gg[0].prop, { externalId: 'legacy', ...prop });
+  gg[0].prop.geneticTests[0].gene = 'Edited';
+  assert.equal(original[0].prop.geneticTests[0].gene, 'GBA1');
+  assert.deepEqual(base, [{ id: 0, prop: { externalId: 'legacy' } }]);
 });

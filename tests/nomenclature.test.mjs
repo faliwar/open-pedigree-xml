@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeStandardNumbering } from '../src/script/model/nomenclature.js';
+import { computeStandardNumbering } from '../src/script/model/nomenclature.ts';
 
 // minimal editor: persons with drawing positions and graph generations
 function makeEditor(persons) {

@@ -4,6 +4,8 @@
  * individuals and relationships, then measures and draws crisp vector mini-symbols in PDFKit.
  */
 
+import type { PersonId } from 'pedigree/model/types';
+
 var SYMBOL_CATALOG = [
   { id: 'male',             label: 'Male' },
   { id: 'female',           label: 'Female' },
@@ -34,7 +36,122 @@ var SYMBOL_CATALOG = [
   { id: 'surrogate',        label: 'Gestational carrier (S)' },
   { id: 'unknown_fhx',      label: 'Unknown family history' },
   { id: 'sex_at_birth',     label: 'Sex assigned at birth' }
-];
+] as const;
+
+export type PdfSymbolId = typeof SYMBOL_CATALOG[number]['id'];
+
+export interface PdfSymbol {
+  id: PdfSymbolId;
+  label: string;
+  codeSample?: string;
+  codesText?: string;
+}
+
+// Keep the PDF exporter independent from the graph implementation and PDFKit internals.
+interface LegendNodeProperties {
+  isVirtualParent?: boolean;
+  isVirtualDummyChild?: boolean;
+  isPlaceholder?: boolean;
+  probandFlag?: boolean;
+  proband?: boolean;
+  lifeStatus?: string;
+  gender?: string;
+  disorders?: readonly string[];
+  carrierStatus?: string;
+  consultand?: boolean;
+  evaluated?: boolean;
+  numPersons?: string | number;
+  isAdopted?: boolean;
+  adoptedOut?: boolean;
+  twinGroup?: string | number | null;
+  monozygotic?: boolean;
+  zygosityUnknown?: boolean;
+  childlessStatus?: string;
+  lostContact?: boolean;
+  artRole?: string;
+  historyUnknown?: boolean;
+  sexAtBirth?: string;
+  artLink?: boolean;
+  consangr?: string;
+  broken?: boolean;
+}
+
+interface LegendGraph {
+  getMaxRealVertexId(): number;
+  isPerson(id: PersonId): boolean;
+  isRelationship(id: number): boolean;
+  properties: Readonly<Partial<Record<number, LegendNodeProperties>>>;
+  getInEdges?(id: number): readonly number[];
+  getParents?(id: number): readonly PersonId[];
+  upTheChainUntilNonVirtual?(id: number): PersonId;
+}
+
+interface LegendPedigree {
+  GG: LegendGraph;
+  hidden?: Readonly<Partial<Record<number, unknown>>>;
+  consangr?: Readonly<Partial<Record<number, unknown>>>;
+}
+
+interface LegendOptions {
+  colorByDisorder?: boolean;
+  isHidden?(id: number): boolean;
+}
+
+type Translator = (text: string) => string;
+
+interface PdfMeasurement {
+  save(): this;
+  restore(): this;
+  font(name: string): this;
+  fontSize(size: number): this;
+  widthOfString(text: string): number;
+}
+
+type Point = [x: number, y: number];
+interface PdfDrawing extends PdfMeasurement {
+  rect(x: number, y: number, width: number, height: number): this;
+  roundedRect(x: number, y: number, width: number, height: number, radius: number): this;
+  circle(x: number, y: number, radius: number): this;
+  polygon(...points: Point[]): this;
+  lineWidth(width: number): this;
+  stroke(color?: string): this;
+  strokeColor(color: string): this;
+  fill(color: string): this;
+  fillColor(color: string): this;
+  fillAndStroke(fill: string, stroke: string): this;
+  moveTo(x: number, y: number): this;
+  lineTo(x: number, y: number): this;
+  clip(): this;
+  dash(length: number, options: { space: number }): this;
+  undash(): this;
+  text(text: string, x: number, y: number, options: {
+    width?: number; align?: 'center'; lineBreak?: boolean;
+  }): this;
+}
+
+interface LegendCell {
+  id: PdfSymbolId;
+  codeSample?: string;
+  text: string;
+  x: number;
+  iconWidth: number;
+  iconTextGap: number;
+  width: number;
+}
+interface MeasuredLegend {
+  height: number;
+  rows: LegendCell[][];
+  titleText: string;
+  padX: number;
+  padY: number;
+  rowHeight: number;
+  rowGap: number;
+}
+type LegendLayout = MeasuredLegend | { height: 0; rows: []; titleText: '' };
+
+function hasLegendRows(layout: LegendLayout | null | undefined): layout is MeasuredLegend {
+  return !!(layout && layout.rows && layout.rows.length);
+}
 
 /**
  * Collects the ordered list of pedigree symbols actually used in `pedigree` (excluding hidden
@@ -44,16 +161,16 @@ var SYMBOL_CATALOG = [
  * @param {Object} [options] `{ colorByDisorder: Boolean, isHidden: Function(id) -> Boolean }`
  * @return {Array<Object>} `[{ id, label, codeSample? }]`
  */
-function collectUsedPedigreeSymbols(pedigree, options) {
+function collectUsedPedigreeSymbols(pedigree: LegendPedigree | null | undefined, options?: LegendOptions | null): PdfSymbol[] {
   options = options || {};
-  var GG = pedigree && pedigree.GG;
-  if (!GG || typeof GG.getMaxRealVertexId !== 'function') return [];
+  const GG = pedigree && pedigree.GG;
+  if (!pedigree || !GG || typeof GG.getMaxRealVertexId !== 'function') return [];
 
   var isHidden = typeof options.isHidden === 'function'
     ? options.isHidden
-    : function (id) { return !!(pedigree.hidden && pedigree.hidden[id]); };
+    : function (id: number) { return !!(pedigree.hidden && pedigree.hidden[id]); };
 
-  var isRealVisiblePerson = function (id) {
+  var isRealVisiblePerson = function (id: PersonId) {
     if (!GG.isPerson(id) || isHidden(id)) return false;
     var p = GG.properties[id] || {};
     return !p.isVirtualParent && !p.isVirtualDummyChild && !p.isPlaceholder;
@@ -75,9 +192,9 @@ function collectUsedPedigreeSymbols(pedigree, options) {
     probandId = 0;
   }
 
-  var used = {};
-  var sabCodes = [];
-  var twinCounts = {};
+  var used: Partial<Record<PdfSymbolId, true>> = {};
+  var sabCodes: string[] = [];
+  var twinCounts: Record<string, number> = {};
 
   // First count visible co-twins per (parentHub, twinGroup) so single visible twins don't trigger twin symbols
   for (var tId = 0; tId <= maxId; tId++) {
@@ -173,11 +290,11 @@ function collectUsedPedigreeSymbols(pedigree, options) {
     else if (rp.childlessStatus === 'infertile') used.infertile = true;
   }
 
-  var result = [];
+  var result: PdfSymbol[] = [];
   for (var i = 0; i < SYMBOL_CATALOG.length; i++) {
     var entry = SYMBOL_CATALOG[i];
     if (!used[entry.id]) continue;
-    var item = { id: entry.id, label: entry.label };
+    var item: PdfSymbol = { id: entry.id, label: entry.label };
     if (entry.id === 'sex_at_birth' && sabCodes.length) {
       item.codeSample = sabCodes[0];
       item.codesText = sabCodes.join('/');
@@ -190,8 +307,10 @@ function collectUsedPedigreeSymbols(pedigree, options) {
 /**
  * Measures the wrapped row layout of the symbol legend box for a given PDF width.
  */
-function measureSymbolLegend(doc, items, contentWidth, translateFn) {
-  var tr = typeof translateFn === 'function' ? translateFn : function (s) { return s; };
+function measureSymbolLegend(
+  doc: PdfMeasurement, items: readonly PdfSymbol[] | null | undefined, contentWidth: number, translateFn?: Translator
+): LegendLayout {
+  var tr = typeof translateFn === 'function' ? translateFn : function (s: string) { return s; };
   if (!items || !items.length) return { height: 0, rows: [], titleText: '' };
 
   var padX = 8;
@@ -209,8 +328,8 @@ function measureSymbolLegend(doc, items, contentWidth, translateFn) {
   var titleWidth = doc.widthOfString(titleText) + 9;
 
   doc.font('Helvetica').fontSize(7.5);
-  var rows = [];
-  var currentRow = [];
+  var rows: LegendCell[][] = [];
+  var currentRow: LegendCell[] = [];
   var cursorX = titleWidth;
 
   for (var i = 0; i < items.length; i++) {
@@ -255,7 +374,7 @@ function measureSymbolLegend(doc, items, contentWidth, translateFn) {
   };
 }
 
-function _drawSingleSymbolIcon(doc, item, x, cy, iconWidth, blackAndWhite) {
+function _drawSingleSymbolIcon(doc: PdfDrawing, item: LegendCell, x: number, cy: number, iconWidth: number, blackAndWhite: boolean): void {
   var cx = x + iconWidth / 2;
   var r = 4.0;
   var stroke = '#1E293B';
@@ -469,8 +588,11 @@ function _drawSingleSymbolIcon(doc, item, x, cy, iconWidth, blackAndWhite) {
 /**
  * Draws the pre-measured contextual symbol legend box onto `doc` at `(x, y)`.
  */
-function drawSymbolLegend(doc, layout, x, y, contentWidth, options) {
-  if (!layout || !layout.rows || !layout.rows.length) return;
+function drawSymbolLegend(
+  doc: PdfDrawing, layout: LegendLayout | null | undefined, x: number, y: number, contentWidth: number,
+  options?: { blackAndWhite?: boolean } | null
+): void {
+  if (!hasLegendRows(layout)) return;
   options = options || {};
   var blackAndWhite = !!options.blackAndWhite;
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { PEDIGREE_FILE_NAME, extractPedigreeXmlFromPdf, toBase64Utf8 } from '../src/script/model/pdfEmbed.js';
+import { PEDIGREE_FILE_NAME, extractPedigreeXmlFromPdf, toBase64Utf8 } from '../src/script/model/pdfEmbed.ts';
 
 const XML = '<?xml version="1.0" encoding="UTF-8"?>\n<tree><indi id="0"><first_name value="João"/></indi></tree>';
 const enc = (s) => new Uint8Array(Buffer.from(s, 'latin1'));

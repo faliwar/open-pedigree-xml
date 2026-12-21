@@ -1,7 +1,7 @@
 import BaseGraph from 'pedigree/model/baseGraph';
 import RelationshipTracker from 'pedigree/model/relationshipTracker';
 import OntologyLookup from 'pedigree/ontologyLookup';
-import { mondoId, omimId, xmlConditionKey } from 'pedigree/model/conditionIds';
+import { hpoId, mondoId, omimId, xmlConditionKey } from 'pedigree/model/conditionIds';
 import Disorder from 'pedigree/disorder';
 import { infoToInvitaeNotes } from 'pedigree/model/pedigreeInfo';
 import { INVITAE_PALETTE, closestPaletteIndex } from 'pedigree/model/conditionColors';
@@ -80,7 +80,7 @@ InvitaeConverter._combineFullName = function (name, fName, lName) {
   return (base + ' ' + last).trim();
 };
 
-// Invitae colour index -> colour (see model/conditionColors.js)
+// Invitae colour index -> colour (see model/conditionColors)
 InvitaeConverter.PREF_COLORS = INVITAE_PALETTE;
 
 InvitaeConverter._findClosestPaletteIndex = closestPaletteIndex;
@@ -1019,15 +1019,24 @@ InvitaeConverter._parseIndividual = function (indiEl) {
       var noteType = noteEl.getAttribute('string_title');
       var noteValue = noteEl.getAttribute('string_value') || noteEl.getAttribute('value');
 
-      if (noteValue && noteValue !== '' && noteValue !== 'undefined') {
-        if (noteType === 'Phenotype') {
-          if (!properties.hpoTerms) {
-            properties.hpoTerms = [];
+      if (noteType === 'Phenotype' || noteType === ABSENT_PHENOTYPE_NOTE) {
+        // Progeny reads the text; OPX can recover the identifier when present.
+        var phenotypeId = hpoId(noteEl.getAttribute('opx_hpo'));
+        var phenotype = phenotypeId || noteValue;
+        if (phenotype && phenotype !== 'undefined') {
+          var key = noteType === 'Phenotype' ? 'hpoTerms' : 'hpoAbsent';
+          (properties[key] = properties[key] || []).push(phenotype);
+          if (phenotypeId && noteValue && noteValue.trim() && noteValue !== 'undefined' &&
+              noteValue !== 'loading...' && !hpoId(noteValue)) {
+            properties.hpoLabels = properties.hpoLabels || {};
+            properties.hpoLabels[phenotypeId] = noteValue;
           }
-          properties.hpoTerms.push(noteValue);
-        } else if (noteType === ABSENT_PHENOTYPE_NOTE) {
-          (properties.hpoAbsent = properties.hpoAbsent || []).push(noteValue);
-        } else if (noteType === 'Ethnicity') {
+        }
+        continue;
+      }
+
+      if (noteValue && noteValue !== '' && noteValue !== 'undefined') {
+        if (noteType === 'Ethnicity') {
           // Progeny's ethnicity note -> ancestry (several groups may be separated by ";")
           if (!properties.ethnicities) {
             properties.ethnicities = [];
@@ -1622,23 +1631,20 @@ InvitaeConverter._buildIndiElement = function (nodeId, props, pedigree, privacyS
       xml += '<note id="1" note_id="1" value="' + ethnicity + '" string_type="composite" string_title="Ethnicity" string_value="' + ethnicity + '"/>';
     }
     var noteIdx = Math.max(12, 2 + standardNotes.length);
+    var writePhenotypeNote = function(term, title) {
+      var id = hpoId(term);
+      var savedLabel = id && props.hpoLabels && props.hpoLabels[id];
+      var name = InvitaeConverter._escapeXml(savedLabel || InvitaeConverter._resolveOntologyName(term, 'hpo'));
+      xml += '<note id="' + noteIdx + '" note_id="' + noteIdx + '" value="' + name + '"' +
+        ' string_type="composite" string_title="' + title + '" string_value="' + name + '"' +
+        (id ? ' opx_hpo="' + id + '"' : '') + '/>';
+      noteIdx++;
+    };
     if (hasHpoNotes) {
-      for (var h = 0; h < props.hpoTerms.length; h++) {
-        var hpoName = InvitaeConverter._resolveOntologyName(props.hpoTerms[h], 'hpo');
-        xml += '<note id="' + noteIdx + '" note_id="' + noteIdx + '"';
-        xml += ' value="' + InvitaeConverter._escapeXml(hpoName) + '"';
-        xml += ' string_type="composite" string_title="Phenotype"';
-        xml += ' string_value="' + InvitaeConverter._escapeXml(hpoName) + '"/>';
-        noteIdx++;
-      }
+      props.hpoTerms.forEach(function(term) { writePhenotypeNote(term, 'Phenotype'); });
     }
     if (hasAbsentNotes) {
-      for (var na = 0; na < props.hpoAbsent.length; na++) {
-        var absentName = InvitaeConverter._escapeXml(InvitaeConverter._resolveOntologyName(props.hpoAbsent[na], 'hpo'));
-        xml += '<note id="' + noteIdx + '" note_id="' + noteIdx + '" value="' + absentName + '"' +
-          ' string_type="composite" string_title="' + ABSENT_PHENOTYPE_NOTE + '" string_value="' + absentName + '"/>';
-        noteIdx++;
-      }
+      props.hpoAbsent.forEach(function(term) { writePhenotypeNote(term, ABSENT_PHENOTYPE_NOTE); });
     }
     if (hasDobApproxNote) {
       xml += '<note id="' + noteIdx + '" note_id="' + noteIdx + '"';

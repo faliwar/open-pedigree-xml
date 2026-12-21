@@ -1,6 +1,7 @@
 import AbstractHoverbox from 'pedigree/view/abstractHoverbox';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { translate } from 'pedigree/i18n';
+import { showPhenotypeChecklist } from 'pedigree/view/phenotypeChecklistDialog';
 
 var IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
 var MOD = IS_MAC ? '⌘' : 'Ctrl';
@@ -50,6 +51,7 @@ var SHORTCUT_GROUPS = [
       ['L', 'Labels'],
       ['H', 'Modification history'],
       ['K', 'Cascade testing'],
+      ['V', 'HPO checklist (under the mouse, or the proband)'],
       ['N', 'Add note on chart'],
       ['Y', 'Family history summary'],
       ['/ / ' + MOD + '+F', 'Find people'],
@@ -68,6 +70,7 @@ var TOOLBAR_HINTS = {
   'action-labels': 'L',
   'action-history': 'H',
   'action-cascade': 'K',
+  'action-hpo-checklist': 'V',
   'action-search': '/',
   'action-add-note': 'N',
   'action-family-summary': 'Y',
@@ -202,6 +205,7 @@ var KeyboardShortcuts = Class.create({
       l: function() { editor.getLabelOptionsSelector().show(); },
       h: function() { editor.getHistory().show(); },
       k: function() { editor.getCascadeTestingDialog().show(); },
+      v: this._openPhenotypeChecklist,
       n: function() { editor.getAnnotationLayer().addNote(); },
       y: function() { editor.getFamilySummaryDialog().show(); }
     };
@@ -380,6 +384,22 @@ var KeyboardShortcuts = Class.create({
     if (!this._personOnly(node)) return;
     this._closeMenus();
     editor.getClinicalDetailsDialog().show(node);
+  },
+
+  _openPhenotypeChecklist: function() {
+    var hoverbox = AbstractHoverbox.activeHoverbox;
+    // A pinned hoverbox can remain active when the cursor has moved away.
+    // The draggable symbol is one of the front elements, above the hover mask.
+    var person = null;
+    if (hoverbox) {
+      hoverbox.getFrontElements().forEach(function(el) {
+        if (el.node && el.node.matches(':hover')) {
+          person = hoverbox.getNode();
+          return false;
+        }
+      });
+    }
+    showPhenotypeChecklist(editor, this._isPerson(person) ? person.getID() : undefined);
   },
 
   _openMenu: function() {

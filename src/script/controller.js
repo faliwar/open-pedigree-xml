@@ -227,6 +227,9 @@ var Controller = Class.create({
 
     var node    = editor.getView().getNode(nodeID);
     var changed = false;
+    // Capture both sides before either setter can remove a term from the opposite list.
+    var hpoBefore = properties.hasOwnProperty('setHPO') && properties.hasOwnProperty('setHPOAbsent')
+      ? { setHPO: node.getHPO().slice(0), setHPOAbsent: node.getHPOAbsent() } : null;
 
     var twinUpdate = undefined;
     var reconcileTwinSex = false;
@@ -467,6 +470,7 @@ var Controller = Class.create({
     // gets reverted back - need to select the correct one in the nodeMenu as well
 
     if (!event.memo.noUndoRedo && changedValue) {
+      if (hpoBefore) Object.assign(undoEvent.memo.properties, hpoBefore);
       editor.getActionStack().addState( event, undoEvent );
     }
   },

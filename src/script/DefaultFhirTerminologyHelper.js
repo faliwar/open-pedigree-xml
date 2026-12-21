@@ -113,10 +113,10 @@ var DefaultFhirTerminologyHelper = Class.create( FhirTerminologyHelper, {
     return { 'text': (cachedName && cachedName !== 'loading...') ? cachedName : desanitized };
   },
 
-  getCodeableConceptFromPhenotype: function(phenotype) {
+  getCodeableConceptFromPhenotype: function(phenotype, savedLabel) {
     var raw = String(phenotype == null ? '' : phenotype);
     var desanitized = HPOTerm.desanitizeID(raw);
-    var cachedName = this._lookupCachedPhenotypeName(raw);
+    var cachedName = (typeof savedLabel === 'string' && savedLabel.trim()) || this._lookupCachedPhenotypeName(raw);
     var oboID = OntologyLookup.toOboID(raw) || (HPOTerm.isValidID(desanitized) ? desanitized.toUpperCase() : null);
 
     if (oboID && /^HP:/i.test(oboID)) {

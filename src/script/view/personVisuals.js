@@ -964,17 +964,19 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       return;
     }
 
-    var seenNames = [];
+    var seenDisorders = [];
     var items = [];
     for (var i = 0; i < disorders.length; i++) {
       var dId = disorders[i];
-      var disorder = editor.getDisorderLegend ? editor.getDisorderLegend().getDisorder(dId) : null;
+      var legend = editor.getDisorderLegend && editor.getDisorderLegend();
+      var disorder = legend && legend.getDisorder(dId);
       var name = (disorder && disorder.getName && disorder.getName() !== 'loading...') ? disorder.getName() : Disorder.desanitizeID(dId);
+      if (legend && legend.getDisplayName) name = legend.getDisplayName(dId);
       if (name === 'affected') {
         name = 'Affected';
       }
-      if (name && seenNames.indexOf(name) === -1) {
-        seenNames.push(name);
+      if (name && seenDisorders.indexOf(dId) === -1) {
+        seenDisorders.push(dId);
         items.push({ id: dId, name: name });
       }
     }

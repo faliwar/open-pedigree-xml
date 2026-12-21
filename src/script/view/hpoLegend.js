@@ -1,5 +1,6 @@
 import HPOTerm from 'pedigree/hpoTerm';
 import Legend from 'pedigree/view/legend';
+import { createHpoLink } from 'pedigree/view/ontologyLink';
 
 /**
  * Class responsible for keeping track of HPO terms and their properties, and for
@@ -16,6 +17,10 @@ var HPOLegend = Class.create( Legend, {
     // phenotypes have no colour on the chart: the list is left out of exported legends
     this._legendBox.writeAttribute('data-opx-export', 'omit');
 
+    this.resetTerms();
+  },
+
+  resetTerms: function() {
     this._termCache = {};
   },
 
@@ -37,12 +42,24 @@ var HPOLegend = Class.create( Legend, {
   getTerm: function(hpoID) {
     hpoID = HPOTerm.sanitizeID(hpoID);
     if (!this._termCache.hasOwnProperty(hpoID)) {
+      var cache = this._termCache;
       var whenNameIsLoaded = function() {
-        this._updateTermName(hpoID);
+        if (cache === this._termCache) this._updateTermName(hpoID);
       };
       this._termCache[hpoID] = new HPOTerm(hpoID, null, whenNameIsLoaded.bind(this));
     }
     return this._termCache[hpoID];
+  },
+
+  /** Cache the public label supplied with an annotation, without another lookup. */
+  rememberTerm: function(id, label) {
+    id = HPOTerm.sanitizeID(id);
+    if (!this._termCache.hasOwnProperty(id)) {
+      this._termCache[id] = new HPOTerm(id, label);
+    } else if (this._termCache[id].getName() === 'loading...') {
+      this._termCache[id]._name = label;
+      this._updateTermName(id);
+    }
   },
 
   /**
@@ -72,6 +89,20 @@ var HPOLegend = Class.create( Legend, {
     $super(id, name, nodeID);
   },
 
+  _generateElement: function($super, id, name) {
+    var item = $super(id, '');
+    var label = item.down('.disorder-name');
+    if (!label) return item;
+    var link = createHpoLink(id, name);
+    if (link) {
+      link.classList.add('disorder-name');
+      item.replaceChild(link, label);
+    } else {
+      label.textContent = name;
+    }
+    return item;
+  },
+
   /**
      * Updates the displayed phenotype name for the given phenotype
      *
@@ -84,7 +115,7 @@ var HPOLegend = Class.create( Legend, {
     var item = this._getListElementForObjectWithID(id);
     var name = item && item.down('.disorder-name');
     if (name) {
-      name.update(this.getTerm(id).getName());
+      name.textContent = this.getTerm(id).getName();
     }
     if (window.editor && editor.getView && editor.getView().updateAllLabels) { editor.getView().updateAllLabels(); }
   }

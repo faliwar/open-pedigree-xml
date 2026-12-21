@@ -5,6 +5,7 @@ import AbstractPerson from 'pedigree/view/abstractPerson';
 import PersonVisuals from 'pedigree/view/personVisuals';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import HPOTerm from 'pedigree/hpoTerm';
+import { hpoId } from 'pedigree/model/conditionIds';
 import Disorder from 'pedigree/disorder';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { translate } from 'pedigree/i18n';
@@ -108,6 +109,7 @@ var Person = Class.create(AbstractPerson, {
     this._hpo = [];
     this._hpoAbsent = [];
     this._hpoAbsentNames = {};
+    this._hpoLabels = {};
     this._candidateGenes = [];
     this._geneticTests = [];
     this._disorderDetails = {};
@@ -1573,6 +1575,15 @@ var Person = Class.create(AbstractPerson, {
     if (this._hpoAbsent.length > 0) {
       info['hpoAbsent'] = this.getHPOAbsentForExport();
     }
+    // Keep imported labels through edits and undo, but omit removed findings.
+    var labels = this._hpoLabels;
+    this._hpo.concat(this._hpoAbsent).forEach(function (term) {
+      var code = hpoId(term);
+      if (code && labels[code]) {
+        info.hpoLabels = info.hpoLabels || {};
+        info.hpoLabels[code] = labels[code];
+      }
+    });
     if (this.getGenes().length > 0) {
       info['candidateGenes'] = this.getGenes();
     }
@@ -1688,6 +1699,17 @@ var Person = Class.create(AbstractPerson, {
           var detail = info.disorderDetails && info.disorderDetails[id];
           return detail && detail.ontologyLabel ? new Disorder(id, detail.ontologyLabel) : id;
         }));
+      }
+      // Seed the legend before either HPO setter tries to fetch a term.
+      if (info.hpoLabels) {
+        var labels = this._hpoLabels;
+        (info.hpoTerms || []).concat(info.hpoAbsent || []).forEach(function (term) {
+          var code = hpoId(term);
+          var label = code && info.hpoLabels[code];
+          if (typeof label !== 'string' || !label.trim() || hpoId(label) || label === 'loading...') return;
+          labels[code] = label;
+          editor.getHPOLegend().rememberTerm(code, label);
+        });
       }
       if (info.hpoTerms) {
         this.setHPO(info.hpoTerms);
