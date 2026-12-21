@@ -6,7 +6,7 @@ import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { INVITAE_PALETTE, AUTO_ORDER, normalizeHex } from 'pedigree/model/conditionColors';
 import { mondoId, omimId } from 'pedigree/model/conditionIds';
 import { createMondoLink } from 'pedigree/view/ontologyLink';
-import { isCancer } from 'pedigree/model/clinicalData';
+import { clone, isCancer } from 'pedigree/model/clinicalData';
 import { translate } from 'pedigree/i18n';
 
 /**
@@ -313,17 +313,22 @@ var DisorgerLegend = Class.create(Legend, {
       return toID;
     };
     var condition = Array.isArray(state.condition) ? state.condition.map(remap) : remap(state.condition);
-    var model = state.model;
-    var params = model && model.conditionParams;
-    if (params) {
+    // The dialog stores condition parameters separately for each inheritance mode.
+    // Work on a copy so undo still has the original condition keys.
+    var model = state.model && clone(state.model);
+    var remapParams = function (params) {
+      if (!params || typeof params !== 'object') return;
       var oldKey = fromKeys.find(function (key) { return Object.prototype.hasOwnProperty.call(params, key); });
-      if (oldKey !== undefined) {
-        var nextParams = Object.assign({}, params);
-        nextParams[toID] = params[oldKey];
-        fromKeys.forEach(function (key) { delete nextParams[key]; });
-        model = Object.assign({}, model, { conditionParams: nextParams });
-        changed = true;
-      }
+      if (oldKey === undefined) return;
+      params[toID] = params[oldKey];
+      fromKeys.forEach(function (key) { delete params[key]; });
+      changed = true;
+    };
+    if (model) {
+      remapParams(model.conditionParams);
+      Object.keys(model).forEach(function (mode) {
+        remapParams(model[mode] && model[mode].conditionParams);
+      });
     }
     return changed ? Object.assign({}, state, { condition: condition, model: model }) : null;
   },
@@ -337,7 +342,7 @@ var DisorgerLegend = Class.create(Legend, {
       editor.getGraph().setProperties(entry.id, node.getProperties());
     });
     editor.getPedigreeInfo().load(state.info);
-    if (state.cascade) editor.getCascadeTestingDialog().loadPedigreeState(state.cascade);
+    if (state.cascade) editor.getCascadeTestingDialog().loadPedigreeState(clone(state.cascade));
     if (!memo.noUndoRedo) {
       editor.getActionStack().addState(
         { eventName: 'pedigree:condition:link-mondo', memo: { state: state, _opxDesc: memo._opxDesc } },

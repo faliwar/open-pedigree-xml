@@ -1,4 +1,5 @@
 import Disorder from 'pedigree/disorder';
+import { mondoId } from 'pedigree/model/conditionIds';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { suggestAncestryFromAncestors } from 'pedigree/model/ancestryInheritance';
 import { getParentSlots } from 'pedigree/model/inheritance';
@@ -57,12 +58,14 @@ var yearsBetween = function(from, to) {
   return Math.max(0, years);
 };
 
-var disorderName = function(id) {
+var disorderName = function(id, detail) {
   try {
     var d = editor.getDisorderLegend().getDisorder(id);
-    if (d && d.getName && d.getName() !== 'loading...') return d.getName();
+    var name = d && d.getName && d.getName();
+    if (name && name !== 'loading...' && !mondoId(name)) return name;
   } catch (e) {}
-  return Disorder.desanitizeID(id);
+  // A linked diagnosis keeps its original name even while OLS is offline.
+  return (detail && detail.ontologyLabel) || Disorder.desanitizeID(id);
 };
 
 var receptor = function(value) {
@@ -226,7 +229,8 @@ var exportAsCanRisk = function(options) {
     var sex = sexOf[pid];
     (node.getDisorders() || []).forEach(function(d) {
       if (d === 'affected') return;
-      var name = disorderName(d);
+      var detail = node.getDisorderDetail ? node.getDisorderDetail(d) : null;
+      var name = disorderName(d, detail);
       var type = null;
       for (var i = 0; i < CANCER_TYPES.length; i++) {
         if (CANCER_TYPES[i].pattern.test(name)) { type = CANCER_TYPES[i]; break; }
@@ -243,7 +247,6 @@ var exportAsCanRisk = function(options) {
         warnings.push(labelOf(pid) + ': ' + name + ' does not match the sex and was not counted.');
         return;
       }
-      var detail = node.getDisorderDetail ? node.getDisorderDetail(d) : null;
       var dxAge = detail ? (parseAge(detail.atdiag) !== null ? parseAge(detail.atdiag) : parseAge(detail.onset)) : null;
       var value = dxAge !== null ? String(dxAge) : 'AU';
       var current = cancers[type.column];
@@ -451,14 +454,14 @@ var checkCanRiskReadiness = function(options) {
     var hasBreastReceptors = false;
     (node.getDisorders && node.getDisorders() || []).forEach(function(d) {
       if (d === 'affected') return;
-      var name = disorderName(d);
+      var detail = node.getDisorderDetail ? node.getDisorderDetail(d) : null;
+      var name = disorderName(d, detail);
       if (IN_SITU.test(name)) return;
       var type = null;
       for (var i = 0; i < CANCER_TYPES.length; i++) {
         if (CANCER_TYPES[i].pattern.test(name)) { type = CANCER_TYPES[i]; break; }
       }
       if (!type) return;
-      var detail = node.getDisorderDetail ? node.getDisorderDetail(d) : null;
       var dxAge = detail ? (parseAge(detail.atdiag) !== null ? parseAge(detail.atdiag) : parseAge(detail.onset)) : null;
       if (dxAge === null) {
         personMissingCancerAge = true;

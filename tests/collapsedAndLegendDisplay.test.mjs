@@ -33,6 +33,7 @@ globalThis.Class = {
       }
       ctor.prototype[name] = fn;
     }
+    ctor.addMethods = methods => Object.assign(ctor.prototype, methods);
     return ctor;
   }
 };
@@ -338,6 +339,64 @@ test('PedigreeOverlay omits Wright inbreeding coefficient (F) when consanguineou
   branchCollapsed = false;
   overlay.redraw();
   assert.equal(activeInbreedingLabels().length, 1, 'F label returns when couple branch is expanded');
+});
+
+test('editing a person keeps offline HPO labels only for findings still recorded', async () => {
+  // Load the editor first, as in the browser, to initialize the circular view imports.
+  await import('../src/script/pedigree.js');
+  const { default: Person } = await import('../src/script/view/person.js');
+  const { default: HPOLegend } = await import('../src/script/view/hpoLegend.js');
+  const legend = Object.assign(Object.create(HPOLegend.prototype), {
+    _termCache: {}, addCase() {}, removeCase() {}
+  });
+  globalThis.editor = { getHPOLegend: () => legend };
+  const person = Object.assign(Object.create(Person.prototype), {
+    _id: 0, _gender: 'F', _comments: '',
+    _graphics: { removeAdoptedShape() {}, updateChildlessStatusLabel() {}, updateSexAtBirthLabel() {} }
+  });
+  const labels = { 'HP:0001250': 'Seizure', 'HP:0001249': 'Intellectual disability' };
+  person.assignProperties({
+    gender: 'F', hpoTerms: ['HP:0001250'], hpoAbsent: ['HP:0001249'], hpoLabels: labels
+  });
+  assert.equal(legend.getTerm('HP:0001250').getName(), 'Seizure');
+  assert.equal(person.getHPOAbsentName('HP:0001249'), 'Intellectual disability');
+  assert.deepEqual(person.getProperties().hpoLabels, labels);
+  person.setHPOAbsent(['HP:0001250']);
+  assert.deepEqual(person.getProperties().hpoLabels, { 'HP:0001250': 'Seizure' });
+  person.setHPOAbsent([]);
+  assert.equal(person.getProperties().hpoLabels, undefined);
+});
+
+test('linking MONDO preserves per-mode cascade parameters and the previous state for undo', async () => {
+  const { default: CascadeTestingDialog } = await import('../src/script/view/cascadeTestingDialog.js');
+  globalThis.editor = {};
+  const dialog = new CascadeTestingDialog();
+  const legend = Object.create(DisorderLegend.prototype);
+  const oldId = 'Breast__cancer', newId = 'MONDO__0007254';
+  dialog._inUse = true;
+  dialog._mode = 'AD';
+  dialog._condition = [oldId, 'Ovarian__cancer'];
+  dialog._model = {
+    AD: { penetrance: 100, conditionParams: {
+      [oldId]: { penetrance: 42, phenocopy: 2 },
+      Ovarian__cancer: { penetrance: 35 }
+    } },
+    AR: { conditionParams: { 'Breast cancer': { curve: '20:10 60:80' } } }
+  };
+  const before = dialog.getPedigreeState();
+  const snapshot = structuredClone(before);
+  const after = legend._remapCascadeCondition(before, [oldId, 'Breast cancer'], newId);
+  dialog.loadPedigreeState(after);
+  const specs = dialog._phenotypeSpecs(dialog._getModel());
+  assert.deepEqual(specs.map(s => [s.condition, s.pen, s.phenocopy]), [
+    [newId, 0.42, 0.02], ['Ovarian__cancer', 0.35, 0.001]
+  ]);
+  assert.deepEqual(dialog._getModel('AR').conditionParams, { [newId]: { curve: '20:10 60:80' } });
+  assert.ok(!(oldId in dialog._getModel().conditionParams));
+  assert.deepEqual(before, snapshot);
+  dialog.loadPedigreeState(before);
+  assert.deepEqual(dialog.getPedigreeState(), snapshot);
+  localStorage.clear();
 });
 
 test('DisorderLegend hides conditions of collapsed or deleted/renumbered individuals', () => {

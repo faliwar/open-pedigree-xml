@@ -484,6 +484,19 @@ test('Invitae XML keeps readable phenotype labels and preserves resolved HPO cod
   assert.deepEqual([p.hpoTerms, p.hpoAbsent], [[PRESENT_HPO], [ABSENT_HPO]]);
 });
 
+test('offline XML re-export preserves both HPO labels and codes without consulting the legend', () => {
+  const xml = '<tree><indi id="0" pat="1"><gender value="1"/><notes>' +
+    '<note string_title="Phenotype" string_value="Seizure &amp; convulsions" opx_hpo="HP:0001250"/>' +
+    '<note string_title="Phenotype absent" value="Intellectual disability" opx_hpo="HP:0001249"/>' +
+    '</notes></indi></tree>';
+  const saved = exportDGToXML(importXMLToDG(xml));
+  const notes = parseMiniXml(saved).querySelectorAll('note').filter(n => n.hasAttribute('opx_hpo'));
+  assert.deepEqual(notes.map(n => ['string_title', 'opx_hpo', 'value', 'string_value'].map(k => n.getAttribute(k))), [
+    ['Phenotype', 'HP:0001250', 'Seizure & convulsions', 'Seizure & convulsions'],
+    ['Phenotype absent', 'HP:0001249', 'Intellectual disability', 'Intellectual disability']
+  ]);
+});
+
 test('Invitae XML still imports uncoded phenotype notes and ignores invalid OPX HPO attributes', () => {
   const xml = '<tree><indi id="0" pat="1"><gender value="1"/><notes>' +
     '<note string_title="Phenotype" string_value="Legacy descriptive term"/>' +

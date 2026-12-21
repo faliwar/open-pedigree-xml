@@ -63,6 +63,7 @@ export interface PersonProperties {
   geneticTests?: readonly GeneticTest[];
   hpoTerms?: readonly string[]; // Free-text phenotypes are supported too.
   hpoAbsent?: readonly string[];
+  hpoLabels?: Readonly<Partial<Record<HpoId, string>>>;
 }
 
 export interface RelationshipProperties {

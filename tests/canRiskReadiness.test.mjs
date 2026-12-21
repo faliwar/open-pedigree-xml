@@ -139,6 +139,27 @@ test('checkCanRiskReadiness reports ready (no errors or warnings) when key CanRi
   assert.equal(toPortuguese('Add breast tumor receptors (ER, PR, HER2) in Clinical details'), 'Informe os receptores do tumor de mama (ER, PR, HER2) em Detalhes clínicos');
 });
 
+test('CanRisk retains the diagnosis age and receptor warning while a MONDO label is unavailable', () => {
+  const id = 'MONDO__0007254';
+  const { idOf } = setupMockEditor(['FAM prob dad mom 2 1', 'FAM dad 0 0 1 1', 'FAM mom 0 0 2 1'], {
+    prob: {
+      birthDate: new Date(1960, 2, 15),
+      disorders: [id],
+      disorderDetails: { [id]: { ontologyLabel: 'Breast cancer', atdiag: '48' } }
+    }
+  });
+  const targetId = idOf('prob');
+  for (const name of ['loading...', null, 'MONDO:0007254', 'Breast cancer']) {
+    editor.getDisorderLegend = () => ({ getDisorder: () => ({ getName: () => name }) });
+    const row = exportAsCanRisk({ targetId }).text.trimEnd().split('\n')
+      .slice(2).map(line => line.split('\t')).find(r => r[2] === '1');
+    assert.equal(row[CANRISK_COLUMNS.indexOf('BC1')], '48');
+    const { items } = checkCanRiskReadiness({ targetId });
+    assert.ok(items.some(item => item.key === 'missing_breast_receptors'));
+    assert.ok(!items.some(item => item.key === 'missing_cancer_age'));
+  }
+});
+
 test('CanRisk warns about a biological ancestor without changing the selected target row', () => {
   const ped = [
     'FAM prob dad mom 2 1',

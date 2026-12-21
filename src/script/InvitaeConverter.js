@@ -1021,10 +1021,16 @@ InvitaeConverter._parseIndividual = function (indiEl) {
 
       if (noteType === 'Phenotype' || noteType === ABSENT_PHENOTYPE_NOTE) {
         // Progeny reads the text; OPX can recover the identifier when present.
-        var phenotype = hpoId(noteEl.getAttribute('opx_hpo')) || noteValue;
+        var phenotypeId = hpoId(noteEl.getAttribute('opx_hpo'));
+        var phenotype = phenotypeId || noteValue;
         if (phenotype && phenotype !== 'undefined') {
           var key = noteType === 'Phenotype' ? 'hpoTerms' : 'hpoAbsent';
           (properties[key] = properties[key] || []).push(phenotype);
+          if (phenotypeId && noteValue && noteValue.trim() && noteValue !== 'undefined' &&
+              noteValue !== 'loading...' && !hpoId(noteValue)) {
+            properties.hpoLabels = properties.hpoLabels || {};
+            properties.hpoLabels[phenotypeId] = noteValue;
+          }
         }
         continue;
       }
@@ -1626,8 +1632,9 @@ InvitaeConverter._buildIndiElement = function (nodeId, props, pedigree, privacyS
     }
     var noteIdx = Math.max(12, 2 + standardNotes.length);
     var writePhenotypeNote = function(term, title) {
-      var name = InvitaeConverter._escapeXml(InvitaeConverter._resolveOntologyName(term, 'hpo'));
       var id = hpoId(term);
+      var savedLabel = id && props.hpoLabels && props.hpoLabels[id];
+      var name = InvitaeConverter._escapeXml(savedLabel || InvitaeConverter._resolveOntologyName(term, 'hpo'));
       xml += '<note id="' + noteIdx + '" note_id="' + noteIdx + '" value="' + name + '"' +
         ' string_type="composite" string_title="' + title + '" string_value="' + name + '"' +
         (id ? ' opx_hpo="' + id + '"' : '') + '/>';
