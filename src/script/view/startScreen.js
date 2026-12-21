@@ -1,4 +1,5 @@
 import { translate } from 'pedigree/i18n';
+import { showPhenotypeChecklist } from 'pedigree/view/phenotypeChecklistDialog';
 
 /* global __APP_VERSION__ */
 // "1.4" from package.json "1.4.0": What's new is shown once per minor version, not for bug-fix releases
@@ -17,12 +18,12 @@ var store = {
 
 // What's new in this version: [title, description, action]. Update it for each minor release.
 var NEWS = [
-  ['Cytogenetics, ISCN lookup & STR / mtDNA tests', 'Record karyotype, microarray, CNV, STR repeat sizes and mtDNA heteroplasmy, with integrated ISCN region lookup (ClinGen, UCSC, Ensembl) and chromosomal sex discordance alerts.', null],
-  ['Variant grouping, short protein & italic genes', 'Variants in the same gene group onto one line (variant 1 / variant 2), with optional 1-letter protein notation (W402X), compact STR alleles (ATXN3 60/35), summarized negative panels and italicized HGNC symbols.', function() { editor.getLabelOptionsSelector && editor.getLabelOptionsSelector().show(); }],
-  ['Cancer highlighting & separate Cancers legend', 'Switch chart colours and legend between All diagnoses, Cancers only or Hide while keeping diagnoses visible under symbols, or group cancers into a dedicated Cancers legend.', function() { editor.getLabelOptionsSelector && editor.getLabelOptionsSelector().show(); }],
-  ['Ancestry suggestions from biological ancestors', 'One-click suggestions in the person menu offer to import ancestral background recorded on parents, grandparents or earlier biological ancestors.', null],
-  ['GA4GH Pedigree (FHIR R4) & CanRisk checklist', 'HL7 FHIR R4 compliant GA4GH Pedigree export and round-trip import preserving MONDO/OMIM/HPO codes, genetic tests and family structure, plus a pre-export readiness checklist for CanRisk.', function() { editor.getExportSelector && editor.getExportSelector().show(); }],
-  ['Dynamic PDF symbol legend & cleaner layout', 'Optional PDF symbol key explaining only the pedigree symbols used in the chart, alongside fewer relationship line crossings and clearer label backdrops.', function() { editor.getExportSelector && editor.getExportSelector().show(); }]
+  ['MONDO search in the legend', 'Select a diagnosis, search by name or synonym and choose a suggested MONDO term.', null],
+  ['HPO checklist', 'Hover over a relative and press V to review findings for a MONDO diagnosis. Mark each as present, absent or not assessed.', function() { showPhenotypeChecklist(editor); }],
+  ['Recessive inheritance and consanguinity', 'Recessive risk calculations now count both copies when related parents pass on the same variant. Wright’s F appears as a percentage.', null],
+  ['Cascade testing settings', 'Linking a diagnosis to MONDO keeps your settings for each inheritance mode.', null],
+  ['HPO names offline', 'HPO names saved in XML remain available when you reopen the file offline.', null],
+  ['FHIR and CanRisk exports', 'FHIR preserves the transcript and test method. CanRisk flags missing information on Ashkenazi Jewish ancestry.', function() { editor.getExportSelector && editor.getExportSelector().show(); }]
 ];
 
 var timeAgo = function(savedAt) {

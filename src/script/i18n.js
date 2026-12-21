@@ -952,6 +952,18 @@ const translations = {
   , 'HL7 FHIR R4 compliant GA4GH Pedigree export and round-trip import preserving MONDO/OMIM/HPO codes, genetic tests and family structure, plus a pre-export readiness checklist for CanRisk.': 'Exportação e reimportação GA4GH Pedigree compatível com HL7 FHIR R4 preservando códigos MONDO/OMIM/HPO, testes genéticos e estrutura familiar, além de checklist pré-exportação no CanRisk.'
   , 'Dynamic PDF symbol legend & cleaner layout': 'Legenda dinâmica de símbolos no PDF e layout mais limpo'
   , 'Optional PDF symbol key explaining only the pedigree symbols used in the chart, alongside fewer relationship line crossings and clearer label backdrops.': 'Legenda opcional no PDF explicando apenas os símbolos utilizados no heredograma, além de menos cruzamentos de linhas e rótulos mais legíveis.'
+  // What's new in 1.10
+  , 'MONDO search in the legend': 'Busca no MONDO pela legenda'
+  , 'Select a diagnosis, search by name or synonym and choose a suggested MONDO term.': 'Selecione um diagnóstico, busque por nome ou sinônimo e escolha um dos termos MONDO sugeridos.'
+  , 'Hover over a relative and press V to review findings for a MONDO diagnosis. Mark each as present, absent or not assessed.': 'Passe o mouse sobre um familiar e pressione V para revisar os achados de um diagnóstico MONDO. Marque cada um como presente, ausente ou não avaliado.'
+  , 'Recessive inheritance and consanguinity': 'Herança recessiva e consanguinidade'
+  , 'Recessive risk calculations now count both copies when related parents pass on the same variant. Wright’s F appears as a percentage.': 'O cálculo de risco recessivo agora conta as duas cópias quando pais consanguíneos transmitem a mesma variante. O F de Wright aparece em porcentagem.'
+  , 'Cascade testing settings': 'Configurações do teste em cascata'
+  , 'Linking a diagnosis to MONDO keeps your settings for each inheritance mode.': 'Ao vincular um diagnóstico ao MONDO, você mantém os parâmetros de cada modo de herança.'
+  , 'HPO names offline': 'Nomes dos termos HPO offline'
+  , 'HPO names saved in XML remain available when you reopen the file offline.': 'Os nomes dos termos HPO salvos no XML continuam disponíveis quando você reabre o arquivo sem internet.'
+  , 'FHIR and CanRisk exports': 'Exportações FHIR e CanRisk'
+  , 'FHIR preserves the transcript and test method. CanRisk flags missing information on Ashkenazi Jewish ancestry.': 'O FHIR preserva o transcrito e o método do teste. O CanRisk avisa quando faltam dados sobre ancestralidade judaica asquenaze.'
 };
 
 export function getLanguage() {
