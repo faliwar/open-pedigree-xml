@@ -568,7 +568,10 @@ var CascadeTestingDialog = Class.create({
               var p = penetranceOf(spec, s, info.geneticSex);
               if (p === null) continue;
               informative = true;
-              var pAff = affected ? p : p * frac;
+              // A recorded phenotype is evidence of disease by the observed age.
+              // Both statuses must use the same age-specific penetrance.
+              // If an affected person's age is unknown, use lifetime penetrance.
+              var pAff = frac === null ? p : p * frac;
               L[s] *= affected ? (pAff + (1 - pAff) * spec.phenocopy) : (1 - pAff) * (1 - spec.phenocopy);
             }
             if (affected) anyAffected = true;
@@ -1422,11 +1425,11 @@ var CascadeTestingDialog = Class.create({
     var onsetMode = parsePenetranceCurve(_this._getModel().curve) ? 'curve' : 'range';
     var onsetBox = new Element('span', { 'class': 'cascade-onset-box' }).insert(onsetModeSelect).insert(onsetWrap).insert(curveInput);
     var onsetField = field('Age at onset', onsetBox, 'cascade-field-onset',
-      ['Age range: carriers who become affected show signs between these ages, evenly spread (0 to 0 means at birth, congenital). Unaffected relatives younger than the range are less informative.',
+      ['Age range: carriers who become affected show signs between these ages, evenly spread (0 to 0 means at birth, congenital). Both affected and unaffected relatives are evaluated at their recorded age; affected relatives of unknown age use lifetime penetrance.',
         'Penetrance curve: the cumulative chance of being affected at several ages, as age:% pairs from a published curve (for example 30:3 40:10 50:25 70:55). Its last value is the lifetime penetrance, so the penetrance field follows it.']);
     var phenocopyInput = numberInput('cascade-phenocopy', 0, 100, 'any');
     var phenocopyField = field('Sporadic cases (% of non-carriers affected)', phenocopyInput, 'cascade-field-narrow',
-      ['Chance that a relative without the familial variant has the condition anyway (phenocopy). Use the population risk for common conditions, for example about 12% for breast cancer in women, or turn off the use of phenotypes and rely on test results.']);
+      ['Chance that a relative without the familial variant has the condition anyway (phenocopy). This is a user-supplied, age-independent background probability, not an age-specific population incidence. Review the assumption for common conditions, or turn off phenotype evidence.']);
     var mutationRatioInput = numberInput('cascade-mutation-ratio', 0.1, 100, 'any');
     var mutationRatioField = field('Mutation rate, male / female', mutationRatioInput, 'cascade-field-narrow',
       ['X-linked: how many times more often new variants arise in male than in female germ cells. 1 assumes equal rates (classical Haldane result, 2/3 for the mother of an isolated case). Higher values fit conditions such as hemophilia A, where most mothers of isolated cases are carriers.']);
@@ -1859,7 +1862,7 @@ var CascadeTestingDialog = Class.create({
       var approxReasons = [];
       if (ap.loop) approxReasons.push(translate('consanguinity loop'));
       if (ap.truncated || ap.depthLimited) approxReasons.push(translate('search limit reached'));
-      approxText.update((translate('Approximate result') + ': ' + approxReasons.join(', ')).escapeHTML());
+      approxText.update((translate('Approximate result') + ': ' + approxReasons.join(', ') + '. ' + translate('Differences may be substantial; verify independently before clinical use.')).escapeHTML());
       approxFlag.setStyle({ display: approxReasons.length ? '' : 'none' });
       var ruledOut = _this._warning ? 0 : (_this._ruledOut || 0);
       var fitModel = _this._getModel();
@@ -2174,7 +2177,7 @@ var CascadeTestingDialog = Class.create({
     }
     var ap = this._approx || {};
     if (ap.loop || ap.truncated || ap.depthLimited) {
-      lines.push([translate('Approximate result'), [ap.loop ? translate('consanguinity loop') : '', (ap.truncated || ap.depthLimited) ? translate('search limit reached') : ''].filter(Boolean).join(', ')]);
+      lines.push([translate('Approximate result'), [ap.loop ? translate('consanguinity loop') : '', (ap.truncated || ap.depthLimited) ? translate('search limit reached') : ''].filter(Boolean).join(', ') + '. ' + translate('Differences may be substantial; verify independently before clinical use.')]);
     }
     if (m.useTests) {
       var reportScope = this._molecularScope(this._isBiallelic());

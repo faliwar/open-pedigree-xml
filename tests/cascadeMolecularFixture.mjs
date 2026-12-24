@@ -20,15 +20,16 @@ function dialog(people, index, tests, options = {}) {
     getEvaluated: () => options.evaluated?.[id] || '',
     getCarrierStatus: () => options.carriers?.[id] || '',
     getDisorders: () => [],
-    getLifeStatus: () => 'alive',
+    getLifeStatus: () => options.ages?.[id] != null ? 'deceased' : 'alive',
+    getAgeAtDeath: () => options.ages?.[id] == null ? '' : String(options.ages[id]),
     getGender: () => people[id].sex
   }]));
   globalThis.editor = {getGraph:()=>graph, getNode:id=>nodes[id]};
   const d = new Dialog();
   d._indexId=index; d._mode=options.mode || 'AD'; d._indexGenotype=options.genotype || 'het';
   d._finding=options.finding || '';
-  d._phenotypeSpecs=()=>[{condition:null,pen:1,femalePen:0,phenocopy:0,ageFraction:()=>1}];
-  d._isAffected=()=>false;
+  if (!options.realPhenotypes) d._phenotypeSpecs=()=>options.specs || [{condition:null,pen:1,femalePen:0,phenocopy:0,ageFraction:()=>1}];
+  d._isAffected=(node)=>Object.entries(nodes).some(([id,n])=>n===node && !!options.affected?.[id]);
   const model={...defaultModel,...options.model};
   return {d,graph,model,run(extra={}) {
     const L=d._buildEvidence(model);

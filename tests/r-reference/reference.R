@@ -57,6 +57,16 @@ x <- ped(id=1:8,fid=c(0,0,1,1,0,5,5,5),mid=c(0,0,2,2,0,4,4,4),sex=c(1,2,1,2,1,1,
 tab <- dist(x,4)
 out$XLR_Kennedy <- weighted(tab,has(tab[["4"]]))
 
+# A heterozygous X-linked founder's son and daughter have a daughter,
+# who may receive the same variant through both parents. Compare physical
+# genotype dosage and further transmission in an independent X-linked model.
+xloop <- ped(id=1:7,fid=c(0,0,2,2,3,0,6),mid=c(0,0,1,1,4,0,5),sex=c(2,1,1,2,2,1,1)) |>
+  addMarker(geno=c("A/W","W",NA,NA,NA,"W",NA),afreq=c(W=.99,A=.01),chrom="X")
+tab <- dist(xloop,5)
+out$X_homozygote <- weighted(tab,tab[["5"]]=="A/A")
+tab <- dist(xloop,7)
+out$X_grandson <- weighted(tab,has(tab[["7"]]))
+
 # Overlapping consanguinity: two independent R package implementations for
 # every pairwise coefficient and individual's F (not merely first cousins).
 id <- 1:10

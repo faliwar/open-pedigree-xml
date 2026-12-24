@@ -97,9 +97,16 @@ var transmit = function(mode, parentState, slot, childSex) {
   if (parentState === 0) {
     return none;
   }
-  // Only biallelic AR uses these states: either homolog gives the same allele.
-  if (parentState === AA) return [0, 1, 0, 0];
-  if (parentState === BB) return [0, 0, 1, 0];
+  // Two physical copies of the same familial allele: either homolog gives it.
+  // In X-linked modes a paternal transmission is still sex-dependent.
+  if (parentState === AA || parentState === BB) {
+    var same = parentState === AA ? [0, 1, 0, 0] : [0, 0, 1, 0];
+    if (isXLinked(mode) && slot === 'f') {
+      if (childSex === 'M') return none;
+      if (childSex !== 'F') return same.map(function(p, i) { return (p + none[i]) / 2; });
+    }
+    return same;
+  }
   var whole = [0, 0, 0, 0];
   whole[parentState] = 1;
 
@@ -270,7 +277,8 @@ var topologicalPersons = function(graph) {
  * @param {DynamicPositionedGraph} graph
  * @param {Number} indexId
  * @param {String} mode one of MODES
- * @param {String} indexGenotype 'het' or 'biallelic' (biallelic only applies to AR)
+ * @param {String} indexGenotype 'het' (one physical copy, including hemizygosity) or
+ *   'biallelic' (biallelic only applies to AR)
  * @param {Number} [alleleFrequency] population frequency q of the variant. With a biallelic
  *   index it weighs a single ancestral copy inherited through both parents (identity by
  *   descent, prior q) against two copies of independent origin (prior q^2): in consanguineous
@@ -291,7 +299,7 @@ var topologicalPersons = function(graph) {
  *   options.exact: true to always enumerate (within options.exactBudget), false never; by
  *   default only when a loop would otherwise make the result approximate.
  *   p(any) = p1 + p2 + p3 is the chance of carrying at least one familial allele;
- *   p3 is the chance of carrying two familial copies, including homozygotes (biallelic AR).
+ *   p3 is the chance of carrying two familial copies, including homozygotes in diploid modes.
  *   All probabilities are conditioned on the evidence given in options.likelihood.
  */
 var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alleleFrequency, options) {
@@ -305,7 +313,11 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
   var fullIndexId = indexId;
   indexId = canon(indexId);
   var biallelic = (mode === 'AR' && indexGenotype === 'biallelic');
-  var numStates = biallelic ? 6 : 4;
+  // Even a single familial variant can occur on both homologs in inbred
+  // descendants. Keep dosage internally in all diploid modes; the public
+  // four-bin API still projects both same-allele and distinct-allele pairs to p3.
+  var numStates = (mode === 'AD' || mode === 'AR' || isXLinked(mode)) ? 6 : 4;
+  var oneCopyIndex = numStates === 6 && !biallelic;
   var q = (alleleFrequency > 0 && alleleFrequency < 1) ? alleleFrequency : 0.005;
   var deNovo = biallelic ? 0 : (options.deNovo || 0);
   var likelihood = mergeTwinEvidence(options.likelihood || null, canon);
@@ -358,22 +370,37 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     }
 
     var post;
-    priorWeight += w;
+    // A single-copy index is heterozygous (or hemizygous), not just
+    // positive. One origin homolog is fixed on this line; in a loop the
+    // other gamete can also carry that same familial copy. The marginal
+    // probability of that other transmission is exact even when parental
+    // genotypes are correlated: Mendelian gamete probability is linear in
+    // parental allele dosage. Thus its forward first moment gives the
+    // correct normalization for conditioning on exactly one index copy.
+    var prior = (!useExact || oneCopyIndex) ?
+      forwardPrior(mode, order, slotsOf, sexOf, received, useExact ? null : limits, numStates) : null;
+    var indexMass = oneCopyIndex ? prior[indexId][1] + prior[indexId][2] : 1;
+    if (!(indexMass > 0)) return;
+    var lineEvidence = likelihood;
+    if (oneCopyIndex && indexMass < 1 - 1e-15) {
+      var il = (likelihood && likelihood[indexId]) || [1, 1, 1, 1];
+      lineEvidence = Object.assign({}, likelihood || {});
+      lineEvidence[indexId] = [0, il[1], il[2], 0, 0, 0];
+    }
+    priorWeight += w * indexMass;
     if (useExact) {
-      var solved = exactLine(mode, order, slotsOf, sexOf, received, likelihood, budget, numStates);
+      var solved = exactLine(mode, order, slotsOf, sexOf, received, lineEvidence, budget, numStates);
       w *= solved.likelihood;
       post = solved.posterior;
     } else {
-      // prior genotype distribution of every person under this line of origin
-      var prior = forwardPrior(mode, order, slotsOf, sexOf, received, limits, numStates);
       post = prior;
       // size of a complete enumeration of this line: about 2 outcomes per uncertain person
       var uncertain = 0;
       order.forEach(function(id) { if (isCertain(prior[id]) < 0) uncertain++; });
       exactCost += Math.pow(2, uncertain);
-      if (likelihood) {
-        // condition on phenotypes and test results: weight of this line and posteriors
-        var peeled = peelEvidence(mode, order, slotsOf, sexOf, received, prior, likelihood, limits, numStates);
+      if (lineEvidence) {
+        // condition on index genotype, phenotypes and test results
+        var peeled = peelEvidence(mode, order, slotsOf, sexOf, received, prior, lineEvidence, limits, numStates);
         w *= peeled.likelihood;
         post = peeled.posterior;
       }

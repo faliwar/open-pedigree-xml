@@ -23,3 +23,80 @@ The displayed targeted-test sensitivity and specificity are **assumed, editable*
 Mode ranking compares phenotypes only; molecular evidence is applied to the selected mode, because its variant scope and phase are not comparable across modes.
 
 The R packages run only in validation; neither R nor its packages are included in the application bundle.
+
+## Extended validation for peer review
+
+[clipp](https://cran.r-project.org/package=clipp) independently calculates
+Elston–Stewart conditional genotype distributions and joint log-likelihoods.
+Its input consists of raw synthetic family structures, ages, recorded phenotype
+states and assay results. The R code builds cumulative penetrance and assay
+likelihoods independently; it never receives OPX likelihood arrays. The founder
+genotypes and index genotype are conditioned on in both implementations, to
+exclude unrelated population variants. In particular, compare likelihood ratios
+rather than unconditioned likelihoods:
+
+    P(observations | index genotype, founder genotypes)
+       = P(observations, founder genotypes | index genotype)
+         / P(founder genotypes | index genotype)
+
+The seeded suite generates 48 different ordered pedigree structures (24 AD,
+24 compound AR; 12 with and 12 without consanguinity in each mode), each of 9–12
+people. Half the AD cases have a founder index, half a non-founder index. It varies ages, penetrance, constant background phenocopy probability
+(0.1%, 1%, 5%, 12%), and targeted assay sensitivity/specificity. Both versions
+of inference (forced exact and default automatic) must agree with clipp on
+normalized genotype dosage, probability of at least one familial allele, and
+the conditional joint likelihood. The same pedigrees are tested against ribd
+and kinship2 for phi and F. A deliberately forced fast approximation is checked
+separately and must be flagged if it differs; the approximation is not asserted
+to agree with exact inference.
+
+The new unit tests also permute individual identifiers (including zero) to
+change computational traversal order while holding the index fixed, permute
+evidence keys, add/remove/re-add evidence on the same graph, verify probability
+normalization, and check elementary Mendelian results without evidence. There
+is no independently selectable peeling root in OPX, so the tests are not
+claimed to exercise such an option. Renumbering is not changing the proband,
+which can legitimately change conditioning.
+
+For a known age, the evidence model now uses complementary probabilities
+for observed affected and observed unaffected states:
+
+    P(affected by t | g) = 1 - (1 - p_g(t)) (1 - epsilon)
+    P(unaffected at t | g) = (1 - p_g(t)) (1 - epsilon)
+
+Here epsilon is a user-specified, age-independent background risk, not a
+calibrated age-specific incidence measure. For affected relatives with unknown
+age, lifetime penetrance is used; an unrecorded condition at unknown age is not
+treated as known unaffected unless the model is congenital. The model uses
+recorded age (not age at diagnosis) and assumes conditional independence
+between different conditions. Ascertainment adjustment in the exploratory
+mode-ranking score is separate; that score, the heuristic mode weights,
+consanguinity multiplier, de novo assumptions and age-dependent penetrance
+settings are not themselves clinically calibrated by the numerical agreement.
+
+An additional corrected numerical error is that even in single-familial-copy
+AD, AR carrier and X-linked models, consanguineous descendants can inherit
+two physical copies of the same familial allele. The internal genotype states
+now retain both homologs, including homozygotes, rather than collapsing their
+transmission to that of a heterozygote. Regression tests include a hand-derived
+autosomal example with (P(AA)=1/16) and a subsequent child's risk of 1/4
+(previously 7/32), and an X-linked consanguineous example independently verified
+with pedprobr. A heterozygous non-founder index is also explicitly conditioned
+on exactly one physical copy, excluding homozygous configurations before
+normalizing the evidence likelihood. This is validated by the non-founder AD
+fixtures and an analytical 2/3 parental posterior regression.
+
+### Recreate the supplement data
+
+    OPX_REFERENCE_REPORT=opx-reference npm run test:r-reference
+
+The extended suite writes a JSON report with seed, raw synthetic fixtures,
+summary statistics and flagged approximation comparisons, plus a CSV with
+each numerical comparison against clipp, ribd or kinship2. This output is
+optional and not tracked in a normal test run. On Windows PowerShell set
+`$env:OPX_REFERENCE_REPORT = 'opx-reference'` first, then run the npm command.
+
+See [VALIDATION.md](VALIDATION.md) for the measured results of this run and
+limitations. The number of numerical comparisons is **not** the number of
+independent families; multiple matrix entries and algorithm runs come from
+the same pedigree. All package versions are pinned by `install.R`.

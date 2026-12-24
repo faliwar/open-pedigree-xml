@@ -43,6 +43,14 @@ const v = rec('AR','c.100A>G');
 const xlr = dialog(X,3,{3:[v],6:[negative(v)],7:[negative(v)],8:[negative(v)]},{mode:'XLR'}).run();
 compare('Ogino & Wilson Kennedy 3 unaffected sons (full penetrance)',carrier(xlr,4),r.XLR_Kennedy);
 
+const Xloop = {1:P('F'),2:P('M'),3:P('M',2,1),4:P('F',2,1),5:P('F',3,4),6:P('M'),7:P('M',6,5)};
+for (const mode of ['XLR','XLD']) for (const exact of [true,undefined]) {
+  const x = dialog(Xloop,1,{1:[v]},{mode}).run({exact});
+  assert.equal(x.approximate.loop,false);
+  compare(mode+' homozygous daughter',x.probs[5][3],r.X_homozygote);
+  compare(mode+' transmission to grandson',carrier(x,7),r.X_grandson);
+}
+
 const complex = {1:P('M'),2:P('F'),3:P('M',1,2),4:P('F',1,2),5:P('M',3,4),6:P('F',3,4),7:P('F',5,4),8:P('F',5,6),9:P('M',5,6),10:P('M',9,7)};
 const calc = makeInbreeding(makeGraph(complex));
 for (let i=1;i<=10;i++) {
