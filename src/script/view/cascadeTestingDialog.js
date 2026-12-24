@@ -2,7 +2,7 @@ import { findBloodRelatives, relationshipName, isRealPerson, getGeneticSex, getB
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { getLanguage, translate } from 'pedigree/i18n';
 import getAge from 'pedigree/view/ageCalc';
-import { computeVariantRisks } from 'pedigree/model/inheritance';
+import { familialScope, molecularEvidence, computeScopedVariantRisks } from 'pedigree/model/cascadeMolecularEvidence';
 import { parsePenetranceCurve, curveFraction, curveLifetime, activeCurve } from 'pedigree/model/penetrance';
 import { CATALOG_CATEGORIES, BUILTIN_PRESETS, buildPreset, parsePreset, resolvePreset, getBuiltInPreset, findMatchingPresets, carrierFreqFromPrevalence } from 'pedigree/model/cascadePresets';
 import { testLabel as clinicalTestLabel, testResult as clinicalTestResult } from 'pedigree/model/clinicalData';
@@ -69,6 +69,7 @@ var CascadeTestingDialog = Class.create({
     this._maxDegree = 3;
     this._minAge = 18;
     this._finding = '';
+    this._screenConfirmed = false;
     this._overrides = {};   // nodeId -> true/false chosen by the user
     this._rows = [];
     this._mode = 'AD';
@@ -116,6 +117,7 @@ var CascadeTestingDialog = Class.create({
   /** Applies a preset to this pedigree; @return {Array} names of its conditions not found here */
   _applyPreset: function(preset) {
     var r = resolvePreset(preset, this._pedigreeDisorders());
+    this._screenConfirmed = false;
     this._mode = r.mode;
     this._indexGenotype = r.indexGenotype;
     this._carrierFreqN = r.carrierFreqN;
@@ -178,6 +180,7 @@ var CascadeTestingDialog = Class.create({
     this._overrides = {};
     this._condition = null;
     this._finding = '';
+    this._screenConfirmed = false;
     this._presetName = null;
     this._presetNotes = '';
     this._rows = [];
@@ -299,6 +302,7 @@ var CascadeTestingDialog = Class.create({
    * one edit reports several changes), so the rings follow the people and the new relatives.
    */
   onGraphChanged: function() {
+    this._screenConfirmed = false;
     var _this = this;
     clearTimeout(this._refreshTimer);
     this._refreshTimer = setTimeout(function() {
@@ -388,7 +392,12 @@ var CascadeTestingDialog = Class.create({
       // off unless chosen: right after drawing a pedigree with the consultand, a relative without
       // the condition recorded is rarely known to be unaffected
       unrecordedUnaffected: m.unrecordedUnaffected === true,
-      useTests: flag('useTests')
+      useTests: flag('useTests'),
+      testSensitivity: Math.max(0, Math.min(100, pick('testSensitivity', 99.99))),
+      testSpecificity: Math.max(0, Math.min(100, pick('testSpecificity', 99.99))),
+      screenSensitivity: pick('screenSensitivity', null),
+      screenSpecificity: pick('screenSpecificity', null),
+      useGeneScreening: mode === this._mode && this._screenConfirmed === true
     };
   },
 
@@ -508,9 +517,9 @@ var CascadeTestingDialog = Class.create({
     // mode ranking only, when relatives without the condition recorded do not count as unaffected:
     // they still count as probably unaffected (see RANK_MISS_RATE)
     var softMiss = (opts && !model.unrecordedUnaffected) ? RANK_MISS_RATE : 0;
-    var TEST_ERROR = 0.0001;
+    var scope = this._molecularScope(biallelic);
     var specs = this._phenotypeSpecs(model);
-    var counts = { affected: 0, unaffected: 0, tested: 0 };
+    var counts = { affected: 0, unaffected: 0, tested: 0, ignored: 0 };
     var likelihood = {};
 
     // chance that a person with this state becomes affected by a condition (lifetime)
@@ -582,18 +591,16 @@ var CascadeTestingDialog = Class.create({
       }
 
       if (model.useTests) {
-        var ev = node.getEvaluated && node.getEvaluated();
-        var cs = node.getCarrierStatus && node.getCarrierStatus();
-        var structured = this._familialTestResult(node);  // test for the familial gene, if any
-        var positive = structured === 'positive' || (structured === null && (ev === '+' || cs === 'carrier' || cs === 'presymptomatic'));
-        var negative = structured === 'negative' || (structured === null && ev === '-');
-        if (positive || negative) {
-          for (var t = 0; t < 4; t++) {
-            var carries = t > 0;
-            L[t] *= (carries === positive) ? 1 - TEST_ERROR : TEST_ERROR;
-          }
+        var tests = (node.getGeneticTests && node.getGeneticTests()) || [];
+        var molecular = molecularEvidence(tests, scope, model);
+        if (molecular.used) {
+          if (molecular.likelihood.length === 6) L = L.concat([L[3], L[3]]);
+          L = L.map(function(v, s) { return v * molecular.likelihood[s]; });
           used = true;
           counts.tested++;
+        } else if (molecular.conflict || tests.length || (node.getEvaluated && ['+','-'].includes(node.getEvaluated())) ||
+                   (node.getCarrierStatus && ['carrier','presymptomatic'].includes(node.getCarrierStatus()))) {
+          counts.ignored++;
         }
       }
 
@@ -606,8 +613,9 @@ var CascadeTestingDialog = Class.create({
 
   /**
    * How well each mode of inheritance explains what is recorded in the pedigree (affected and
-   * unaffected relatives for the chosen condition, the index's own phenotype and sex, test
-   * results). Each mode is judged over a range of plausible settings rather than one: its fit is
+   * unaffected relatives for the chosen condition, the index's own phenotype and sex).
+   * Molecular likelihoods are used only for the selected model: the scope and phase assumptions
+   * are not comparable across modes. Each mode is judged over a range of plausible settings rather than one: its fit is
    * the average likelihood over a grid of penetrance, penetrance in heterozygous women (X-linked:
    * low for XLR, high for XLD) and de novo proportion (the age at onset and the evidence options
    * are the mode's own). Averaging rather than taking the best keeps modes with more freedom from
@@ -644,7 +652,7 @@ var CascadeTestingDialog = Class.create({
     var results = INHERITANCE_OPTIONS.map(function(o) {
       var mode = o[0];
       var biallelic = mode === 'AR';
-      var base = _this._getModel(mode);
+      var base = Object.assign({}, _this._getModel(mode), {useTests: false});
       var sum = 0, n = 0, best = null;
       PEN.forEach(function(pen) {
         GRID[mode].fpen.forEach(function(fpen) {
@@ -662,11 +670,11 @@ var CascadeTestingDialog = Class.create({
             if (c.affected + c.unaffected + c.tested > 1) informative = true;
             var L = 0;
             try {
-              var r = computeVariantRisks(graph, _this._indexId, mode, biallelic ? 'biallelic' : 'het', q, {
+              var r = computeScopedVariantRisks(graph, _this._indexId, mode, biallelic ? 'biallelic' : 'het', q, {
                 deNovo: dn,
                 mutationRatio: base.mutationRatio,
                 likelihood: Object.keys(evidence).length ? evidence : null
-              });
+              }, null);
               L = r.evidenceLikelihood || 0;
             } catch (e) {
               L = 0;
@@ -800,7 +808,7 @@ var CascadeTestingDialog = Class.create({
     var evaluated = node.getEvaluated && node.getEvaluated();
     if (evaluated && EVALUATION_LABELS[evaluated]) {
       info.findings.push(translate(EVALUATION_LABELS[evaluated]));
-      info.tested = (evaluated === '+' || evaluated === '-');
+      // Generic marks are visible but do not establish which familial allele was tested.
     }
     var disorders = (node.getDisorders && node.getDisorders()) || [];
     disorders.forEach(function(d) {
@@ -822,11 +830,9 @@ var CascadeTestingDialog = Class.create({
     tests.forEach(function(t) {
       info.findings.push(clinicalTestLabel(t));
     });
-    var familial = this._familialTestResult(node);
-    if (familial === 'positive' || familial === 'negative') {
-      info.tested = true;
-    }
-    info.declined = (familial === 'declined');
+    var molecular = molecularEvidence(tests, this._molecularScope(this._isBiallelic()), Object.assign({}, this._getModel(), {useTests: true}));
+    info.tested = molecular.complete;
+    info.declined = molecular.declined;
     // already diagnosed with the condition(s) used for phenotypes; the generic "affected" mark
     // (set for any disorder) counts only when no specific condition is chosen
     info.affected = this._isAffected(node, this._resolvedConditions());
@@ -849,22 +855,9 @@ var CascadeTestingDialog = Class.create({
     return named.length ? named : genes;
   },
 
-  /**
-   * 'positive' | 'negative' for a structured test of the familial gene, 'vus' / 'pending' when
-   * tested without a usable result, or null when the person has no test for that gene.
-   */
-  _familialTestResult: function(node) {
-    var genes = this._familialGenes();
-    if (!genes.length || !node || !node.getGeneticTests) return null;
-    var result = null;
-    node.getGeneticTests().forEach(function(t) {
-      if (genes.indexOf(t.gene) === -1) return;
-      var r = clinicalTestResult(t) || 'pending';
-      // a usable result wins over a VUS, a pending test or a declined one
-      if (r === 'positive' || (r === 'negative' && result !== 'positive') || result === null ||
-          (result !== 'positive' && result !== 'negative' && r === 'declined')) result = r;
-    });
-    return result;
+  _molecularScope: function(biallelic) {
+    var node = this._indexId !== null ? editor.getNode(this._indexId) : null;
+    return familialScope(node && node.getGeneticTests ? node.getGeneticTests() : [], this._finding, biallelic);
   },
 
   /**
@@ -961,6 +954,7 @@ var CascadeTestingDialog = Class.create({
     var _this = this;
 
     if (this._indexId === null || !isRealPerson(graph, this._indexId)) {
+      this._screenConfirmed = false;
       this._indexId = graph.getProbandId();
       this._overrides = {};
     }
@@ -969,11 +963,11 @@ var CascadeTestingDialog = Class.create({
     var model = this._getModel();
     var evidence = this._buildEvidence(model);
     var xl = this._mode === 'XLR' || this._mode === 'XLD';
-    var risks = computeVariantRisks(graph, this._indexId, this._mode, this._indexGenotype, 1 / (2 * this._carrierFreqN), {
+    var risks = computeScopedVariantRisks(graph, this._indexId, this._mode, this._indexGenotype, 1 / (2 * this._carrierFreqN), {
       deNovo: model.deNovo / 100,
       mutationRatio: model.mutationRatio,
       likelihood: Object.keys(evidence).length ? evidence : null
-    });
+    }, this._molecularScope(this._isBiallelic()));
     this._warning = risks.warning ? translate(risks.warning) : '';
     this._approx = risks.approximate || null;
     // Haldane's lethal-equilibrium de novo share, 1 / (2 + k) (1/3 with equal mutation rates),
@@ -1007,13 +1001,13 @@ var CascadeTestingDialog = Class.create({
     var priorProbs = null;
     if (Object.keys(evidence).length) {
       try {
-        priorProbs = computeVariantRisks(graph, this._indexId, this._mode, this._indexGenotype, 1 / (2 * this._carrierFreqN), {
+        priorProbs = computeScopedVariantRisks(graph, this._indexId, this._mode, this._indexGenotype, 1 / (2 * this._carrierFreqN), {
           deNovo: model.deNovo / 100, mutationRatio: model.mutationRatio, exact: false
-        }).probs;
+        }, this._molecularScope(this._isBiallelic())).probs;
       } catch (e) {}
     }
 
-    findBloodRelatives(graph, this._indexId, this._maxDegree).forEach(function(k) {
+    (risks.warning ? [] : findBloodRelatives(graph, this._indexId, this._maxDegree)).forEach(function(k) {
       var p = risks.probs[k.id] || [1, 0, 0, 0];
       var any = p[1] + p[2] + p[3];
       var info = _this._getPersonInfo(k.id);
@@ -1087,6 +1081,7 @@ var CascadeTestingDialog = Class.create({
     this._inUse = true;
     var graph = editor.getGraph();
     if (this._indexId === null || !isRealPerson(graph, this._indexId)) {
+      this._screenConfirmed = false;
       this._indexId = graph.getProbandId();
       this._overrides = {};
     }
@@ -1246,6 +1241,7 @@ var CascadeTestingDialog = Class.create({
     content.insert(fitBox);
     // switches to a mode; with fitted settings from the ranking, applies them to that mode's model
     var useMode = function(mode, fitted) {
+      _this._screenConfirmed = false;
       _this._mode = mode;
       if (mode === 'AR') {
         _this._indexGenotype = 'biallelic'; // the ranking assumes an affected index
@@ -1268,7 +1264,7 @@ var CascadeTestingDialog = Class.create({
       var head = new Element('div', { 'class': 'cascade-fit-head' });
       head.insert(new Element('span', { 'class': 'cascade-fit-title' }).update(translate('Relative compatibility of the modes of inheritance')));
       head.insert(help([
-        'How well each mode of inheritance explains the affected and unaffected relatives (for the condition chosen in the model) and the test results. Each mode is tried over a range of penetrance, penetrance in women (X-linked: low for recessive, high for dominant) and de novo proportion, with the age at onset set for it. Recessive assumes an affected index with two variants.',
+        'How well each mode of inheritance explains the affected and unaffected relatives (for the condition chosen in the model). Molecular test results update risks only for the selected mode. Each mode is tried over a range of penetrance, penetrance in women (X-linked: low for recessive, high for dominant) and de novo proportion, with the age at onset set for it. Recessive assumes an affected index with two variants.',
         'The percentages compare the modes with each other. Before looking at the pedigree, each mode weighs about as much as its share of Mendelian conditions (recessive 50%, dominant 40%, X-linked 6.5%, mitochondrial 1%, Y-linked 0.1%). They are a relative score, not a calibrated probability or a diagnosis: few relatives or unknown ages can change them. Choosing a mode here also applies the settings that fit best.',
         'Consanguineous parents of the index raise the weight of autosomal recessive, by 1 + F (1 − q) / q (F: inbreeding coefficient of the index; q: variant frequency, from the carrier frequency). Parents marked as consanguineous without common ancestors drawn are taken as first cousins. In this comparison, relatives without the condition recorded count as probably unaffected (certainly, when that option is on in the model).',
         'Ascertainment correction (recommended): the family came to attention through the affected index, so the index\'s phenotype only rules out settings in which it is impossible (for example no affected women), instead of favoring settings with high penetrance.'
@@ -1288,7 +1284,7 @@ var CascadeTestingDialog = Class.create({
       var insertOptions = function() { fitBox.insert(opts); };
       if (!fit || !fit.informative) {
         fitBox.insert(new Element('div', { 'class': 'cascade-fit-empty' }).update(
-          translate('Record affected and unaffected relatives (or test results) to compare the modes.')));
+          translate('Record affected and unaffected relatives to compare the modes.')));
         insertOptions();
         return;
       }
@@ -1450,7 +1446,27 @@ var CascadeTestingDialog = Class.create({
     };
     var usePhenoCb = makeCheck('usePhenotypes', 'Use phenotypes of relatives');
     var unrecordedCb = makeCheck('unrecordedUnaffected', 'Relatives without the condition recorded are unaffected');
-    var useTestsCb = makeCheck('useTests', 'Use test results (+ / −) and carrier marks');
+    var useTestsCb = makeCheck('useTests', 'Use scoped molecular test results');
+    var testSensitivityInput = numberInput('cascade-test-sensitivity', 0, 100, 'any');
+    var testSpecificityInput = numberInput('cascade-test-specificity', 0, 100, 'any');
+    var screenSensitivityInput = numberInput('cascade-screen-sensitivity', 0, 100, 'any');
+    var screenSpecificityInput = numberInput('cascade-screen-specificity', 0, 100, 'any');
+    var testSensitivityField = field('Targeted test sensitivity (%)', testSensitivityInput, 'cascade-field-narrow', ['Assumed performance of all included targeted tests; adjust to the laboratory assay.']);
+    var testSpecificityField = field('Targeted test specificity (%)', testSpecificityInput, 'cascade-field-narrow', ['Assumed performance of all included targeted tests; adjust to the laboratory assay.']);
+    var screenSensitivityField = field('Screening sensitivity (%)', screenSensitivityInput, 'cascade-field-narrow');
+    var screenSpecificityField = field('Screening specificity (%)', screenSpecificityInput, 'cascade-field-narrow');
+    [testSensitivityField, testSpecificityField, screenSensitivityField, screenSpecificityField].forEach(function(f) { modelGrid.insert(f); });
+    var screenCb = new Element('input', { 'type': 'checkbox', 'class': 'cascade-row-check' });
+    var screenWrap = new Element('label', { 'class': 'cascade-check' }).insert(screenCb)
+      .insert(new Element('span').update(translate('I confirm that same-gene negative screens cover all selected familial variants')));
+    checks.insert(screenWrap);
+    checks.insert(new Element('p', {'class':'cascade-field-label'}).update(translate('Unscoped marks and different variants are ignored. Screening requires confirmed coverage and sensitivity/specificity.')));
+    var scopeText = new Element('p', {'class':'cascade-field-label'});
+    checks.insert(scopeText);
+    screenCb.observe('change', function() {
+      _this._screenConfirmed = screenCb.checked;
+      syncModelFields(); recompute(false);
+    });
     // several conditions: one row of settings per condition
     var perConditionBox = new Element('div', { 'class': 'cascade-percondition' });
     modelBox.insert(perConditionBox);
@@ -1601,6 +1617,17 @@ var CascadeTestingDialog = Class.create({
       usePhenoCb.checked = m.usePhenotypes;
       unrecordedCb.checked = m.unrecordedUnaffected;
       useTestsCb.checked = m.useTests;
+      testSensitivityInput.value = m.testSensitivity;
+      testSpecificityInput.value = m.testSpecificity;
+      screenSensitivityInput.value = m.screenSensitivity === null ? '' : m.screenSensitivity;
+      screenSpecificityInput.value = m.screenSpecificity === null ? '' : m.screenSpecificity;
+      screenCb.checked = m.useGeneScreening;
+      var scope = _this._molecularScope(biallelic);
+      scopeText.update((scope ? translate('Familial alleles used:') + ' ' + scope.alleles.map(function(t) { return t.gene + ' ' + (t.transcript ? t.transcript + ':' : '') + t.variant; }).join(', ') :
+        translate('No unambiguous familial allele selected: molecular evidence ignored.')).escapeHTML());
+      screenCb.disabled = !m.useTests;
+      testSensitivityInput.disabled = testSpecificityInput.disabled = !m.useTests;
+      screenSensitivityInput.disabled = screenSpecificityInput.disabled = !m.useTests || !m.useGeneScreening;
       unrecordedCb.disabled = !m.usePhenotypes;
       penLabel.update(translate(biallelic ? 'Penetrance in biallelic individuals (%)' : (xl ? 'Penetrance in hemizygous males (%)' : 'Penetrance in carriers (%)')));
       deNovoField.setStyle({ display: _this._mode === 'AR' ? 'none' : '' });
@@ -1737,6 +1764,17 @@ var CascadeTestingDialog = Class.create({
     bindNumber(onsetToInput, 'onsetTo', 0, 120);
     bindNumber(phenocopyInput, 'phenocopy', 0, 100);
     bindNumber(mutationRatioInput, 'mutationRatio', 0.1, 100);
+    bindNumber(testSensitivityInput, 'testSensitivity', 0, 100);
+    bindNumber(testSpecificityInput, 'testSpecificity', 0, 100);
+    // A blank screening performance field is unknown, not zero.
+    [[screenSensitivityInput, 'screenSensitivity'], [screenSpecificityInput, 'screenSpecificity']].forEach(function(pair) {
+      pair[0].observe('change', function() {
+        var value = String(pair[0].value).trim();
+        var n = value === '' ? null : Number(value.replace(',', '.'));
+        _this._setModel(pair[1], n !== null && isFinite(n) && n >= 0 && n <= 100 ? n : null);
+        syncModelFields(); recompute(false);
+      });
+    });
     curveInput.observe('change', function() {
       var text = curveInput.value.trim();
       // keep only what parses; an invalid curve is cleared
@@ -1852,6 +1890,7 @@ var CascadeTestingDialog = Class.create({
       var summaryCurve = parsePenetranceCurve(m.curve);
       if (!(_this._mode === 'AR' && !biallelic)) parts.push(nCond > 1 ? nCond + ' ' + translate('conditions') : translate('penetrance') + ' ' + (summaryCurve ? curveLifetime(summaryCurve) + '% (' + translate('curve') + ')' : m.penetrance + '%'));
       parts.push((ec.affected || 0) + ' ' + translate('affected') + ', ' + (ec.unaffected || 0) + ' ' + translate('unaffected') + ', ' + (ec.tested || 0) + ' ' + translate('tested'));
+      if (ec.ignored) parts.push(ec.ignored + ' ' + translate('unscoped or unusable test results ignored'));
       modelSummary.update(parts.join(' · ').escapeHTML());
 
       chips.forEach(function(s) {
@@ -1939,6 +1978,7 @@ var CascadeTestingDialog = Class.create({
     };
 
     indexSelect.observe('change', function() {
+      _this._screenConfirmed = false;
       _this._indexId = parseInt(indexSelect.value, 10);
       _this._condition = null; // follow the new index person's condition
       refreshConditions();
@@ -1946,6 +1986,7 @@ var CascadeTestingDialog = Class.create({
       recompute(true); // the selection made by hand was for the relatives of the previous index
     });
     modeSelect.observe('change', function() {
+      _this._screenConfirmed = false;
       _this._mode = modeSelect.value;
       _this._saveSettings();
       syncGenotypeField();
@@ -1953,6 +1994,7 @@ var CascadeTestingDialog = Class.create({
       recompute(false);
     });
     genotypeSelect.observe('change', function() {
+      _this._screenConfirmed = false;
       _this._indexGenotype = genotypeSelect.value;
       _this._saveSettings();
       syncGenotypeField();
@@ -1987,7 +2029,9 @@ var CascadeTestingDialog = Class.create({
     });
     var findingTimer = null;
     findingInput.observe('input', function() {
+      _this._screenConfirmed = false;
       _this._finding = findingInput.value;
+      syncModelFields();
       // a gene named here chooses the familial variant among the index's positive tests, which
       // changes whose results count
       clearTimeout(findingTimer);
@@ -2131,6 +2175,16 @@ var CascadeTestingDialog = Class.create({
     var ap = this._approx || {};
     if (ap.loop || ap.truncated || ap.depthLimited) {
       lines.push([translate('Approximate result'), [ap.loop ? translate('consanguinity loop') : '', (ap.truncated || ap.depthLimited) ? translate('search limit reached') : ''].filter(Boolean).join(', ')]);
+    }
+    if (m.useTests) {
+      var reportScope = this._molecularScope(this._isBiallelic());
+      lines.push([translate('Familial alleles used:'), reportScope ? reportScope.alleles.map(function(t) { return t.gene + ' ' + (t.transcript ? t.transcript + ':' : '') + t.variant; }).join(', ') : translate('No unambiguous familial allele selected: molecular evidence ignored.')]);
+      lines.push([translate('Targeted test sensitivity (%)'), String(m.testSensitivity)]);
+      lines.push([translate('Targeted test specificity (%)'), String(m.testSpecificity)]);
+      if (m.useGeneScreening) {
+        lines.push([translate('Screening sensitivity (%)'), String(m.screenSensitivity ?? '')]);
+        lines.push([translate('Screening specificity (%)'), String(m.screenSpecificity ?? '')]);
+      }
     }
     var ec = this._evidenceCounts || {};
     lines.push([translate('Evidence:'), (ec.affected || 0) + ' ' + translate('affected') + ', ' + (ec.unaffected || 0) + ' ' + translate('unaffected') + ', ' + (ec.tested || 0) + ' ' + translate('tested')]);

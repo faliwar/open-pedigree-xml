@@ -279,7 +279,9 @@ var topologicalPersons = function(graph) {
  *   deNovo     probability that a carrier's copy is a new mutation (single-allele modes only)
  *   mutationRatio  male / female mutation rate k for X-linked modes (default 1, see originWeights)
  *   likelihood {id: [L0, L1, L2, L3]} probability of what is observed in each person (phenotype,
- *              test result) for each state; persons left out carry no evidence
+ *              test result) for each state; persons left out carry no evidence. In biallelic AR,
+ *              six-state likelihoods optionally distinguish AA and BB (states 4 and 5).
+ *   indexAllelesDistinct: condition a biallelic index on distinct molecular alleles, excluding IBD.
  * @return {Object} { probs: {id: [p0, p1, p2, p3]}, warning: '', ibd: probability that the
  *   index's two copies descend from one ancestral copy (biallelic only), deNovoIndex: probability
  *   that the variant arose de novo in the index, evidenceLikelihood: probability of the evidence
@@ -337,6 +339,7 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     markLine(received, o1, 1);
     var w = o1.w;
     var ibd = !!(o2 && o1.founder === o2.founder);
+    if (ibd && options.indexAllelesDistinct) return;
     if (o2) {
       // Both branches of an IBD line carry the same allele identity (A);
       // a person may nevertheless receive it on two physical homologs.
@@ -492,6 +495,11 @@ var mergeTwinEvidence = function(likelihood, canon) {
   Object.keys(likelihood).forEach(function(key) {
     var id = canon(parseInt(key, 10));
     var l = likelihood[key];
+    // Expand four-state evidence before merging twins when another record has six states.
+    if (out[id] && out[id].length !== l.length) {
+      if (l.length === 4) l = l.concat([l[3], l[3]]);
+      if (out[id].length === 4) out[id] = out[id].concat([out[id][3], out[id][3]]);
+    }
     out[id] = out[id] ? out[id].map(function(v, s) { return v * l[s]; }) : l.slice();
   });
   return out;
@@ -617,7 +625,7 @@ var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budg
       for (var sm = 0; sm < 4; sm++) {
         if (!(dm[sm] > 0)) continue;
         var s = childState(sf, sm, extra, numStates);
-        var wi = w * df[sf] * dm[sm] * L[externalState(s)];
+        var wi = w * df[sf] * dm[sm] * (L.length === 6 ? L[s] : L[externalState(s)]);
         if (!(wi > 0)) continue;
         state[id] = s;
         visit(i + 1, wi);
@@ -652,7 +660,7 @@ var isCertain = function(d) {
 var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likelihood, limits, numStates) {
   var L = function(id) {
     var observed = likelihood[id] || [1, 1, 1, 1];
-    return numStates === 6 ? observed.slice(0, 4).concat([observed[3], observed[3]]) : observed;
+    return numStates === 6 && observed.length !== 6 ? observed.slice(0, 4).concat([observed[3], observed[3]]) : observed;
   };
   var certain = {};
   order.forEach(function(id) { certain[id] = isCertain(prior[id]); });
@@ -666,7 +674,7 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
   order.forEach(function(id) {
     if (certain[id] >= 0) {
       var l = L(id)[certain[id]];
-      logLik += Math.log(l > 0 ? l : 1e-300);
+      logLik += Math.log(l > 0 ? l : 0);
       return;
     }
     var sex = sexOf[id];

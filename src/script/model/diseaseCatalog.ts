@@ -35,6 +35,10 @@ export interface CatalogModel extends ConditionParameters {
   usePhenotypes?: boolean;
   unrecordedUnaffected?: boolean;
   useTests?: boolean;
+  testSensitivity?: number;
+  testSpecificity?: number;
+  screenSensitivity?: number;
+  screenSpecificity?: number;
 }
 
 export interface CatalogPreset {

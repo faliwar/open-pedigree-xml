@@ -92,7 +92,7 @@ var FORMAT = 'open-pedigree-x/cascade-model';
 var VERSION = 1;
 var MODES: readonly InheritanceMode[] = ['AD', 'AR', 'XLR', 'XLD', 'MT', 'YL'];
 var MODEL_KEYS = ['deNovo', 'penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy',
-  'mutationRatio', 'usePhenotypes', 'unrecordedUnaffected', 'useTests'] as const satisfies readonly (keyof CatalogModel)[];
+  'mutationRatio', 'usePhenotypes', 'unrecordedUnaffected', 'useTests', 'testSensitivity', 'testSpecificity', 'screenSensitivity', 'screenSpecificity'] as const satisfies readonly (keyof CatalogModel)[];
 var CONDITION_KEYS = ['penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy'] as const satisfies readonly (keyof ConditionParameters)[];
 type ConditionOverrides = Partial<Record<typeof CONDITION_KEYS[number], unknown>>;
 
