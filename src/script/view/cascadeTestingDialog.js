@@ -357,6 +357,7 @@ var CascadeTestingDialog = Class.create({
    *   penetrance % of carriers who become affected (hemizygous males for X-linked,
    *              biallelic individuals for recessive)
    *   femalePen  % of heterozygous females affected (X-linked)
+   *   femaleFitness  % relative reproductive fitness of heterozygous females (X-linked, default 100)
    *   onsetFrom / onsetTo  age range in which affected carriers develop signs (0-0: at birth)
    *   curve      cumulative penetrance by age, "age:% age:% ...", used instead of the age range:
    *              its shape gives the share of eventual cases manifest by each age and its last
@@ -380,6 +381,7 @@ var CascadeTestingDialog = Class.create({
     var flag = function(key) { return m[key] !== false; };
     return {
       deNovo: pick('deNovo', defaults.deNovo),
+      femaleFitness: Math.max(0, Math.min(100, pick('femaleFitness', 100))),
       penetrance: pick('penetrance', defaults.penetrance),
       femalePen: pick('femalePen', defaults.femalePen),
       onsetFrom: pick('onsetFrom', 0),
@@ -754,10 +756,13 @@ var CascadeTestingDialog = Class.create({
         if (sex === 'M') return translate('Hemizygous: affected');
         if (sex === 'F') return translate('Heterozygous carrier (may have mild signs)');
         return translate('Affected if male, carrier if female');
-      case 'XLD':
-        if (sex === 'M') return translate('Hemizygous: affected');
-        if (sex === 'F') return translate('Heterozygous: at risk (often milder)');
+      case 'XLD': {
+        var m = this._getModel();
+        var maleSpared = m.penetrance <= 5 && m.femalePen > m.penetrance;
+        if (sex === 'M') return translate(maleSpared ? 'Hemizygous: typically unaffected (transmitting male)' : 'Hemizygous: affected');
+        if (sex === 'F') return translate(maleSpared ? 'Heterozygous: at risk' : 'Heterozygous: at risk (often milder)');
         return translate('At risk of the condition');
+      }
       case 'MT':
         return sex === 'M' ? translate('At risk (variable, heteroplasmy); does not transmit') : translate('At risk (variable, heteroplasmy); transmits to all children');
       case 'YL':
@@ -966,8 +971,10 @@ var CascadeTestingDialog = Class.create({
     var model = this._getModel();
     var evidence = this._buildEvidence(model);
     var xl = this._mode === 'XLR' || this._mode === 'XLD';
+    var fF = model.femaleFitness / 100;
     var risks = computeScopedVariantRisks(graph, this._indexId, this._mode, this._indexGenotype, 1 / (2 * this._carrierFreqN), {
       deNovo: model.deNovo / 100,
+      femaleFitness: fF,
       mutationRatio: model.mutationRatio,
       likelihood: Object.keys(evidence).length ? evidence : null
     }, this._molecularScope(this._isBiallelic()));
@@ -977,7 +984,9 @@ var CascadeTestingDialog = Class.create({
     // assumes affected men have no children; then a carrier woman never inherits from her father,
     // which is wrong when they do (e.g. Fabry disease)
     var lethalShare = 100 / (2 + (model.mutationRatio > 0 ? model.mutationRatio : 1));
-    this._haldaneFlag = xl && model.deNovo > 0.6 * lethalShare && this._affectedMenHaveChildren();
+    var patZeroThreshold = fF < 1 ? (100 - model.femaleFitness / 2 - 10) : (0.6 * lethalShare);
+    this._haldaneFlag = xl && model.deNovo > patZeroThreshold && this._affectedMenHaveChildren();
+    this._xldFitnessFlag = this._mode === 'XLD' && model.femaleFitness >= 100;
     this._ibd = risks.ibd;
     this._deNovoIndex = risks.deNovoIndex;
     // Wright's F of the index (from the relationship between the index's parents)
@@ -1005,7 +1014,7 @@ var CascadeTestingDialog = Class.create({
     if (Object.keys(evidence).length) {
       try {
         priorProbs = computeScopedVariantRisks(graph, this._indexId, this._mode, this._indexGenotype, 1 / (2 * this._carrierFreqN), {
-          deNovo: model.deNovo / 100, mutationRatio: model.mutationRatio, exact: false
+          deNovo: model.deNovo / 100, femaleFitness: fF, mutationRatio: model.mutationRatio, exact: false
         }, this._molecularScope(this._isBiallelic())).probs;
       } catch (e) {}
     }
@@ -1433,7 +1442,12 @@ var CascadeTestingDialog = Class.create({
     var mutationRatioInput = numberInput('cascade-mutation-ratio', 0.1, 100, 'any');
     var mutationRatioField = field('Mutation rate, male / female', mutationRatioInput, 'cascade-field-narrow',
       ['X-linked: how many times more often new variants arise in male than in female germ cells. 1 assumes equal rates (classical Haldane result, 2/3 for the mother of an isolated case). Higher values fit conditions such as hemophilia A, where most mothers of isolated cases are carriers.']);
-    [conditionField, deNovoField, penField, femalePenField, onsetField, phenocopyField, mutationRatioField].forEach(function(f) { modelGrid.insert(f); });
+    var femaleFitnessInput = numberInput('cascade-female-fitness', 0, 100, 'any');
+    var femaleFitnessField = field('Reproductive fitness in heterozygous females (%)', femaleFitnessInput, 'cascade-field-narrow', [
+      'Relative reproductive fitness of heterozygous females compared with the general population (100% = normal fitness, classical Haldane equilibrium with maternal origin weight 50%).',
+      'Lower this in X-linked dominant disorders with selection against affected females: in female-limited cellular interference (e.g. PCDH19, where hemizygous males are spared), low female fitness shifts inheritance risk from the mother to an asymptomatic transmitting father; when hemizygous males also do not reproduce (e.g. MECP2 / Rett syndrome), most cases are de novo.'
+    ]);
+    [conditionField, deNovoField, penField, femalePenField, femaleFitnessField, onsetField, phenocopyField, mutationRatioField].forEach(function(f) { modelGrid.insert(f); });
 
     var checks = new Element('div', { 'class': 'cascade-checks' });
     var makeCheck = function(key, text) {
@@ -1617,6 +1631,8 @@ var CascadeTestingDialog = Class.create({
       phenocopyInput.value = m.phenocopy;
       mutationRatioInput.value = m.mutationRatio;
       mutationRatioField.setStyle({ display: xl ? '' : 'none' });
+      femaleFitnessInput.value = m.femaleFitness;
+      femaleFitnessField.setStyle({ display: xl ? '' : 'none' });
       usePhenoCb.checked = m.usePhenotypes;
       unrecordedCb.checked = m.unrecordedUnaffected;
       useTestsCb.checked = m.useTests;
@@ -1697,6 +1713,9 @@ var CascadeTestingDialog = Class.create({
       if (top.mode !== 'AR' && top.model && top.model.deNovo !== undefined) {
         summaryParts.push(translate('de novo') + ' ' + top.model.deNovo + '%');
       }
+      if ((top.mode === 'XLR' || top.mode === 'XLD') && top.model && top.model.femaleFitness !== undefined && top.model.femaleFitness < 100) {
+        summaryParts.push(translate('female fitness') + ' ' + top.model.femaleFitness + '%');
+      }
       if (top.model && top.model.curve) {
         var c = parsePenetranceCurve(top.model.curve);
         if (c) summaryParts.push(translate('penetrance') + ' ' + curveLifetime(c) + '% (' + translate('curve') + ')');
@@ -1763,6 +1782,7 @@ var CascadeTestingDialog = Class.create({
     bindNumber(deNovoInput, 'deNovo', 0, 100);
     bindNumber(penInput, 'penetrance', 0, 100);
     bindNumber(femalePenInput, 'femalePen', 0, 100);
+    bindNumber(femaleFitnessInput, 'femaleFitness', 0, 100);
     bindNumber(onsetFromInput, 'onsetFrom', 0, 120);
     bindNumber(onsetToInput, 'onsetTo', 0, 120);
     bindNumber(phenocopyInput, 'phenocopy', 0, 100);
@@ -1821,6 +1841,22 @@ var CascadeTestingDialog = Class.create({
     });
     haldaneFlag.insert(haldaneFix);
     content.insert(haldaneFlag);
+    // warning: XLD defaults to 100% female fitness (no selection against heterozygous females)
+    var xldFitnessFlag = new Element('div', { 'class': 'cascade-flag', 'role': 'status' });
+    xldFitnessFlag.insert(new Element('span', { 'class': 'cascade-flag-icon', 'aria-hidden': 'true' }).update('!'));
+    xldFitnessFlag.insert(new Element('span').update(translate('XLD model assumes normal female fitness (100%): selection against heterozygous females is not applied')));
+    xldFitnessFlag.insert(help([
+      'With female fitness at 100%, a carrier female always has a 50% prior of maternal inheritance, and de novo rates at or above 1/(2 + k) (33.3% when k = 1) set paternal transmission to 0%.',
+      'In female-limited X-linked disorders with cellular interference (such as PCDH19, where hemizygous males are spared and affected heterozygous females have reduced fitness), an asymptomatic father is much more likely to be the transmitting carrier than an asymptomatic mother. In severe male-lethal XLD disorders (such as MECP2 / Rett syndrome), reduced female fitness lowers maternal carrier risk well below 50%. Lower "Reproductive fitness in heterozygous females (%)" in "Model and evidence" or select the disease preset.'
+    ]));
+    var xldFitnessFix = new Element('button', { 'type': 'button', 'class': 'cascade-flag-fix' }).update(translate('Set female fitness…'));
+    xldFitnessFix.observe('click', function() {
+      modelBox.open = true;
+      femaleFitnessInput.focus();
+      if (femaleFitnessInput.select) femaleFitnessInput.select();
+    });
+    xldFitnessFlag.insert(xldFitnessFix);
+    content.insert(xldFitnessFlag);
     // approximate result: consanguinity loop, or the search for lines of origin was cut short
     var approxFlag = new Element('div', { 'class': 'cascade-flag', 'role': 'status' });
     approxFlag.insert(new Element('span', { 'class': 'cascade-flag-icon', 'aria-hidden': 'true' }).update('~'));
@@ -1858,6 +1894,7 @@ var CascadeTestingDialog = Class.create({
       warningBox.update(_this._warning ? _this._warning.escapeHTML() : '');
       warningBox.setStyle({ display: _this._warning ? '' : 'none' });
       haldaneFlag.setStyle({ display: _this._haldaneFlag ? '' : 'none' });
+      xldFitnessFlag.setStyle({ display: _this._xldFitnessFlag ? '' : 'none' });
       var ap = _this._approx || {};
       var approxReasons = [];
       if (ap.loop) approxReasons.push(translate('consanguinity loop'));
@@ -1889,6 +1926,9 @@ var CascadeTestingDialog = Class.create({
       var m = _this._getModel();
       var parts = [];
       if (_this._mode !== 'AR') parts.push(translate('de novo') + ' ' + m.deNovo + '%');
+      if ((_this._mode === 'XLR' || _this._mode === 'XLD') && m.femaleFitness < 100) {
+        parts.push(translate('female fitness') + ' ' + m.femaleFitness + '%');
+      }
       var nCond = _this._resolvedConditions().length;
       var summaryCurve = parsePenetranceCurve(m.curve);
       if (!(_this._mode === 'AR' && !biallelic)) parts.push(nCond > 1 ? nCond + ' ' + translate('conditions') : translate('penetrance') + ' ' + (summaryCurve ? curveLifetime(summaryCurve) + '% (' + translate('curve') + ')' : m.penetrance + '%'));

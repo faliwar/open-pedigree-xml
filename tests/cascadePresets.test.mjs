@@ -185,3 +185,101 @@ test('does not coerce malformed or out-of-range penetrance text into a number', 
   }
   assert.equal(resolvePreset({ mode: 'AD', model: { penetrance: 73 } }).model.penetrance, 73);
 });
+
+test('PCDH19 and MECP2 presets preserve femaleFitness and match specific aliases ahead of SCN1A', () => {
+  const pcdh19 = getBuiltInPreset('pcdh19');
+  assert.ok(pcdh19);
+  assert.equal(getBuiltInPreset('PCDH19'), pcdh19);
+  assert.equal(pcdh19.mode, 'XLD');
+  assert.equal(pcdh19.model.penetrance, 0);
+  assert.equal(pcdh19.model.femalePen, 90);
+  assert.equal(pcdh19.model.deNovo, 60);
+  assert.equal(pcdh19.model.femaleFitness, 10);
+
+  const mecp2 = getBuiltInPreset('mecp2');
+  assert.ok(mecp2);
+  assert.equal(mecp2.mode, 'XLD');
+  assert.equal(mecp2.model.deNovo, 99);
+  assert.equal(mecp2.model.femaleFitness, 2);
+
+  for (const ctx of [
+    { genes: ['PCDH19'] },
+    { finding: 'PCDH19 c.1091dup' },
+    { disorders: [{ id: 'MONDO:0010246', name: 'DEE9' }] },
+    { disorders: [{ id: 'd1', name: 'Developmental and epileptic encephalopathy, 9' }] },
+    { disorders: [{ id: 'd2', name: 'Developmental and epileptic encephalopathy 9, severe' }] },
+    { disorders: [{ id: 'd3', name: 'EFMR' }] },
+    { disorders: [{ id: 'd4', name: 'Epilepsia relacionada ao PCDH19' }] }
+  ]) {
+    const matches = findMatchingPresets(ctx);
+    assert.ok(matches.length > 0);
+    assert.equal(matches[0].preset.id, 'pcdh19', JSON.stringify(ctx));
+  }
+
+  // Round-trip femaleFitness through buildPreset -> JSON -> parsePreset -> resolvePreset
+  const built = buildPreset({
+    name: 'PCDH19 custom',
+    mode: 'XLD',
+    model: { deNovo: 60, femaleFitness: 10, penetrance: 0, femalePen: 90 }
+  });
+  assert.equal(built.model.femaleFitness, 10);
+  const parsed = parsePreset(JSON.stringify(built));
+  assert.equal(parsed.problems, undefined);
+  assert.equal(resolvePreset(parsed.preset, []).model.femaleFitness, 10);
+
+  // Legacy textual femaleFitness normalizes to a number
+  const legacy = resolvePreset({ mode: 'XLD', model: { femaleFitness: '10' } }, []);
+  assert.equal(legacy.model.femaleFitness, 10);
+});
+
+test('CascadeTestingDialog ranks asymptomatic father above mother for PCDH19 and flags normal-fitness XLD', async () => {
+  const { dialog } = await import('./cascadeMolecularFixture.mjs');
+  const { P } = await import('./helpers.mjs');
+  const trio = { 1: P('M'), 2: P('F'), 3: P('F', 1, 2) };
+  const fixture = dialog(trio, 3, {}, { mode: 'XLD', affected: { 3: true } });
+  const baseGetNode = globalThis.editor.getNode;
+  globalThis.editor.getNode = (id) => {
+    const node = baseGetNode(id);
+    if (!node) return node;
+    return Object.assign({}, node, {
+      getX: () => id * 100,
+      getY: () => (id === 3 ? 200 : 100)
+    });
+  };
+  const d = fixture.d;
+  d._pedigreeDisorders = () => [];
+  d._saveSettings = () => {};
+  d._rankModes = () => ({ ranking: [], informative: false });
+
+  // Manual XLD with default femaleFitness = 100% triggers the warning flag
+  d._model.XLD = { deNovo: 60, penetrance: 0, femalePen: 90, femaleFitness: 100, usePhenotypes: false, useTests: false };
+  d._computeRows();
+  assert.equal(d._xldFitnessFlag, true);
+
+  // Applying PCDH19 clears the warning and ranks asymptomatic father (35%) above mother (5%)
+  d._applyPreset(getBuiltInPreset('pcdh19'));
+  d._model.XLD.usePhenotypes = false;
+  d._model.XLD.useTests = false;
+  d._computeRows();
+  assert.equal(d._xldFitnessFlag, false);
+  assert.ok(Math.abs(d._deNovoIndex - 0.6) < 1e-12);
+  assert.equal(d._rows.length, 2);
+  assert.equal(d._rows[0].id, 1);
+  assert.ok(Math.abs(d._rows[0].chance - 0.35) < 1e-12);
+  assert.equal(d._rows[0].meaning, 'Hemizygous: typically unaffected (transmitting male)');
+  assert.equal(d._rows[1].id, 2);
+  assert.ok(Math.abs(d._rows[1].chance - 0.05) < 1e-12);
+  assert.equal(d._rows[1].meaning, 'Heterozygous: at risk');
+
+  // Applying MECP2 clears the warning, gives 99% de novo, 1% mother, and excludes father
+  d._applyPreset(getBuiltInPreset('mecp2'));
+  d._model.XLD.usePhenotypes = false;
+  d._model.XLD.useTests = false;
+  d._computeRows();
+  assert.equal(d._xldFitnessFlag, false);
+  assert.ok(Math.abs(d._deNovoIndex - 0.99) < 1e-12);
+  assert.equal(d._rows.length, 1);
+  assert.equal(d._rows[0].id, 2);
+  assert.ok(Math.abs(d._rows[0].chance - 0.01) < 1e-12);
+  assert.equal(d._notAtRisk, 1);
+});

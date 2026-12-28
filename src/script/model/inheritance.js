@@ -59,22 +59,68 @@ var isXLinked = function(mode) {
  * Autosomal, mitochondrial, Y-linked: de novo with probability d at every person, otherwise
  * inherited through the transmitting parent(s).
  *
- * X-linked: d is the de novo share among (isolated) hemizygous males. At mutation-selection
- * equilibrium (Haldane), with k = male / female mutation rate and fitness f of affected males,
+ * X-linked: with normal female fitness (femaleFitness = 1, default, maleFitness omitted), d is the
+ * de novo share among (isolated) hemizygous males. At classical mutation-selection equilibrium
+ * (Haldane), with k = male / female mutation rate and fitness f of affected males,
  * d = (1 - f) / (2 + k), and a carrier female received the variant from her mother in 1/2 of
  * cases, de novo (in either parent's germ cell) in (1 + k) d / (2 (1 - d)), and from an affected
  * father in the rest. With k = 1 this is d / (1 - d): the textbook 2/3 for the mother and 1/3 for
  * the maternal grandmother of an isolated case with d = 1/3. The de novo share is capped at 1/2
  * (d at or above 1 / (2 + k): affected males do not reproduce).
+ *
+ * With reduced heterozygous female fitness (0 <= femaleFitness < 1) or explicit maleFitness:
+ * at 2-sex mutation-selection equilibrium,
+ *   qM = u + (fF / 2) * qF
+ *   qF = (1 + k) * u + fM * qM + (fF / 2) * qF
+ * so a carrier female received the variant from her mother in wm = fF / 2, de novo in
+ * dF = (1 + k) * (1 - 0.5 * fF * (1 + fM)) / (1 + k + fM), and from her father in wf = 1 - wm - dF.
+ * - Female-limited cellular interference (e.g. PCDH19: fF = 0, fM = 1): wm = 0, wf = 1 / (2 + k),
+ *   wdn = (1 + k) / (2 + k) (~1/3 father and ~2/3 de novo for k = 1).
+ * - Male- and female-lethal XLD (e.g. MECP2 / Rett: fF = 0, fM = 0): wm = 0, wf = 0, wdn = 1.
  */
-var originWeights = function(mode, sex, d, k) {
+var originWeights = function(mode, sex, d, k, femaleFitness, maleFitness) {
   k = (k > 0) ? k : 1;
+  var hasFF = typeof femaleFitness === 'number' && isFinite(femaleFitness);
+  var hasFM = typeof maleFitness === 'number' && isFinite(maleFitness);
+  var fF = hasFF ? Math.max(0, Math.min(1, femaleFitness)) : 1;
+
+  var xLinkedCustom = (mode === 'XLR' || mode === 'XLD') && (fF < 1 || hasFM);
+  var xMale = null, xFemale = null;
+  if (xLinkedCustom) {
+    var wm = fF / 2;
+    var dFMin = (1 + k) * (1 - fF) / (2 + k);
+    var dFMax = 1 - wm;
+    var dF;
+    if (hasFM) {
+      var fM = Math.max(0, Math.min(1, maleFitness));
+      if (fF === 1 && fM === 1 && !(d > 0)) {
+        dF = 0;
+      } else if (fF === 1 && fM === 1) {
+        dF = d < 1 ? Math.min(0.5, (1 + k) * d / (2 * (1 - d))) : 0.5;
+      } else {
+        dF = (1 + k) * (1 - 0.5 * fF * (1 + fM)) / (1 + k + fM);
+      }
+    } else if (mode === 'XLR') {
+      var rawDF = d < 1 ? (0.5 * (1 + k) * fF * d / (1 - d)) : dFMax;
+      dF = Math.max(dFMin, Math.min(dFMax, rawDF));
+    } else {
+      dF = Math.max(dFMin, Math.min(dFMax, d));
+    }
+    var wf = Math.max(0, dFMax - dF);
+    var denomM = dF + 0.5 * (1 + k) * fF;
+    var dM = denomM > 0 ? Math.max(0, Math.min(1, dF / denomM)) : (fF === 0 ? 1 : d);
+    xFemale = { dn: dF, f: wf, m: wm };
+    xMale = { dn: dM, f: 0, m: 1 - dM };
+  }
+
   var male = function() {
+    if (xMale) return xMale;
     if (mode === 'XLR' || mode === 'XLD' || mode === 'MT') return { dn: d, f: 0, m: 1 - d };
     if (mode === 'YL') return { dn: d, f: 1 - d, m: 0 };
     return { dn: d, f: (1 - d) / 2, m: (1 - d) / 2 };
   };
   var female = function() {
+    if (xFemale) return xFemale;
     if (mode === 'XLR' || mode === 'XLD') {
       var e = d < 1 ? Math.min(0.5, (1 + k) * d / (2 * (1 - d))) : 0.5;
       return { dn: e, f: 0.5 - e, m: 0.5 };
@@ -158,7 +204,7 @@ var transmit = function(mode, parentState, slot, childSex) {
  * (slot 'dn', founder 'dn:node') instead of being inherited; it applies at every person
  * along the line, so the parent of an isolated case carries it with probability 1 - deNovo.
  */
-var enumerateOrigins = function(graph, mode, start, forcedSlot, deNovo, mutationRatio, limits) {
+var enumerateOrigins = function(graph, mode, start, forcedSlot, deNovo, mutationRatio, limits, femaleFitness, maleFitness) {
   var result = [];
   var d = (deNovo > 0 && deNovo < 1) ? deNovo : (deNovo >= 1 ? 1 : 0);
   limits = limits || {};
@@ -169,7 +215,7 @@ var enumerateOrigins = function(graph, mode, start, forcedSlot, deNovo, mutation
     }
     var parents = getParentSlots(graph, v);
     var sex = getGeneticSex(graph, v);
-    var ow = (firstStep && forcedSlot) ? null : originWeights(mode, sex, d, mutationRatio);
+    var ow = (firstStep && forcedSlot) ? null : originWeights(mode, sex, d, mutationRatio, femaleFitness, maleFitness);
     if (ow && ow.dn > 0) {
       // the copy arose de novo in v
       result.push({ nodes: nodes.concat([v]), slots: slotsTaken.concat(['dn']), steps: steps.concat([ow.dn]), w: w * ow.dn, founder: 'dn:' + v });
@@ -286,6 +332,9 @@ var topologicalPersons = function(graph) {
  * @param {Object} [options]
  *   deNovo     probability that a carrier's copy is a new mutation (single-allele modes only)
  *   mutationRatio  male / female mutation rate k for X-linked modes (default 1, see originWeights)
+ *   femaleFitness  relative reproductive fitness (0-1) of heterozygous females in X-linked modes
+ *                  (default 1, normal fitness; lower for XLD cellular interference / Rett)
+ *   maleFitness    optional relative reproductive fitness (0-1) of hemizygous males in X-linked modes
  *   likelihood {id: [L0, L1, L2, L3]} probability of what is observed in each person (phenotype,
  *              test result) for each state; persons left out carry no evidence. In biallelic AR,
  *              six-state likelihoods optionally distinguish AA and BB (states 4 and 5).
@@ -329,8 +378,8 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     return { probs: {}, warning: 'Y-linked variants are only carried by males: choose a male index person.', approximate: limits };
   }
 
-  var origins1 = enumerateOrigins(graph, mode, indexId, biallelic ? 'f' : null, deNovo, options.mutationRatio, limits);
-  var origins2 = biallelic ? enumerateOrigins(graph, mode, indexId, 'm', 0, options.mutationRatio, limits) : [null];
+  var origins1 = enumerateOrigins(graph, mode, indexId, biallelic ? 'f' : null, deNovo, options.mutationRatio, limits, options.femaleFitness, options.maleFitness);
+  var origins2 = biallelic ? enumerateOrigins(graph, mode, indexId, 'm', 0, options.mutationRatio, limits, options.femaleFitness, options.maleFitness) : [null];
   var order = topologicalPersons(graph);
   var slotsOf = {};
   var sexOf = {};
@@ -474,6 +523,7 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
   } else if (likelihood) {
     warning = 'The recorded phenotypes and test results contradict each other under this mode of inheritance.';
   }
+  var hasDeNovoOrigin = deNovo > 0 || origins1.some(function(o) { return o.founder === 'dn:' + indexId; });
   return {
     approximate: limits,
     probs: probs,
@@ -481,7 +531,7 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     // P(evidence | mode, the index carries the variant): compares how well modes explain the pedigree
     evidenceLikelihood: priorWeight > 0 ? totalWeight / priorWeight : 0,
     ibd: (biallelic && totalWeight > 0) ? ibdWeight / totalWeight : null,
-    deNovoIndex: (deNovo > 0 && totalWeight > 0) ? deNovoIndexWeight / totalWeight : null
+    deNovoIndex: (hasDeNovoOrigin && totalWeight > 0) ? deNovoIndexWeight / totalWeight : null
   };
 };
 
@@ -798,4 +848,4 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
   return { likelihood: bad ? 0 : Math.exp(logLik), posterior: posterior };
 };
 
-export { MODES, computeVariantRisks, isXLinked, getParentSlots };
+export { MODES, computeVariantRisks, originWeights, isXLinked, getParentSlots };

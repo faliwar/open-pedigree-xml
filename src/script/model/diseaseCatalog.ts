@@ -31,6 +31,7 @@ interface CatalogCondition extends ConditionParameters {
 
 export interface CatalogModel extends ConditionParameters {
   deNovo?: number;
+  femaleFitness?: number;
   mutationRatio?: number;
   usePhenotypes?: boolean;
   unrecordedUnaffected?: boolean;
@@ -1017,9 +1018,47 @@ var RAW_PRESETS: CatalogPreset[] = [
     mondo: ['MONDO:0010726'],
     notes: 'ClinGen Rett/Angelman VCEP; GeneReviews (>99% de novo)',
     mode: 'XLD', indexGenotype: 'het', carrierFreqN: 10000,
-    model: { deNovo: 99, penetrance: 99, femalePen: 99, onsetFrom: 0, onsetTo: 2, phenocopy: 0.005, mutationRatio: 1 },
+    model: { deNovo: 99, femaleFitness: 2, penetrance: 99, femalePen: 99, onsetFrom: 0, onsetTo: 2, phenocopy: 0.005, mutationRatio: 1 },
     conditions: [
       { name: 'Rett syndrome', aliases: ['Síndrome de Rett', 'Sindrome de Rett', 'MONDO:0010726'], penetrance: 99, femalePen: 99, onsetFrom: 0, onsetTo: 2, phenocopy: 0.005 }
+    ]
+  },
+  {
+    id: 'pcdh19',
+    category: 'xlinked',
+    name: 'PCDH19 — Female-limited epilepsy (cellular interference / DEE9)',
+    genes: ['PCDH19'],
+    mondo: ['MONDO:0010246'],
+    notes: 'GeneReviews (PCDH19-Related Epilepsy); Kolc et al. 2019 (cellular interference: hemizygous transmitting males spared, ~90% female penetrance, ~60% de novo)',
+    mode: 'XLD', indexGenotype: 'het', carrierFreqN: 20000,
+    model: { deNovo: 60, femaleFitness: 10, penetrance: 0, femalePen: 90, onsetFrom: 0, onsetTo: 3, phenocopy: 0.01, mutationRatio: 1 },
+    conditions: [
+      {
+        name: 'PCDH19-related epilepsy',
+        aliases: [
+          'Developmental and epileptic encephalopathy, 9',
+          'Developmental and epileptic encephalopathy 9',
+          'DEE9',
+          'EIEE9',
+          'EFMR',
+          'PCDH19-related female-limited epilepsy',
+          'PCDH19 clustering epilepsy',
+          'PCDH19 epileptic encephalopathy',
+          'Epilepsy and mental retardation limited to females',
+          'Epilepsy, female-restricted, with mental retardation',
+          'Female-restricted epilepsy with intellectual disability',
+          'Female-limited epilepsy',
+          'Juberg-Hellman syndrome',
+          'Epilepsia relacionada ao PCDH19',
+          'Epilepsia por PCDH19',
+          'Encefalopatia epiléptica por PCDH19',
+          'Encefalopatia epiléptica e do desenvolvimento 9',
+          'Epilepsia restrita ao sexo feminino',
+          'Epilepsia limitada ao sexo feminino',
+          'MONDO:0010246'
+        ],
+        penetrance: 0, femalePen: 90, onsetFrom: 0, onsetTo: 3, phenocopy: 0.01
+      }
     ]
   },
   {

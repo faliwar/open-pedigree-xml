@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGraph, P, lik, carrier, close, TEST_ERROR } from './helpers.mjs';
-import { computeVariantRisks } from '../src/script/model/inheritance.js';
+import { computeVariantRisks, originWeights } from '../src/script/model/inheritance.js';
 
 // grandparents 1, 2; mother 3 and aunt 4; father 5; aunt's husband 6; index 7, sister 8, cousin 9
 const D = makeGraph({ 1: P('M'), 2: P('F'), 3: P('F', 1, 2), 4: P('F', 1, 2), 5: P('M'), 6: P('M'), 7: P('F', 5, 3), 8: P('F', 5, 3), 9: P('F', 6, 4) });
@@ -155,4 +155,66 @@ test('assisted reproduction: gamete donors transmit variants; surrogates do not'
   // index is the social father 1: child 5 was conceived with donor sperm and is not at risk
   r = computeVariantRisks(G, 1, 'AD', 'het', 0.005, { deNovo: 0 });
   close(assert, carrier(r, 5), 0, 1e-15, 'donor-conceived child of affected social father:');
+});
+
+test('XLD with reduced female fitness / cellular interference (PCDH19) and male+female lethality (MECP2)', () => {
+  // Exact 2-sex equilibrium limits
+  const pcdhLimitExplicit = originWeights('XLD', 'F', 0, 1, 0, 1);
+  const pcdhLimitImplicit = originWeights('XLD', 'F', 2 / 3, 1, 0);
+  for (const w of [pcdhLimitExplicit, pcdhLimitImplicit]) {
+    close(assert, w.dn, 2 / 3, 1e-15, 'PCDH19 limit de novo:');
+    close(assert, w.f, 1 / 3, 1e-15, 'PCDH19 limit paternal:');
+    close(assert, w.m, 0, 1e-15, 'PCDH19 limit maternal:');
+  }
+  const pcdhK3Explicit = originWeights('XLD', 'F', 0, 3, 0, 1);
+  const pcdhK3Implicit = originWeights('XLD', 'F', 4 / 5, 3, 0);
+  for (const w of [pcdhK3Explicit, pcdhK3Implicit]) {
+    close(assert, w.dn, 4 / 5, 1e-15, 'PCDH19 k=3 de novo:');
+    close(assert, w.f, 1 / 5, 1e-15, 'PCDH19 k=3 paternal:');
+    close(assert, w.m, 0, 1e-15, 'PCDH19 k=3 maternal:');
+  }
+  for (const w of [originWeights('XLD', 'F', 1, 1, 0, 0), originWeights('XLD', 'F', 1, 1, 0)]) {
+    close(assert, w.dn, 1, 1e-15, 'MECP2 limit de novo:');
+    close(assert, w.f, 0, 1e-15, 'MECP2 limit paternal:');
+    close(assert, w.m, 0, 1e-15, 'MECP2 limit maternal:');
+  }
+
+  // Pedigree: paternal GP (1, 2), maternal GP (3, 4), father (5), mother (6),
+  // affected female index (7), untested sister (8), untested brother (9)
+  const F = makeGraph({
+    1: P('M'), 2: P('F'), 3: P('M'), 4: P('F'),
+    5: P('M', 1, 2), 6: P('F', 3, 4),
+    7: P('F', 5, 6), 8: P('F', 5, 6), 9: P('M', 5, 6)
+  });
+
+  // PCDH19 limit (fF = 0, fM = 1, k = 1, deNovo omitted): father 1/3, mother 0, deNovo 2/3
+  let r = computeVariantRisks(F, 7, 'XLD', 'het', 0.005, { femaleFitness: 0, maleFitness: 1, mutationRatio: 1 });
+  close(assert, carrier(r, 5), 1 / 3, 1e-15, 'PCDH19 limit father:');
+  close(assert, carrier(r, 6), 0, 1e-15, 'PCDH19 limit mother:');
+  close(assert, r.deNovoIndex, 2 / 3, 1e-15, 'PCDH19 limit deNovoIndex:');
+  close(assert, carrier(r, 8), 1 / 3, 1e-15, 'PCDH19 limit sister (via transmitting father):');
+  close(assert, carrier(r, 9), 0, 1e-15, 'PCDH19 limit brother:');
+
+  // PCDH19 clinical preset (deNovo = 0.60, femaleFitness = 0.10, k = 1)
+  r = computeVariantRisks(F, 7, 'XLD', 'het', 0.005, { deNovo: 0.6, femaleFitness: 0.1, mutationRatio: 1 });
+  close(assert, carrier(r, 5), 0.35, 1e-15, 'PCDH19 preset father:');
+  close(assert, carrier(r, 6), 0.05, 1e-15, 'PCDH19 preset mother:');
+  close(assert, r.deNovoIndex, 0.6, 1e-15, 'PCDH19 preset deNovoIndex:');
+  assert.ok(carrier(r, 5) > carrier(r, 6), 'asymptomatic father must outrank mother');
+
+  // With unaffected adult parents (male pen 0, female pen 0.90), gap widens further
+  const uFather = lik({ mode: 'XLD', sex: 'M', unaffected: true, pen: 0, fpen: 0.9 });
+  const uMother = lik({ mode: 'XLD', sex: 'F', unaffected: true, pen: 0, fpen: 0.9 });
+  r = computeVariantRisks(F, 7, 'XLD', 'het', 0.005, {
+    deNovo: 0.6, femaleFitness: 0.1, mutationRatio: 1,
+    likelihood: { 5: uFather, 6: uMother }
+  });
+  assert.ok(carrier(r, 5) > 0.36, 'unaffected father posterior > 0.36');
+  assert.ok(carrier(r, 6) < 0.01, 'unaffected mother posterior < 0.01');
+
+  // MECP2 clinical preset (deNovo = 0.99, femaleFitness = 0.02, k = 1)
+  r = computeVariantRisks(F, 7, 'XLD', 'het', 0.005, { deNovo: 0.99, femaleFitness: 0.02, mutationRatio: 1 });
+  close(assert, r.deNovoIndex, 0.99, 1e-15, 'MECP2 preset deNovoIndex:');
+  close(assert, carrier(r, 6), 0.01, 1e-15, 'MECP2 preset mother:');
+  close(assert, carrier(r, 5), 0, 1e-15, 'MECP2 preset father:');
 });
