@@ -283,3 +283,33 @@ test('CascadeTestingDialog ranks asymptomatic father above mother for PCDH19 and
   assert.ok(Math.abs(d._rows[0].chance - 0.01) < 1e-12);
   assert.equal(d._notAtRisk, 1);
 });
+
+test('dismissed Gaucher preset stays hidden for this pedigree until reapplied', async () => {
+  const { dialog, childPed } = await import('./cascadeMolecularFixture.mjs');
+  const { d } = dialog(childPed, 3, {});
+  const preset = getBuiltInPreset('gba1');
+  d._pedigreeDisorders = () => [];
+  d._finding = 'GBA1';
+  assert.equal(d._presetSuggestion().preset.id, 'gba1');
+  d._applyPreset(preset);
+  const initial = structuredClone(d.getPedigreeState());
+  d._dismissPreset();
+  d._mode = 'AD';
+  const manual = d.getPedigreeState();
+  assert.equal(manual.presetName, null);
+  assert.equal(manual.presetNotes, '');
+  assert.deepEqual(manual.model.AR, initial.model.AR);
+  d.loadPedigreeState(manual);
+  assert.equal(d._presetSuggestion(), null);
+  d._finding = 'PCDH19';
+  assert.equal(d._presetSuggestion().preset.id, 'pcdh19');
+
+  // A file saved before this fix can pair an AD selection with the AR catalog label.
+  d.loadPedigreeState({...initial, mode:'AD'});
+  assert.equal(d.getPedigreeState().presetName, null);
+  assert.equal(d._presetSuggestion(), null);
+  d._applyPreset(preset);
+  assert.equal(d.getPedigreeState().presetName, preset.name);
+  assert.equal(d._mode, 'AR');
+  assert.equal(d._presetSuggestion().preset.id, 'gba1');
+});

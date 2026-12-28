@@ -78,6 +78,7 @@ var CascadeTestingDialog = Class.create({
     this._approx = null;
     this._presetName = null;   // name of the model last imported, exported or chosen from the catalog
     this._presetNotes = '';    // reference/source notes of the active preset
+    this._dismissedPresetId = null;
     this._inUse = false;       // cascade testing was used for this pedigree: save its state with it
     this._pendingShifts = [];  // renumberings not yet attached to an undo state, see onNodeIdsChanged()
     this._refreshTimer = null;
@@ -105,6 +106,19 @@ var CascadeTestingDialog = Class.create({
     });
   },
 
+  // A manual choice should not immediately bring the same preset back as a suggestion.
+  _dismissPreset: function() {
+    var match = this._matchingPresets()[0];
+    this._dismissedPresetId = match ? match.preset.id : null;
+    this._presetName = null;
+    this._presetNotes = '';
+  },
+
+  _presetSuggestion: function() {
+    var match = this._matchingPresets()[0];
+    return match && match.preset.id !== this._dismissedPresetId ? match : null;
+  },
+
   /** Applies a preset to this pedigree; @return {Array} names of its conditions not found here */
   _applyPreset: function(preset) {
     var r = resolvePreset(preset, this._pedigreeDisorders());
@@ -115,6 +129,7 @@ var CascadeTestingDialog = Class.create({
     this._model[r.mode] = r.model;
     this._condition = r.condition;
     this._ascertainment = r.ascertainment;
+    this._dismissedPresetId = null;
     this._presetName = preset.name;
     this._presetNotes = preset.notes || '';
     this._inUse = true;
@@ -145,6 +160,7 @@ var CascadeTestingDialog = Class.create({
       ascertainment: this._ascertainment,
       presetName: this._presetName,
       presetNotes: this._presetNotes,
+      dismissedPresetId: this._dismissedPresetId,
       indexId: this._indexId,
       maxDegree: this._maxDegree,
       minAge: this._minAge,
@@ -174,6 +190,7 @@ var CascadeTestingDialog = Class.create({
     this._screenConfirmed = false;
     this._presetName = null;
     this._presetNotes = '';
+    this._dismissedPresetId = null;
     this._rows = [];
     this._inUse = false;
     if (!state || typeof state !== 'object' || state.format !== PEDIGREE_STATE_FORMAT) return;
@@ -190,9 +207,17 @@ var CascadeTestingDialog = Class.create({
     if (state.condition === '' || typeof state.condition === 'string' || Array.isArray(state.condition)) this._condition = state.condition;
     this._ascertainment = state.ascertainment !== false;
     if (typeof state.presetName === 'string' && state.presetName) {
-      this._presetName = state.presetName;
       var builtin = getBuiltInPreset(state.presetName);
-      this._presetNotes = (typeof state.presetNotes === 'string' && state.presetNotes) ? state.presetNotes : ((builtin && builtin.notes) || '');
+      // Older files can still name a catalog preset after switching inheritance modes.
+      if (builtin && builtin.name === state.presetName &&
+          (builtin.mode !== this._mode || (this._mode === 'AR' && builtin.indexGenotype !== this._indexGenotype))) {
+        this._dismissedPresetId = builtin.id;
+      } else {
+        this._presetName = state.presetName;
+        this._presetNotes = (typeof state.presetNotes === 'string' && state.presetNotes) ? state.presetNotes : ((builtin && builtin.notes) || '');
+      }
+    } else if (typeof state.dismissedPresetId === 'string') {
+      this._dismissedPresetId = state.dismissedPresetId;
     }
     if (state.indexId !== null && state.indexId !== undefined) this._indexId = mapId(state.indexId);
     if ([1, 2, 3].indexOf(state.maxDegree) !== -1) this._maxDegree = state.maxDegree;
@@ -1054,9 +1079,9 @@ var CascadeTestingDialog = Class.create({
     // Automatically pre-fill disease/gene parameters when cascade testing is first opened for a
     // pedigree and a specific gene or syndrome matches the built-in catalog
     if (!wasInUse && !this._presetName) {
-      var initialMatches = this._matchingPresets();
-      if (initialMatches.length && initialMatches[0].score >= 85) {
-        this._applyPreset(initialMatches[0].preset);
+      var initialMatch = this._presetSuggestion();
+      if (initialMatch && initialMatch.score >= 85) {
+        this._applyPreset(initialMatch.preset);
       }
     }
     this._computeRows();
@@ -1208,6 +1233,7 @@ var CascadeTestingDialog = Class.create({
     // A grid point is not an estimate of this family's penetrance or mutation rate.
     // Switch models without overwriting their saved settings.
     var useMode = function(mode, fromRanking) {
+      if (mode !== _this._mode) _this._dismissPreset();
       if (fromRanking && mode === 'AR') {
         _this._indexGenotype = 'biallelic';
         genotypeSelect.value = 'biallelic';
@@ -1613,7 +1639,7 @@ var CascadeTestingDialog = Class.create({
     };
 
     var renderPresetBanner = function() {
-      var matches = _this._matchingPresets();
+      var match = _this._presetSuggestion();
       presetBanner.update('');
       if (_this._presetName) {
         presetBanner.className = 'cascade-preset-banner is-active';
@@ -1627,19 +1653,19 @@ var CascadeTestingDialog = Class.create({
           info.insert(new Element('span', { 'class': 'cascade-preset-ref' }).update('(' + _this._presetNotes.escapeHTML() + ')'));
         }
         presetBanner.insert(info);
-        if (matches.length && matches[0].preset.name !== _this._presetName && matches[0].score >= 85) {
+        if (match && match.preset.name !== _this._presetName && match.score >= 85) {
           var switchBtn = new Element('button', { 'type': 'button', 'class': 'cascade-fit-use' })
-            .update(translate('Apply parameters') + ': ' + (matches[0].preset.genes && matches[0].preset.genes[0] ? matches[0].preset.genes[0] : matches[0].preset.name));
-          switchBtn.observe('click', function() { applyAndSyncPreset(matches[0].preset); });
+            .update(translate('Apply parameters') + ': ' + (match.preset.genes && match.preset.genes[0] ? match.preset.genes[0] : match.preset.name));
+          switchBtn.observe('click', function() { applyAndSyncPreset(match.preset); });
           presetBanner.insert(switchBtn);
         }
         return;
       }
-      if (!matches.length) {
+      if (!match) {
         presetBanner.setStyle({ display: 'none' });
         return;
       }
-      var top = matches[0].preset;
+      var top = match.preset;
       presetBanner.className = 'cascade-preset-banner';
       presetBanner.setStyle({ display: '' });
       var textWrap = new Element('div', { 'class': 'cascade-preset-banner-text' });
@@ -1673,8 +1699,7 @@ var CascadeTestingDialog = Class.create({
     presetSelect.observe('change', function() {
       var id = presetSelect.value;
       if (!id) {
-        _this._presetName = null;
-        _this._presetNotes = '';
+        _this._dismissPreset();
         _this._saveSettings();
         syncModelFields();
         renderTable();
@@ -1960,6 +1985,7 @@ var CascadeTestingDialog = Class.create({
 
     indexSelect.observe('change', function() {
       _this._screenConfirmed = false;
+      _this._dismissedPresetId = null;
       _this._indexId = parseInt(indexSelect.value, 10);
       _this._condition = null; // follow the new index person's condition
       refreshConditions();
@@ -1969,6 +1995,7 @@ var CascadeTestingDialog = Class.create({
     modeSelect.observe('change', function() { useMode(modeSelect.value, false); });
     genotypeSelect.observe('change', function() {
       _this._screenConfirmed = false;
+      if (genotypeSelect.value !== _this._indexGenotype) _this._dismissPreset();
       _this._indexGenotype = genotypeSelect.value;
       _this._saveSettings();
       syncGenotypeField();
