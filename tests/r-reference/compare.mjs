@@ -51,6 +51,14 @@ for (const mode of ['XLR','XLD']) for (const exact of [true,undefined]) {
   compare(mode+' transmission to grandson',carrier(x,7),r.X_grandson);
 }
 
+// With complete XLR penetrance and no phenocopies, only the homozygous
+// daughter can express disease. Compare the evidence with pedprobr's P(A/A).
+for (const exact of [true,undefined]) {
+  const x = dialog(Xloop,1,{}, {mode:'XLR',affected:{5:true},model:{usePhenotypes:true}}).run({exact});
+  assert.equal(x.warning,'');
+  compare('XLR affected daughter likelihood',x.evidenceLikelihood,r.X_homozygote);
+}
+
 const complex = {1:P('M'),2:P('F'),3:P('M',1,2),4:P('F',1,2),5:P('M',3,4),6:P('F',3,4),7:P('F',5,4),8:P('F',5,6),9:P('M',5,6),10:P('M',9,7)};
 const calc = makeInbreeding(makeGraph(complex));
 for (let i=1;i<=10;i++) {

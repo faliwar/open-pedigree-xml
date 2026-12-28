@@ -73,7 +73,7 @@ export function molecularEvidence(tests, scope, model) {
   // Same-gene negative screens cannot establish coverage on their own. The user must confirm
   // coverage for the selected familial variants and supply both performance parameters.
   const screenRecords = model.useGeneScreening && percent(model.screenSensitivity) && percent(model.screenSpecificity)
-    ? (tests || []).filter(t => sequenceRecord(t) && text(t.testType) !== 'targeted' &&
+    ? (tests || []).filter(t => t && !text(t.testType) &&
         gene(t) === gene(scope.alleles[0]) && !variant(t) && classification(t) === 'NEG') : [];
   const conflict = alleleResults.some(a => a.conflict) ||
     (screenRecords.length > 0 && alleleResults.some(a => a.result === 'positive'));

@@ -42,7 +42,11 @@ General penetrance takes values of 50%, 80% and 100%. With an age curve or
 multiple conditions the general grid scales the corresponding lifetime
 penetrances. For multiple conditions the female grid scales the condition's
 baseline penetrance. The X-linked models use their configured mutation ratio
-and reproductive fitness. The MT model assumes transmission from a carrier
+and reproductive fitness. XLR and XLD assign the general penetrance to
+hemizygous males and homozygous females. Only heterozygotes use the female
+penetrance setting. Sharing a penetrance parameter across genotypes without
+a wild-type X is a simplifying assumption that may fail for particular
+disorders. The MT model assumes transmission from a carrier
 mother to every child and omits heteroplasmy. This can favor MT in a sibship
 with several affected children and unknown parental status. Y-linked
 transmission remains available for manual analysis.
@@ -56,6 +60,13 @@ and the background probability otherwise. Molecular evidence applies only
 to the selected risk calculation. Relatedness affects transmissions and
 allele origins through drawn ancestors. No additional AR multiplier or
 assumed cousin relationship is applied.
+
+The score tracks the index person’s familial alleles. A separate pathogenic
+allele introduced by an unrelated partner in a cousin’s branch can explain
+recessive disease in that branch but lies outside this model. A low AR score
+therefore cannot exclude a known recessive disorder. The dialog and CSV flag
+the ranking if any candidate uses an approximation. If a limited search finds
+zero likelihood for every grid point of a mode, OPX withholds the comparison.
 
 The analytic checks in [cascadeModeRanking.test.mjs](../cascadeModeRanking.test.mjs)
 cover equal likelihoods and recurrence in siblings. Choosing a mode preserves

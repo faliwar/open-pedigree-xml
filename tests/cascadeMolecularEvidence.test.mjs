@@ -105,3 +105,13 @@ test('compound phase integration retains relative weights after joint underflow'
     close(assert,r.probs[4][2],.125);
   }
 });
+
+test('an unscoped targeted negative never becomes a whole-gene screen through capitalization', () => {
+  const scope = familialScope([A], '', false);
+  const model = {...defaultModel, useGeneScreening:true, screenSensitivity:90, screenSpecificity:100};
+  for (const testType of ['targeted', 'Targeted', ' TARGETED ']) {
+    const test = rec(A.gene, '', 'NEG', {testType});
+    assert.equal(molecularEvidence([test], scope, model).used, false);
+    assert.equal(molecularEvidence([{...test,variant:A.variant}], scope, model).used, true);
+  }
+});

@@ -17,7 +17,7 @@ test('affected and unaffected likelihoods are complementary at the same observed
         const neg=u.d._buildEvidence(u.model)[3];
         const frac=Math.max(0,Math.min(1,(age-20)/40));
         for (let s=0;s<4;s++) {
-          const pen=s===0 || (mode==='AR' && s!==3) ? 0 : mode==='XLD' ? .4 : .8;
+          const pen=s===0 || (mode==='AR' && s!==3) ? 0 : mode==='XLD' && s!==3 ? .4 : .8;
           const expected=eps + (1-eps)*pen*frac;
           close(assert,pos[s],expected,1e-13,mode+' affected age '+age);
           close(assert,neg[s],1-expected,1e-13,mode+' unaffected age '+age);
@@ -226,4 +226,16 @@ test('ascertainment cannot explain disease before onset with zero phenocopy', ()
   const fit = d._rankModes();
   assert.ok(fit.ranking.every(r=>r.incompatible));
   assert.ok(fit.warning);
+});
+
+test('X-linked homozygotes are not assigned heterozygote penetrance in a consanguinity loop', () => {
+  const people={1:P('F'),2:P('M'),3:P('M',2,1),4:P('F',2,1),5:P('F',3,4),6:P('M'),7:P('M',6,5)};
+  for (const exact of [true,undefined]) {
+    const {run}=dialog(people,1,{}, {mode:'XLR',affected:{5:true},model:{usePhenotypes:true}});
+    const r=run({exact});
+    assert.equal(r.warning,'');
+    close(assert,r.evidenceLikelihood,1/8);
+    close(assert,r.probs[5][3],1);
+    close(assert,carrier(r,7),1);
+  }
 });

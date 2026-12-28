@@ -550,6 +550,9 @@ var CascadeTestingDialog = Class.create({
           return state === 3 ? spec.pen : 0;
         case 'XLR':
         case 'XLD':
+          // No unaffected X copy in a homozygote. Share the general penetrance
+          // with hemizygotes and reserve femalePen for heterozygotes.
+          if (state === 3) return spec.pen;
           return sex === 'M' ? spec.pen : (sex === 'F' ? spec.femalePen : (spec.pen + spec.femalePen) / 2);
         case 'YL':
           return sex === 'F' ? 0 : spec.pen;
@@ -639,7 +642,7 @@ var CascadeTestingDialog = Class.create({
   _rankModes: function() {
     var graph = editor.getGraph();
     var q = 1 / (2 * this._carrierFreqN);
-    var informative = false;
+    var informative = false, approximate = false;
     var PEN = [0.5, 0.8, 1];
     var GRID = {
       AD: { fpen: [null], dn: [0.02, 0.2, 0.5] },
@@ -659,7 +662,7 @@ var CascadeTestingDialog = Class.create({
     for (var mode of Object.keys(GRID)) {
       var biallelic = mode === 'AR';
       var settings = this._getModel(mode);
-      var logSum = -Infinity, n = 0;
+      var logSum = -Infinity, n = 0, modeApproximate = false;
       for (var pen of PEN) {
         for (var fpen of GRID[mode].fpen) {
           var model = Object.assign({}, base, {
@@ -688,18 +691,23 @@ var CascadeTestingDialog = Class.create({
               return unavailable;
             }
             if (r.logEvidenceLikelihood !== -Infinity && !Number.isFinite(r.logEvidenceLikelihood)) return unavailable;
+            var limits = r.approximate;
+            if (limits.loop || limits.truncated || limits.depthLimited) modeApproximate = true;
             logSum = logAdd(logSum, r.logEvidenceLikelihood);
             n++; // Impossible grid points contribute zero but remain in the denominator.
           }
         }
       }
+      // A limited search cannot establish incompatibility.
+      if (modeApproximate && logSum === -Infinity) return unavailable;
+      approximate = approximate || modeApproximate;
       results.push({ mode: mode, logL: logSum - Math.log(n) });
     }
     var logTotal = results.reduce(function(s, r) { return logAdd(s, r.logL); }, -Infinity);
     var ranking = results.map(function(r) {
       return { mode: r.mode, p: logTotal > -Infinity ? Math.exp(r.logL - logTotal) : 0, incompatible: r.logL === -Infinity };
     }).sort(function(a, b) { return b.p - a.p; });
-    return { ranking: ranking, informative: informative && logTotal > -Infinity,
+    return { ranking: ranking, approximate: approximate, informative: informative && logTotal > -Infinity,
       warning: logTotal === -Infinity ? 'The recorded phenotypes are incompatible with all tested modes of inheritance.' : '' };
   },
 
@@ -1017,12 +1025,16 @@ var CascadeTestingDialog = Class.create({
       var selected = _this._overrides.hasOwnProperty(k.id) ? _this._overrides[k.id] : !reason;
       var notes = [];
       if (any > 0.999) {
-        notes.push(biallelic && p[3] > 0.999 ? translate('Obligate biallelic') : translate('Obligate carrier'));
+        notes.push((biallelic || xl) && p[3] > 0.999 ? translate('Obligate biallelic') : translate('Obligate carrier'));
       }
       if (reason) {
         notes.push(reason);
       } else if (info.ageYears === null && info.lifeStatus === 'alive') {
         notes.push(translate('Unknown age'));
+      }
+      var meaning = biallelic ? translate('Carrier if one variant, affected if both') : _this._meaningIfPositive(info.geneticSex);
+      if (xl && p[3] > 0) {
+        meaning = p[1] + p[2] > 0 ? translate('One or two copies possible') : translate('Homozygous');
       }
       rows.push({
         id: k.id,
@@ -1033,7 +1045,7 @@ var CascadeTestingDialog = Class.create({
         chance: any,
         carrierChance: p[1] + p[2],   // exactly one familial allele (biallelic AR)
         affectedChance: p[3],         // both familial alleles (biallelic AR)
-        meaning: biallelic ? translate('Carrier if one variant, affected if both') : _this._meaningIfPositive(info.geneticSex),
+        meaning: meaning,
         ageText: info.ageText,
         lifeStatus: translate(LIFE_STATUS_LABELS[info.lifeStatus] || info.lifeStatus),
         findings: info.findings.join('; '),
@@ -1291,6 +1303,9 @@ var CascadeTestingDialog = Class.create({
         chips.insert(chip);
       });
       fitBox.insert(chips);
+      if (fit.approximate) {
+        fitBox.insert(new Element('div', { 'class': 'cascade-fit-empty' }).update(translate('Approximate compatibility scores. Verify independently before clinical use.')));
+      }
       insertOptions();
     };
 
@@ -1513,7 +1528,7 @@ var CascadeTestingDialog = Class.create({
         'With a penetrance curve, its last value is the penetrance and the onset ages are not used.']));
       perConditionBox.insert(head);
       var table = new Element('table', { 'class': 'cascade-percondition-table' });
-      var cols = [['penetrance', xl ? 'Penetrance in hemizygous males (%)' : 'Penetrance (%)', 'number']];
+      var cols = [['penetrance', xl ? 'Penetrance in hemizygous males and homozygous females (%)' : 'Penetrance (%)', 'number']];
       if (xl) cols.push(['femalePen', 'Penetrance in heterozygous females (%)', 'number']);
       cols.push(['onsetFrom', 'Onset from', 'number'], ['onsetTo', 'Onset to', 'number'],
         ['curve', 'Penetrance curve', 'text'], ['phenocopy', 'Sporadic cases (%)', 'number']);
@@ -1611,7 +1626,7 @@ var CascadeTestingDialog = Class.create({
       testSensitivityInput.disabled = testSpecificityInput.disabled = !m.useTests;
       screenSensitivityInput.disabled = screenSpecificityInput.disabled = !m.useTests || !m.useGeneScreening;
       unrecordedCb.disabled = !m.usePhenotypes;
-      penLabel.update(translate(biallelic ? 'Penetrance in biallelic individuals (%)' : (xl ? 'Penetrance in hemizygous males (%)' : 'Penetrance in carriers (%)')));
+      penLabel.update(translate(biallelic ? 'Penetrance in biallelic individuals (%)' : (xl ? 'Penetrance in hemizygous males and homozygous females (%)' : 'Penetrance in carriers (%)')));
       deNovoField.setStyle({ display: _this._mode === 'AR' ? 'none' : '' });
       // one familial copy in a recessive condition says nothing about phenotypes
       var phenoUseful = !(_this._mode === 'AR' && !biallelic);
@@ -2147,6 +2162,7 @@ var CascadeTestingDialog = Class.create({
       lines.push([translate("Inbreeding coefficient of the index (Wright's F)"), formatInbreeding(this._indexF, getLanguage(), true)]);
     }
     if (this._fit && this._fit.informative) {
+      if (this._fit.approximate) lines.push([translate('Approximate compatibility scores. Verify independently before clinical use.')]);
       lines.push([translate('Relative compatibility of the modes of inheritance'), this._fit.ranking.map(function(r) {
         return r.mode + ' ' + formatModeScore(r);
       }).join(', ') + (this._ascertainment ? ' (' + translate('Correct for ascertainment through the index').toLowerCase() + ')' : '')]);
@@ -2169,13 +2185,13 @@ var CascadeTestingDialog = Class.create({
         var v = function(key) { return p.hasOwnProperty(key) ? p[key] : m[key]; };
         var rowCurve = activeCurve(p, m);
         lines.push([names[c] || c, translate('Penetrance') + ' ' + (rowCurve ? curveLifetime(rowCurve) : v('penetrance')) + '%' +
-          (xl ? ' / ' + v('femalePen') + '% ' + translate('in heterozygous females') : '') + '; ' +
+          (xl ? ' ' + translate('in hemizygous males and homozygous females') + ' / ' + v('femalePen') + '% ' + translate('in heterozygous females') : '') + '; ' +
           translate('Age at onset') + ' ' + (rowCurve ? translate('Penetrance curve') + ' ' + (p.curve || m.curve) : (v('onsetFrom') + '–' + v('onsetTo'))) + '; ' +
           translate('Sporadic cases (%)') + ' ' + v('phenocopy') + '%']);
       });
     } else if (!(this._mode === 'AR' && !this._isBiallelic())) {
       var reportCurve = parsePenetranceCurve(m.curve);
-      lines.push([translate('Penetrance'), (reportCurve ? curveLifetime(reportCurve) : m.penetrance) + '%' + (xl ? ' / ' + m.femalePen + '% ' + translate('in heterozygous females') : '')]);
+      lines.push([translate('Penetrance'), (reportCurve ? curveLifetime(reportCurve) : m.penetrance) + '%' + (xl ? ' ' + translate('in hemizygous males and homozygous females') + ' / ' + m.femalePen + '% ' + translate('in heterozygous females') : '')]);
       lines.push([translate('Age at onset'), reportCurve ? translate('Penetrance curve') + ': ' + m.curve : m.onsetFrom + '–' + m.onsetTo]);
       lines.push([translate('Sporadic cases (% of non-carriers affected)'), m.phenocopy + '%']);
     }

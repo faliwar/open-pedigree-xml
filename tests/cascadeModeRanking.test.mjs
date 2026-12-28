@@ -90,3 +90,24 @@ test('calculation errors do not become biological incompatibility or partial ran
   assert.deepEqual(fit.ranking,[]);
   assert.match(fit.warning,/Could not calculate/);
 });
+
+test('the ranking flags an approximate candidate even when the selected risk is exact', () => {
+  const deep = {1:P('M')};
+  for (let id=2; id<=13; id++) {
+    deep[id]=P('M',id-1,20+id);
+    deep[20+id]=P('F');
+  }
+  const {d,run}=dialog(deep,13,{}, {mode:'MT',realPhenotypes:true,affected:{13:true,12:true}});
+  assert.equal(run().approximate.depthLimited,false);
+  d._fit=d._rankModes();
+  assert.equal(d._fit.informative,true);
+  assert.equal(d._fit.approximate,true);
+  d._personLabel=()=>'Index';
+  assert.match(d._preamble().flat().join(' '),/Approximate compatibility scores/);
+  // A zero from an incomplete origin search is insufficient to rule out a mode.
+  d._phenotypeSpecs=()=>[{condition:null,pen:0,femalePen:0,phenocopy:0,ageFraction:()=>1}];
+  const limited=d._rankModes();
+  assert.equal(limited.informative,false);
+  assert.match(limited.warning,/Could not calculate/);
+  assert.equal(brothers()._rankModes().approximate,false);
+});
