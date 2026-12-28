@@ -20,7 +20,46 @@ An unambiguous structured index record with an identical gene, transcript (inclu
 
 The displayed targeted-test sensitivity and specificity are **assumed, editable** parameters (99.99% defaults, not validated clinical performance). A gene-level negative screen without a variant is ignored unless the user confirms it covers *all* selected familial variants and enters screening sensitivity and specificity. Use these settings only when all included tests of that category share the stated performance; otherwise leave screens excluded and review manually. Coverage confirmation is deliberately not persisted across pedigrees or presets. Duplicate identical results are not counted as independent tests. Conflicting or incompletely scoped results are not conclusive. Clinical records and pedigree symbols themselves remain unchanged.
 
-Mode ranking compares phenotypes only; molecular evidence is applied to the selected mode, because its variant scope and phase are not comparable across modes.
+## Inheritance-mode compatibility
+
+The comparison conditions on a carrier index (biallelic for AR). For each mode
+OPX averages the phenotype likelihood over the grid below, including zero
+likelihoods. It divides each mean by the sum of the five means. Equal weight
+per mode and equal weight per grid point **within** a mode are explicit
+modeling choices. No epidemiological frequencies are assumed. The percentages
+measure relative compatibility among these models and depend on the grid.
+They do not estimate the probability of a diagnosis.
+
+| Mode | Heterozygous female penetrance (%) | De novo proportion (%) |
+| --- | --- | --- |
+| AD | General penetrance | 2, 20, 50 |
+| AR | Single-copy carriers have background risk only | 0 |
+| XLR | 0, 10, 25 | 2, 15, 100/3 |
+| XLD | 50, 75, 100 | 2, 15, 100/3 |
+| MT | General penetrance | 0 |
+
+General penetrance takes values of 50%, 80% and 100%. With an age curve or
+multiple conditions the general grid scales the corresponding lifetime
+penetrances. For multiple conditions the female grid scales the condition's
+baseline penetrance. The X-linked models use their configured mutation ratio
+and reproductive fitness. The MT model assumes transmission from a carrier
+mother to every child and omits heteroplasmy. This can favor MT in a sibship
+with several affected children and unknown parental status. Y-linked
+transmission remains available for manual analysis.
+
+The active model supplies the age, phenocopy and observation settings for
+all five candidates. Unrecorded diagnoses contribute no evidence unless
+the existing unaffected-relative option is enabled and age or congenital
+onset permits assessment. With ascertainment correction, an affected index
+contributes a factor of one when genetic expression is possible at that age
+and the background probability otherwise. Molecular evidence applies only
+to the selected risk calculation. Relatedness affects transmissions and
+allele origins through drawn ancestors. No additional AR multiplier or
+assumed cousin relationship is applied.
+
+The analytic checks in [cascadeModeRanking.test.mjs](../cascadeModeRanking.test.mjs)
+cover equal likelihoods and recurrence in siblings. Choosing a mode preserves
+its saved parameters. A grid point does not provide a clinical parameter estimate.
 
 The R packages run only in validation; neither R nor its packages are included in the application bundle.
 
@@ -70,9 +109,8 @@ age, lifetime penetrance is used; an unrecorded condition at unknown age is not
 treated as known unaffected unless the model is congenital. The model uses
 recorded age (not age at diagnosis) and assumes conditional independence
 between different conditions. Ascertainment adjustment in the exploratory
-mode-ranking score is separate; that score, the heuristic mode weights,
-consanguinity multiplier, de novo assumptions and age-dependent penetrance
-settings are not themselves clinically calibrated by the numerical agreement.
+mode-ranking score is separate. Agreement with R does not establish clinical
+calibration of the scores, parameter grid or age-dependent penetrance settings.
 
 An additional corrected numerical error is that even in single-familial-copy
 AD, AR carrier and X-linked models, consanguineous descendants can inherit

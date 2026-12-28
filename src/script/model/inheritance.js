@@ -48,6 +48,14 @@ var emptyStates = function(numStates) {
   return numStates === 6 ? [0, 0, 0, 0, 0, 0] : [0, 0, 0, 0];
 };
 
+// In log space only -Infinity denotes zero. Factor out the larger term before
+// exponentiating so even evidence below Number.MIN_VALUE can be compared.
+var logAdd = function(a, b) {
+  if (a === -Infinity) return b;
+  if (b === -Infinity) return a;
+  return Math.max(a, b) + Math.log1p(Math.exp(-Math.abs(a - b)));
+};
+
 var isXLinked = function(mode) {
   return mode === 'XLR' || mode === 'XLD';
 };
@@ -338,11 +346,13 @@ var topologicalPersons = function(graph) {
  *   likelihood {id: [L0, L1, L2, L3]} probability of what is observed in each person (phenotype,
  *              test result) for each state; persons left out carry no evidence. In biallelic AR,
  *              six-state likelihoods optionally distinguish AA and BB (states 4 and 5).
+ *   likelihoodIsLog: likelihood vectors already contain natural logarithms.
  *   indexAllelesDistinct: condition a biallelic index on distinct molecular alleles, excluding IBD.
  * @return {Object} { probs: {id: [p0, p1, p2, p3]}, warning: '', ibd: probability that the
  *   index's two copies descend from one ancestral copy (biallelic only), deNovoIndex: probability
  *   that the variant arose de novo in the index, evidenceLikelihood: probability of the evidence
  *   under this mode given that the index carries the variant (1 without evidence),
+ *   logEvidenceLikelihood: natural log of this probability, finite even on underflow,
  *   approximate: { truncated, depthLimited, loop, exact } (loop: an approximation was used for a
  *   consanguinity loop; exact: complete enumeration was used instead) }
  *   options.exact: true to always enumerate (within options.exactBudget), false never; by
@@ -369,13 +379,13 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
   var oneCopyIndex = numStates === 6 && !biallelic;
   var q = (alleleFrequency > 0 && alleleFrequency < 1) ? alleleFrequency : 0.005;
   var deNovo = biallelic ? 0 : (options.deNovo || 0);
-  var likelihood = mergeTwinEvidence(options.likelihood || null, canon);
+  var likelihood = mergeTwinEvidence(options.likelihood || null, canon, options.likelihoodIsLog);
   var indexSex = getGeneticSex(graph, indexId);
   var warning = '';
   var limits = { truncated: false, depthLimited: false, loop: false, exact: false };
 
   if (mode === 'YL' && indexSex === 'F') {
-    return { probs: {}, warning: 'Y-linked variants are only carried by males: choose a male index person.', approximate: limits };
+    return { probs: {}, evidenceLikelihood: 0, logEvidenceLikelihood: -Infinity, warning: 'Y-linked variants are only carried by males: choose a male index person.', approximate: limits };
   }
 
   var origins1 = enumerateOrigins(graph, mode, indexId, biallelic ? 'f' : null, deNovo, options.mutationRatio, limits, options.femaleFitness, options.maleFitness);
@@ -388,7 +398,7 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     sexOf[id] = getGeneticSex(graph, id);
   });
 
-  var totals, totalWeight, priorWeight, ibdWeight, deNovoIndexWeight;
+  var totals, logTotalWeight, logPriorWeight, logIbdWeight, logDeNovoIndexWeight;
   var exactCost = 0; // estimated number of configurations for complete enumeration (fast pass)
 
   // useExact: each line is solved by complete enumeration of the transmissions (exact with loops)
@@ -398,7 +408,7 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     // which familial copy each person on the lines received, and through which parent
     var received = {};
     markLine(received, o1, 1);
-    var w = o1.w;
+    var logW = Math.log(o1.w);
     var ibd = !!(o2 && o1.founder === o2.founder);
     if (ibd && options.indexAllelesDistinct) return;
     if (o2) {
@@ -410,12 +420,12 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
       }
       // Where the lines meet, the ancestor passes that same copy in two separate meioses
       // (counted for each line); above it the two copies are one, so count that part once.
-      w *= (join < o2.nodes.length) ? weightBelow(o2, join + 1) : o2.w;
+      logW += Math.log((join < o2.nodes.length) ? weightBelow(o2, join + 1) : o2.w);
     }
-    if (w === 0) return;
+    if (logW === -Infinity) return;
     if (o2) {
       // prior of the founder alleles carrying the variant: one copy (q) or two (q^2)
-      w *= ibd ? q : q * q;
+      logW += (ibd ? 1 : 2) * Math.log(q);
     }
 
     var post;
@@ -432,14 +442,14 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
     if (!(indexMass > 0)) return;
     var lineEvidence = likelihood;
     if (oneCopyIndex && indexMass < 1 - 1e-15) {
-      var il = (likelihood && likelihood[indexId]) || [1, 1, 1, 1];
+      var il = (likelihood && likelihood[indexId]) || [0, 0, 0, 0];
       lineEvidence = Object.assign({}, likelihood || {});
-      lineEvidence[indexId] = [0, il[1], il[2], 0, 0, 0];
+      lineEvidence[indexId] = [-Infinity, il[1], il[2], -Infinity, -Infinity, -Infinity];
     }
-    priorWeight += w * indexMass;
+    logPriorWeight = logAdd(logPriorWeight, logW + Math.log(indexMass));
     if (useExact) {
       var solved = exactLine(mode, order, slotsOf, sexOf, received, lineEvidence, budget, numStates);
-      w *= solved.likelihood;
+      logW += solved.logLikelihood;
       post = solved.posterior;
     } else {
       post = prior;
@@ -450,19 +460,20 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
       if (lineEvidence) {
         // condition on index genotype, phenotypes and test results
         var peeled = peelEvidence(mode, order, slotsOf, sexOf, received, prior, lineEvidence, limits, numStates);
-        w *= peeled.likelihood;
+        logW += peeled.logLikelihood;
         post = peeled.posterior;
       }
     }
-    if (!(w > 0)) return;
+    if (logW === -Infinity) return;
 
-    totalWeight += w;
-    if (ibd) ibdWeight += w;
-    if (o1.founder === 'dn:' + indexId) deNovoIndexWeight += w;
+    logTotalWeight = logAdd(logTotalWeight, logW);
+    if (ibd) logIbdWeight = logAdd(logIbdWeight, logW);
+    if (o1.founder === 'dn:' + indexId) logDeNovoIndexWeight = logAdd(logDeNovoIndexWeight, logW);
     order.forEach(function(id) {
       var d = post[id];
       for (var s = 0; s < numStates; s++) {
-        totals[id][externalState(s)] += w * d[s];
+        var bin = externalState(s);
+        totals[id][bin] = logAdd(totals[id][bin], logW + Math.log(d[s]));
       }
     });
   };
@@ -470,11 +481,11 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
   var runLines = function(useExact, budget) {
     exactCost = 0;
     totals = {};
-    order.forEach(function(id) { totals[id] = [0, 0, 0, 0]; });
-    totalWeight = 0;
-    priorWeight = 0;   // the same sum without the evidence, to normalize it
-    ibdWeight = 0;
-    deNovoIndexWeight = 0;
+    order.forEach(function(id) { totals[id] = [-Infinity, -Infinity, -Infinity, -Infinity]; });
+    logTotalWeight = -Infinity;
+    logPriorWeight = -Infinity;   // the same sum without the evidence, to normalize it
+    logIbdWeight = -Infinity;
+    logDeNovoIndexWeight = -Infinity;
     try {
       origins1.forEach(function(o1) {
         origins2.forEach(function(o2) { solveLine(o1, o2, useExact, budget); });
@@ -511,27 +522,29 @@ var computeVariantRisks = function(fullGraph, indexId, mode, indexGenotype, alle
   }
 
   var probs = {};
-  if (totalWeight > 0) {
+  if (logTotalWeight > -Infinity) {
     order.forEach(function(id) {
-      probs[id] = totals[id].map(function(v) { return v / totalWeight; });
+      probs[id] = totals[id].map(function(v) { return Math.exp(v - logTotalWeight); });
     });
     // co-twins share the representative's genotype
     for (var id = 0; id <= fullGraph.getMaxNodeId(); id++) {
       if (canon(id) !== id && probs.hasOwnProperty(canon(id))) probs[id] = probs[canon(id)].slice();
     }
     if (fullIndexId !== indexId && probs[indexId]) probs[fullIndexId] = probs[indexId].slice();
-  } else if (likelihood) {
+  } else {
     warning = 'The recorded phenotypes and test results contradict each other under this mode of inheritance.';
   }
+  var logEvidence = logPriorWeight > -Infinity ? logTotalWeight - logPriorWeight : -Infinity;
   var hasDeNovoOrigin = deNovo > 0 || origins1.some(function(o) { return o.founder === 'dn:' + indexId; });
   return {
     approximate: limits,
     probs: probs,
     warning: warning,
     // P(evidence | mode, the index carries the variant): compares how well modes explain the pedigree
-    evidenceLikelihood: priorWeight > 0 ? totalWeight / priorWeight : 0,
-    ibd: (biallelic && totalWeight > 0) ? ibdWeight / totalWeight : null,
-    deNovoIndex: (hasDeNovoOrigin && totalWeight > 0) ? deNovoIndexWeight / totalWeight : null
+    logEvidenceLikelihood: logEvidence,
+    evidenceLikelihood: Math.exp(logEvidence),
+    ibd: (biallelic && logTotalWeight > -Infinity) ? Math.exp(logIbdWeight - logTotalWeight) : null,
+    deNovoIndex: (hasDeNovoOrigin && logTotalWeight > -Infinity) ? Math.exp(logDeNovoIndexWeight - logTotalWeight) : null
   };
 };
 
@@ -566,18 +579,18 @@ var twinMergedGraph = function(graph, canon) {
 };
 
 // Evidence on co-twins applies to their shared genotype
-var mergeTwinEvidence = function(likelihood, canon) {
+var mergeTwinEvidence = function(likelihood, canon, isLog) {
   if (!likelihood) return null;
   var out = {};
   Object.keys(likelihood).forEach(function(key) {
     var id = canon(parseInt(key, 10));
-    var l = likelihood[key];
+    var l = isLog ? likelihood[key] : likelihood[key].map(Math.log);
     // Expand four-state evidence before merging twins when another record has six states.
     if (out[id] && out[id].length !== l.length) {
       if (l.length === 4) l = l.concat([l[3], l[3]]);
       if (out[id].length === 4) out[id] = out[id].concat([out[id][3], out[id][3]]);
     }
-    out[id] = out[id] ? out[id].map(function(v, s) { return v * l[s]; }) : l.slice();
+    out[id] = out[id] ? out[id].map(function(v, s) { return v + l[s]; }) : l;
   });
   return out;
 };
@@ -664,15 +677,15 @@ var forwardPrior = function(mode, order, slotsOf, sexOf, received, limits, numSt
  * actual states (so related parents in a loop are handled correctly). Weighted by the evidence.
  * Throws BUDGET_EXCEEDED when more than budget.left configurations would be needed.
  *
- * @return {Object} { likelihood: P(evidence | line), posterior: probabilities over the internal genotype states }
+ * @return {Object} { logLikelihood: log P(evidence | line), posterior: probabilities over the internal genotype states }
  */
 var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budget, numStates) {
   var n = order.length;
   var state = {};
   var post = {};
-  order.forEach(function(id) { post[id] = emptyStates(numStates); });
-  var total = 0;
-  var ONE = [1, 1, 1, 1];
+  order.forEach(function(id) { post[id] = emptyStates(numStates).fill(-Infinity); });
+  var logTotal = -Infinity;
+  var neutral = [0, 0, 0, 0];
   var NONE = [1, 0, 0, 0];
   var sourceOf = function(id, slot, sex) {
     var src = slotSource(id, slot, slotsOf, received);
@@ -684,11 +697,15 @@ var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budg
     if (src.none) return NONE;
     return transmit(mode, state[src.parent], slot, sex);
   };
-  var visit = function(i, w) {
+  var visit = function(i, logW) {
     if (i === n) {
       if (--budget.left < 0) throw BUDGET_EXCEEDED;
-      total += w;
-      for (var k = 0; k < n; k++) post[order[k]][state[order[k]]] += w;
+      logTotal = logAdd(logTotal, logW);
+      for (var k = 0; k < n; k++) {
+        var person = order[k];
+        var genotype = state[person];
+        post[person][genotype] = logAdd(post[person][genotype], logW);
+      }
       return;
     }
     var id = order[i];
@@ -696,26 +713,24 @@ var exactLine = function(mode, order, slotsOf, sexOf, received, likelihood, budg
     var df = sourceOf(id, 'f', sex);
     var dm = sourceOf(id, 'm', sex);
     var extra = deNovoBits(id, received);
-    var L = (likelihood && likelihood[id]) || ONE;
+    var L = (likelihood && likelihood[id]) || neutral;
     for (var sf = 0; sf < 4; sf++) {
       if (!(df[sf] > 0)) continue;
       for (var sm = 0; sm < 4; sm++) {
         if (!(dm[sm] > 0)) continue;
         var s = childState(sf, sm, extra, numStates);
-        var wi = w * df[sf] * dm[sm] * (L.length === 6 ? L[s] : L[externalState(s)]);
-        if (!(wi > 0)) continue;
+        var wi = logW + Math.log(df[sf]) + Math.log(dm[sm]) + (L.length === 6 ? L[s] : L[externalState(s)]);
+        if (wi === -Infinity) continue;
         state[id] = s;
         visit(i + 1, wi);
       }
     }
   };
-  visit(0, 1);
-  var posterior = {};
-  order.forEach(function(id) {
-    posterior[id] = total > 0 ? post[id].map(function(v) { return v / total; }) : emptyStates(numStates);
-    if (!(total > 0)) posterior[id][0] = 1;
+  visit(0, 0);
+  if (logTotal > -Infinity) order.forEach(function(id) {
+    post[id] = post[id].map(function(v) { return Math.exp(v - logTotal); });
   });
-  return { likelihood: total, posterior: posterior };
+  return { logLikelihood: logTotal, posterior: post };
 };
 
 var isCertain = function(d) {
@@ -732,11 +747,11 @@ var isCertain = function(d) {
  * posterior of each person. Exact without consanguinity loops; a child with two uncertain
  * parents uses the prior of the second one (approximation).
  *
- * @return {Object} { likelihood: P(evidence | line), posterior: probabilities over the internal genotype states }
+ * @return {Object} { logLikelihood: log P(evidence | line), posterior: probabilities over the internal genotype states }
  */
 var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likelihood, limits, numStates) {
   var L = function(id) {
-    var observed = likelihood[id] || [1, 1, 1, 1];
+    var observed = likelihood[id] || [0, 0, 0, 0];
     return numStates === 6 && observed.length !== 6 ? observed.slice(0, 4).concat([observed[3], observed[3]]) : observed;
   };
   var certain = {};
@@ -750,8 +765,7 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
 
   order.forEach(function(id) {
     if (certain[id] >= 0) {
-      var l = L(id)[certain[id]];
-      logLik += Math.log(l > 0 ? l : 0);
+      logLik += L(id)[certain[id]];
       return;
     }
     var sex = sexOf[id];
@@ -792,34 +806,26 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
     if (certain[id] >= 0) continue;
     var b = L(id).slice();
     (children[id] || []).forEach(function(c) {
-      for (var s = 0; s < numStates; s++) b[s] *= msg[c][s];
+      for (var s = 0; s < numStates; s++) b[s] += msg[c][s];
     });
     beta[id] = b;
     if (primary[id]) {
-      var m = emptyStates(numStates);
+      var m = emptyStates(numStates).fill(-Infinity);
       for (var ps = 0; ps < numStates; ps++) {
-        for (var cs = 0; cs < numStates; cs++) m[ps] += cond[id][ps][cs] * b[cs];
+        for (var cs = 0; cs < numStates; cs++) m[ps] = logAdd(m[ps], Math.log(cond[id][ps][cs]) + b[cs]);
       }
       msg[id] = m;
     }
   }
 
   var posterior = {};
-  var bad = false;
   roots.forEach(function(r) {
-    var z = 0;
-    var p = emptyStates(numStates);
-    for (var s = 0; s < numStates; s++) {
-      p[s] = prior[r][s] * beta[r][s];
-      z += p[s];
-    }
-    if (!(z > 0)) {
-      bad = true;
-      z = 1;
-    }
-    logLik += Math.log(z > 0 ? z : 1e-300);
-    posterior[r] = p.map(function(v) { return v / z; });
+    var p = prior[r].map(function(v, s) { return Math.log(v) + beta[r][s]; });
+    var z = p.reduce(logAdd, -Infinity);
+    logLik += z;
+    if (z > -Infinity) posterior[r] = p.map(function(v) { return Math.exp(v - z); });
   });
+  if (logLik === -Infinity) return { logLikelihood: -Infinity, posterior: {} };
 
   // downward pass (parents before children)
   order.forEach(function(id) {
@@ -835,17 +841,16 @@ var peelEvidence = function(mode, order, slotsOf, sexOf, received, prior, likeli
     var out = emptyStates(numStates);
     var z = 0;
     for (var ps = 0; ps < numStates; ps++) {
-      if (!(pp[ps] > 0) || !(msg[id][ps] > 0)) continue;
-      var f = pp[ps] / msg[id][ps];
+      if (!(pp[ps] > 0) || msg[id][ps] === -Infinity) continue;
       for (var cs = 0; cs < numStates; cs++) {
-        out[cs] += f * cond[id][ps][cs] * beta[id][cs];
+        out[cs] += pp[ps] * Math.exp(Math.log(cond[id][ps][cs]) + beta[id][cs] - msg[id][ps]);
       }
     }
     for (var s = 0; s < numStates; s++) z += out[s];
     posterior[id] = z > 0 ? out.map(function(v) { return v / z; }) : prior[id];
   });
 
-  return { likelihood: bad ? 0 : Math.exp(logLik), posterior: posterior };
+  return { logLikelihood: logLik, posterior: posterior };
 };
 
-export { MODES, computeVariantRisks, originWeights, isXLinked, getParentSlots };
+export { logAdd, MODES, computeVariantRisks, originWeights, isXLinked, getParentSlots };

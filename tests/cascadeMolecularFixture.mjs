@@ -32,8 +32,8 @@ function dialog(people, index, tests, options = {}) {
   d._isAffected=(node)=>Object.entries(nodes).some(([id,n])=>n===node && !!options.affected?.[id]);
   const model={...defaultModel,...options.model};
   return {d,graph,model,run(extra={}) {
-    const L=d._buildEvidence(model);
-    return computeScopedVariantRisks(graph,index,d._mode,d._indexGenotype,.005,{deNovo:0,likelihood:L,...extra},d._molecularScope(d._isBiallelic()));
+    const L=d._buildEvidence(model,null,true);
+    return computeScopedVariantRisks(graph,index,d._mode,d._indexGenotype,.005,{deNovo:0,likelihood:L,likelihoodIsLog:!extra.likelihood,...extra},d._molecularScope(d._isBiallelic()));
   }};
 }
 

@@ -2,6 +2,7 @@ import { findBloodRelatives, relationshipName, isRealPerson, getGeneticSex, getB
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { getLanguage, translate } from 'pedigree/i18n';
 import getAge from 'pedigree/view/ageCalc';
+import { logAdd } from 'pedigree/model/inheritance';
 import { familialScope, molecularEvidence, computeScopedVariantRisks } from 'pedigree/model/cascadeMolecularEvidence';
 import { parsePenetranceCurve, curveFraction, curveLifetime, activeCurve } from 'pedigree/model/penetrance';
 import { CATALOG_CATEGORIES, BUILTIN_PRESETS, buildPreset, parsePreset, resolvePreset, getBuiltInPreset, findMatchingPresets, carrierFreqFromPrevalence } from 'pedigree/model/cascadePresets';
@@ -19,23 +20,13 @@ var INHERITANCE_OPTIONS = [
 var INHERITANCE_NAMES = {};
 INHERITANCE_OPTIONS.forEach(function(o) { INHERITANCE_NAMES[o[0]] = o[1]; });
 
+var formatModeScore = function(result) {
+  if (result.incompatible) return '0%';
+  var pct = Math.round(result.p * 1000) / 10;
+  return pct < 0.1 ? '<0.1%' : pct + '%';
+};
+
 var MIN_RISK = 0.0005; // below this a relative is considered not at risk
-
-// Mode ranking: weight of each mode before looking at the pedigree, roughly the share of Mendelian
-// conditions with each mode of inheritance (about half recessive, four in ten dominant, a few
-// percent X-linked, about one percent mitochondrial, Y-linked very rare). With equal weights, a
-// sibship of affected children of unaffected parents came out as mitochondrial.
-var MODE_PRIOR = { AD: 0.40, AR: 0.50, XLR: 0.05, XLD: 0.015, MT: 0.01, YL: 0.001 };
-
-// Mode ranking: chance that an affected relative was drawn without the condition recorded. Used
-// when "relatives without the condition recorded are unaffected" is off: those relatives then count
-// as probably, not certainly, unaffected. Without this, unaffected parents say nothing and the
-// difference between recessive and dominant or mitochondrial inheritance is lost.
-var RANK_MISS_RATE = 0.25;
-
-// Mode ranking: inbreeding coefficient assumed for the index when the parents are marked as
-// consanguineous by hand and their common ancestors are not drawn (first cousins)
-var ASSUMED_F = 1 / 16;
 
 var PEDIGREE_STATE_FORMAT = 'open-pedigree-x/cascade-state';
 
@@ -482,7 +473,7 @@ var CascadeTestingDialog = Class.create({
         pen = pen * model.penScale;
       }
       var from = num(p.onsetFrom, model.onsetFrom), to = num(p.onsetTo, model.onsetTo);
-      var congenital = !curve && !(to > 0) && !(from > 0);
+      var congenital = curve ? curve[0][0] === 0 && curve[0][1] === curveLifetime(curve) : !(to > 0) && !(from > 0);
       return {
         condition: condition,
         pen: pen,
@@ -506,8 +497,9 @@ var CascadeTestingDialog = Class.create({
    * @param {Object} model settings from _getModel()
    * @param {Object} [opts] for the mode ranking: { mode, biallelic, includeIndex } (the index's own
    *   phenotype then counts too); without opts, the current mode and the counts shown are updated
+   * @param {Boolean} [logSpace] keep the logs for inference even if the product underflows
    */
-  _buildEvidence: function(model, opts) {
+  _buildEvidence: function(model, opts, logSpace) {
     var graph = editor.getGraph();
     var mode = opts ? opts.mode : this._mode;
     var biallelic = opts ? !!opts.biallelic : this._isBiallelic();
@@ -516,9 +508,6 @@ var CascadeTestingDialog = Class.create({
     // whether that is possible under the model counts (P(carrier | affected) ~ 1 for a rare variant
     // when the penetrance is above 0), not how likely it was
     var ascertained = !!(opts && opts.ascertained);
-    // mode ranking only, when relatives without the condition recorded do not count as unaffected:
-    // they still count as probably unaffected (see RANK_MISS_RATE)
-    var softMiss = (opts && !model.unrecordedUnaffected) ? RANK_MISS_RATE : 0;
     var scope = this._molecularScope(biallelic);
     var specs = this._phenotypeSpecs(model);
     var counts = { affected: 0, unaffected: 0, tested: 0, ignored: 0 };
@@ -548,7 +537,7 @@ var CascadeTestingDialog = Class.create({
       var node = editor.getNode(id);
       if (!node) continue;
       var info = this._getPersonInfo(id);
-      var L = [1, 1, 1, 1];
+      var L = [0, 0, 0, 0];
       var used = false;
 
       if (model.usePhenotypes && ['alive', 'deceased'].indexOf(info.lifeStatus) !== -1) {
@@ -562,7 +551,8 @@ var CascadeTestingDialog = Class.create({
             if (!affected) continue;
             for (var si = 0; si < 4; si++) {
               var pi = penetranceOf(spec, si, info.geneticSex);
-              if (pi !== null) L[si] *= pi > 0 ? 1 : spec.phenocopy;
+              // Ascertainment removes the magnitude, but cannot make pre-onset disease possible.
+              if (pi !== null && (pi === 0 || frac === 0)) L[si] += Math.log(spec.phenocopy);
             }
             anyAffected = informative = true;
           } else if (affected || (model.unrecordedUnaffected && frac !== null)) {
@@ -574,19 +564,10 @@ var CascadeTestingDialog = Class.create({
               // Both statuses must use the same age-specific penetrance.
               // If an affected person's age is unknown, use lifetime penetrance.
               var pAff = frac === null ? p : p * frac;
-              L[s] *= affected ? (pAff + (1 - pAff) * spec.phenocopy) : (1 - pAff) * (1 - spec.phenocopy);
+              L[s] += affected ? Math.log(pAff + (1 - pAff) * spec.phenocopy)
+                               : Math.log1p(-pAff) + Math.log1p(-spec.phenocopy);
             }
             if (affected) anyAffected = true;
-          } else if (softMiss > 0 && frac !== null) {
-            // mode ranking: a relative without the condition recorded is probably unaffected, but
-            // an affected one may simply not have been recorded (chance softMiss)
-            for (var u = 0; u < 4; u++) {
-              var pu = penetranceOf(spec, u, info.geneticSex);
-              if (pu === null) continue;
-              informative = true;
-              var pOnset = pu * frac;
-              L[u] *= 1 - (pOnset + (1 - pOnset) * spec.phenocopy) * (1 - softMiss);
-            }
           }
         }
         if (informative) {
@@ -600,7 +581,7 @@ var CascadeTestingDialog = Class.create({
         var molecular = molecularEvidence(tests, scope, model);
         if (molecular.used) {
           if (molecular.likelihood.length === 6) L = L.concat([L[3], L[3]]);
-          L = L.map(function(v, s) { return v * molecular.likelihood[s]; });
+          L = L.map(function(v, s) { return v + Math.log(molecular.likelihood[s]); });
           used = true;
           counts.tested++;
         } else if (molecular.conflict || tests.length || (node.getEvaluated && ['+','-'].includes(node.getEvaluated())) ||
@@ -609,7 +590,7 @@ var CascadeTestingDialog = Class.create({
         }
       }
 
-      if (used) likelihood[id] = L;
+      if (used) likelihood[id] = logSpace ? L : L.map(Math.exp);
     }
     if (!opts) this._evidenceCounts = counts;
     this._lastCounts = counts;
@@ -617,32 +598,21 @@ var CascadeTestingDialog = Class.create({
   },
 
   /**
-   * How well each mode of inheritance explains what is recorded in the pedigree (affected and
-   * unaffected relatives for the chosen condition, the index's own phenotype and sex).
-   * Molecular likelihoods are used only for the selected model: the scope and phase assumptions
-   * are not comparable across modes. Each mode is judged over a range of plausible settings rather than one: its fit is
-   * the average likelihood over a grid of penetrance, penetrance in heterozygous women (X-linked:
-   * low for XLR, high for XLD) and de novo proportion (the age at onset and the evidence options
-   * are the mode's own). Averaging rather than taking the best keeps modes with more freedom from
-   * winning by flexibility alone. The score is prior(mode) P(pedigree | mode) / sum over modes, with
-   * the priors of MODE_PRIOR; recessive is further weighted by 1 + F (1 - q) / q when the index's
-   * parents are consanguineous, and relatives without the condition recorded count as probably
-   * unaffected (RANK_MISS_RATE) unless the model says they are unaffected. With ascertainment correction (default), the
-   * family is taken to have come to attention through the affected index: the index's phenotype
-   * only rules out settings in which it is impossible (penetrance 0 for the index's sex), instead
-   * of favoring settings with high penetrance. Recessive assumes an affected (biallelic) index. The best grid point of each mode
-   * is returned as its fitted settings. The score compares modes; it is not a calibrated
-   * probability.
+   * Exploratory score conditional on the index genotype. Compare the same phenotype
+   * observations under every mode. Molecular scope and phase are specific to the
+   * selected model, so molecular results enter only the separate risk calculation.
+   * Average likelihoods within each grid, then normalize across modes with equal
+   * weights. Relatedness enters through the pedigree in computeVariantRisks.
+   * AR assumes a biallelic index. Y-linked transmission is available manually.
    *
    * Why not the current settings: the X-linked default de novo of 1/3 (Haldane) holds only when
    * affected men do not reproduce, and then a carrier woman never inherits from her father; in a
    * family where affected men have affected daughters (e.g. Fabry disease) it would rule X-linked out.
    *
-   * @return {Object} { ranking: [{ mode, p, incompatible, fitted }] best first, informative: Boolean }
+   * @return {Object} { ranking: [{ mode, p, incompatible }] best first, informative: Boolean }
    */
   _rankModes: function() {
     var graph = editor.getGraph();
-    var _this = this;
     var q = 1 / (2 * this._carrierFreqN);
     var informative = false;
     var PEN = [0.5, 0.8, 1];
@@ -651,72 +621,61 @@ var CascadeTestingDialog = Class.create({
       AR: { fpen: [null], dn: [0] },
       XLR: { fpen: [0, 0.1, 0.25], dn: [0.02, 0.15, 1 / 3] },
       XLD: { fpen: [0.5, 0.75, 1], dn: [0.02, 0.15, 1 / 3] },
-      MT: { fpen: [null], dn: [0] },
-      YL: { fpen: [null], dn: [0] }
+      MT: { fpen: [null], dn: [0] }
     };
-    var results = INHERITANCE_OPTIONS.map(function(o) {
-      var mode = o[0];
+    // In particular, a blank diagnosis must not count as missing in one mode
+    // and unaffected in another. Keep the same age and phenocopy assumptions.
+    var base = this._getModel();
+    if (!base.usePhenotypes) {
+      return { ranking: [], informative: false, warning: 'Enable phenotype evidence to compare inheritance modes.' };
+    }
+    var unavailable = { ranking: [], informative: false, warning: 'Could not calculate compatibility for all inheritance modes.' };
+    var results = [];
+    for (var mode of Object.keys(GRID)) {
       var biallelic = mode === 'AR';
-      var base = Object.assign({}, _this._getModel(mode), {useTests: false});
-      var sum = 0, n = 0, best = null;
-      PEN.forEach(function(pen) {
-        GRID[mode].fpen.forEach(function(fpen) {
-          GRID[mode].dn.forEach(function(dn) {
-            var model = Object.assign({}, base, {
-              penetrance: pen * 100,
-              femalePen: (fpen === null ? pen : fpen) * 100,
-              deNovo: dn * 100,
-              // several conditions: their own penetrances are scaled by the grid instead
-              penScale: pen,
-              femaleFrac: fpen
-            });
-            var evidence = _this._buildEvidence(model, { mode: mode, biallelic: biallelic, includeIndex: true, ascertained: _this._ascertainment });
-            var c = _this._lastCounts;
-            if (c.affected + c.unaffected + c.tested > 1) informative = true;
-            var L = 0;
+      var settings = this._getModel(mode);
+      var logSum = -Infinity, n = 0;
+      for (var pen of PEN) {
+        for (var fpen of GRID[mode].fpen) {
+          var model = Object.assign({}, base, {
+            penetrance: pen * 100,
+            femalePen: (fpen === null ? pen : fpen) * 100,
+            useTests: false,
+            penScale: pen,
+            femaleFrac: fpen
+          });
+          var evidence = this._buildEvidence(model, {
+            mode: mode, biallelic: biallelic, includeIndex: true, ascertained: this._ascertainment
+          }, true);
+          if (this._lastCounts.affected + this._lastCounts.unaffected > 1) informative = true;
+          for (var dn of GRID[mode].dn) {
+            var r;
             try {
-              var r = computeScopedVariantRisks(graph, _this._indexId, mode, biallelic ? 'biallelic' : 'het', q, {
+              r = computeScopedVariantRisks(graph, this._indexId, mode, biallelic ? 'biallelic' : 'het', q, {
                 deNovo: dn,
-                mutationRatio: base.mutationRatio,
+                mutationRatio: settings.mutationRatio,
+                femaleFitness: settings.femaleFitness / 100,
+                likelihoodIsLog: true,
                 likelihood: Object.keys(evidence).length ? evidence : null
               }, null);
-              L = r.evidenceLikelihood || 0;
             } catch (e) {
-              L = 0;
+              // A computation failure cannot be counted as evidence against a mode.
+              return unavailable;
             }
-            sum += L;
-            n++;
-            if (!best || L > best.L) {
-              best = { L: L, penetrance: pen * 100, femalePen: fpen === null ? null : fpen * 100, deNovo: Math.round(dn * 1000) / 10 };
-            }
-          });
-        });
-      });
-      var L = n ? sum / n : 0;
-      // weight of the mode beforehand
-      L *= MODE_PRIOR[mode];
-      // consanguineous parents make a recessive condition in the index much more likely: the
-      // chance of two copies of a rare variant is q^2 + F q (1 - q) instead of q^2, while the
-      // chance of a dominant, X-linked or mitochondrial one does not change
-      if (mode === 'AR' && _this._fitF > 0) {
-        L *= 1 + _this._fitF * (1 - q) / q;
+            if (r.logEvidenceLikelihood !== -Infinity && !Number.isFinite(r.logEvidenceLikelihood)) return unavailable;
+            logSum = logAdd(logSum, r.logEvidenceLikelihood);
+            n++; // Impossible grid points contribute zero but remain in the denominator.
+          }
+        }
       }
-      return { mode: mode, L: L, fitted: best };
-    });
-    var total = results.reduce(function(s, r) { return s + r.L; }, 0);
+      results.push({ mode: mode, logL: logSum - Math.log(n) });
+    }
+    var logTotal = results.reduce(function(s, r) { return logAdd(s, r.logL); }, -Infinity);
     var ranking = results.map(function(r) {
-      return { mode: r.mode, p: total > 0 ? r.L / total : 0, incompatible: !(r.L > 0), fitted: r.fitted };
+      return { mode: r.mode, p: logTotal > -Infinity ? Math.exp(r.logL - logTotal) : 0, incompatible: r.logL === -Infinity };
     }).sort(function(a, b) { return b.p - a.p; });
-    return { ranking: ranking, informative: informative && total > 0 };
-  },
-
-  /** "penetrance 100%, women 75%, de novo 2%" for the fitted settings of a mode */
-  _fittedText: function(mode, fitted) {
-    if (!fitted) return '';
-    var parts = [translate('penetrance') + ' ' + fitted.penetrance + '%'];
-    if ((mode === 'XLR' || mode === 'XLD') && fitted.femalePen !== null) parts.push(translate('women') + ' ' + fitted.femalePen + '%');
-    if (mode === 'AD' || mode === 'XLR' || mode === 'XLD') parts.push(translate('de novo') + ' ' + String(fitted.deNovo).replace('.', getLanguage() === 'pt-BR' ? ',' : '.') + '%');
-    return parts.join(', ');
+    return { ranking: ranking, informative: informative && logTotal > -Infinity,
+      warning: logTotal === -Infinity ? 'The recorded phenotypes are incompatible with all tested modes of inheritance.' : '' };
   },
 
   /**
@@ -969,13 +928,14 @@ var CascadeTestingDialog = Class.create({
 
     this._numbering = numbering;
     var model = this._getModel();
-    var evidence = this._buildEvidence(model);
+    var evidence = this._buildEvidence(model, null, true);
     var xl = this._mode === 'XLR' || this._mode === 'XLD';
     var fF = model.femaleFitness / 100;
     var risks = computeScopedVariantRisks(graph, this._indexId, this._mode, this._indexGenotype, 1 / (2 * this._carrierFreqN), {
       deNovo: model.deNovo / 100,
       femaleFitness: fF,
       mutationRatio: model.mutationRatio,
+      likelihoodIsLog: true,
       likelihood: Object.keys(evidence).length ? evidence : null
     }, this._molecularScope(this._isBiallelic()));
     this._warning = risks.warning ? translate(risks.warning) : '';
@@ -995,12 +955,6 @@ var CascadeTestingDialog = Class.create({
     try { indexParents = graph.getParentRelationship(this._indexId); } catch (e) {}
     if (indexParents !== null && indexParents !== undefined && !coupleIsConsanguineous(graph, indexParents)) {
       this._indexF = 0; // the user marked the parents as not consanguineous
-    }
-    // for the mode ranking: parents marked as consanguineous by hand, without their common
-    // ancestors drawn, are taken as first cousins
-    this._fitF = this._indexF;
-    if (!(this._fitF > 0) && indexParents !== null && indexParents !== undefined && coupleIsConsanguineous(graph, indexParents)) {
-      this._fitF = ASSUMED_F;
     }
     // how well each mode of inheritance explains the pedigree
     this._fit = this._rankModes();
@@ -1251,20 +1205,16 @@ var CascadeTestingDialog = Class.create({
     // --- fit of each mode of inheritance to the pedigree (click a mode to use it)
     var fitBox = new Element('div', { 'class': 'cascade-fit' });
     content.insert(fitBox);
-    // switches to a mode; with fitted settings from the ranking, applies them to that mode's model
-    var useMode = function(mode, fitted) {
-      _this._screenConfirmed = false;
-      _this._mode = mode;
-      if (mode === 'AR') {
-        _this._indexGenotype = 'biallelic'; // the ranking assumes an affected index
+    // A grid point is not an estimate of this family's penetrance or mutation rate.
+    // Switch models without overwriting their saved settings.
+    var useMode = function(mode, fromRanking) {
+      if (fromRanking && mode === 'AR') {
+        _this._indexGenotype = 'biallelic';
         genotypeSelect.value = 'biallelic';
       }
-      if (fitted) {
-        _this._setModel('penetrance', fitted.penetrance);
-        if (fitted.femalePen !== null) _this._setModel('femalePen', fitted.femalePen);
-        if (mode === 'AD' || mode === 'XLR' || mode === 'XLD') _this._setModel('deNovo', fitted.deNovo);
-      }
       modeSelect.value = mode;
+      _this._screenConfirmed = false;
+      _this._mode = modeSelect.value;
       _this._saveSettings();
       syncGenotypeField();
       syncModelFields();
@@ -1276,9 +1226,9 @@ var CascadeTestingDialog = Class.create({
       var head = new Element('div', { 'class': 'cascade-fit-head' });
       head.insert(new Element('span', { 'class': 'cascade-fit-title' }).update(translate('Relative compatibility of the modes of inheritance')));
       head.insert(help([
-        'How well each mode of inheritance explains the affected and unaffected relatives (for the condition chosen in the model). Molecular test results update risks only for the selected mode. Each mode is tried over a range of penetrance, penetrance in women (X-linked: low for recessive, high for dominant) and de novo proportion, with the age at onset set for it. Recessive assumes an affected index with two variants.',
-        'The percentages compare the modes with each other. Before looking at the pedigree, each mode weighs about as much as its share of Mendelian conditions (recessive 50%, dominant 40%, X-linked 6.5%, mitochondrial 1%, Y-linked 0.1%). They are a relative score, not a calibrated probability or a diagnosis: few relatives or unknown ages can change them. Choosing a mode here also applies the settings that fit best.',
-        'Consanguineous parents of the index raise the weight of autosomal recessive, by 1 + F (1 − q) / q (F: inbreeding coefficient of the index; q: variant frequency, from the carrier frequency). Parents marked as consanguineous without common ancestors drawn are taken as first cousins. In this comparison, relatives without the condition recorded count as probably unaffected (certainly, when that option is on in the model).',
+        'Each mode has equal weight. Scores compare average phenotype likelihoods across a grid of penetrance and de novo values. They are exploratory and cannot diagnose the condition or estimate its probability.',
+        'All modes use the same clinical observations and age settings. Missing diagnoses are ignored unless you count those relatives as unaffected. Molecular tests affect only the selected risk model.',
+        'Recessive inheritance assumes a biallelic index. The mitochondrial model assumes maternal transmission to all children and does not model heteroplasmy. Y-linked inheritance is available manually.',
         'Ascertainment correction (recommended): the family came to attention through the affected index, so the index\'s phenotype only rules out settings in which it is impossible (for example no affected women), instead of favoring settings with high penetrance.'
       ]));
       fitBox.insert(head);
@@ -1296,38 +1246,25 @@ var CascadeTestingDialog = Class.create({
       var insertOptions = function() { fitBox.insert(opts); };
       if (!fit || !fit.informative) {
         fitBox.insert(new Element('div', { 'class': 'cascade-fit-empty' }).update(
-          translate('Record affected and unaffected relatives to compare the modes.')));
+          translate((fit && fit.warning) || 'Record affected and unaffected relatives to compare the modes.')));
         insertOptions();
         return;
       }
       var chips = new Element('div', { 'class': 'cascade-fit-chips' });
-      fit.ranking.forEach(function(r, i) {
-        var pct = Math.round(r.p * 1000) / 10;
+      fit.ranking.forEach(function(r) {
         var chip = new Element('button', {
           'type': 'button',
-          'class': 'cascade-fit-chip' + (r.mode === _this._mode ? ' is-current' : '') + (i === 0 && !r.incompatible ? ' is-best' : '') + (r.incompatible ? ' is-incompatible' : ''),
-          'title': translate(INHERITANCE_NAMES[r.mode]) + (r.incompatible ? ' — ' + translate('incompatible with the pedigree')
-            : ' — ' + translate('best fit with') + ' ' + _this._fittedText(r.mode, r.fitted))
+          'class': 'cascade-fit-chip' + (r.mode === _this._mode ? ' is-current' : '') + (r.incompatible ? ' is-incompatible' : ''),
+          'title': translate(INHERITANCE_NAMES[r.mode]) + (r.incompatible ? ' — ' + translate('incompatible with the pedigree') : '')
         });
         // a custom property: Prototype's setStyle does not set those
-        chip.style.setProperty('--fit', Math.max(0, Math.min(100, pct)) + '%');
+        chip.style.setProperty('--fit', Math.max(0, Math.min(100, 100 * r.p)) + '%');
         chip.insert(new Element('span', { 'class': 'cascade-fit-mode' }).update(r.mode));
-        chip.insert(new Element('span', { 'class': 'cascade-fit-pct' }).update(r.incompatible ? '0%' : (pct < 0.1 ? '<0.1%' : pct + '%')));
-        chip.observe('click', function() { if (r.mode !== _this._mode && !r.incompatible) useMode(r.mode, r.fitted); });
+        chip.insert(new Element('span', { 'class': 'cascade-fit-pct' }).update(formatModeScore(r)));
+        chip.observe('click', function() { if (r.mode !== _this._mode && !r.incompatible) useMode(r.mode, true); });
         chips.insert(chip);
       });
       fitBox.insert(chips);
-      var best = fit.ranking[0];
-      var current = fit.ranking.filter(function(r) { return r.mode === _this._mode; })[0];
-      if (best.mode !== _this._mode && best.p >= 0.5 && (!current || best.p >= 2 * current.p)) {
-        var tip = new Element('div', { 'class': 'cascade-fit-suggestion' });
-        tip.insert(new Element('span').update(translate('Best fit:') + ' <strong>' + translate(INHERITANCE_NAMES[best.mode]).escapeHTML() + '</strong>' +
-          ' <span class="cascade-fit-settings">(' + _this._fittedText(best.mode, best.fitted).escapeHTML() + ')</span>'));
-        var use = new Element('button', { 'type': 'button', 'class': 'cascade-fit-use' }).update(translate('Use this mode'));
-        use.observe('click', function() { useMode(best.mode, best.fitted); });
-        tip.insert(use);
-        fitBox.insert(tip);
-      }
       insertOptions();
     };
 
@@ -2028,14 +1965,7 @@ var CascadeTestingDialog = Class.create({
       syncModelFields();
       recompute(true); // the selection made by hand was for the relatives of the previous index
     });
-    modeSelect.observe('change', function() {
-      _this._screenConfirmed = false;
-      _this._mode = modeSelect.value;
-      _this._saveSettings();
-      syncGenotypeField();
-      syncModelFields();
-      recompute(false);
-    });
+    modeSelect.observe('change', function() { useMode(modeSelect.value, false); });
     genotypeSelect.observe('change', function() {
       _this._screenConfirmed = false;
       _this._indexGenotype = genotypeSelect.value;
@@ -2184,7 +2114,7 @@ var CascadeTestingDialog = Class.create({
     }
     if (this._fit && this._fit.informative) {
       lines.push([translate('Relative compatibility of the modes of inheritance'), this._fit.ranking.map(function(r) {
-        return r.mode + ' ' + (Math.round(r.p * 1000) / 10) + '%';
+        return r.mode + ' ' + formatModeScore(r);
       }).join(', ') + (this._ascertainment ? ' (' + translate('Correct for ascertainment through the index').toLowerCase() + ')' : '')]);
     }
     var m = this._getModel();

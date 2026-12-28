@@ -1,6 +1,6 @@
 // The cascade engine tracks copies inherited from the index, not every variant in a gene.
 // Keep the interpretation of a molecular record separate from the pedigree likelihood engine.
-import { computeVariantRisks } from './inheritance.js';
+import { computeVariantRisks, logAdd } from './inheritance.js';
 
 const text = value => String(value == null ? '' : value).trim();
 const gene = t => text(t.gene).toUpperCase();
@@ -21,9 +21,13 @@ export function familialScope(indexTests, finding, biallelic) {
   // A nonempty finding must identify an index gene or exact variant. Otherwise
   // avoid silently using unrelated index tests for a manually chosen condition.
   const tokens = text(finding).split(/[\s,;]+/);
-  const exact = t => tokens.includes(variant(t)) || tokens.includes(transcript(t) + ':' + variant(t));
+  const explicit = tokens.filter(v => /(?:^|:)[cmgnr]\./i.test(v));
+  const matches = (t,v) => v === variant(t) || v === transcript(t) + ':' + variant(t);
+  const exact = t => explicit.some(v => matches(t,v));
   if (named.length) candidates = named;
   else if (text(finding)) {
+    // A bare HGVS can select a variant. Do not discard a conflicting gene label.
+    if (tokens.length !== explicit.length) return null;
     const matched = candidates.filter(exact);
     if (!matched.length) return null;
     if (biallelic) {
@@ -32,15 +36,14 @@ export function familialScope(indexTests, finding, biallelic) {
     } else candidates = matched;
   }
   const unique = [...new Map(candidates.map(t => [key(t), t])).values()];
-  const explicitVariant = tokens.some(v => /(?:^|:)[cmgnr]\./i.test(v));
+  if (explicit.some(v => !unique.some(t => matches(t,v)))) return null;
   if (!biallelic) {
-    if (explicitVariant) {
+    if (explicit.length) {
       const matched = unique.filter(exact);
       return matched.length === 1 ? { alleles: matched, compound: false } : null;
     }
     return unique.length === 1 ? { alleles: unique, compound: false } : null;
   }
-  if (explicitVariant && !unique.some(exact)) return null;
   // Selecting the index as biallelic asserts two pathogenic copies in trans. Without two
   // identified variants or an explicit homozygous result, their identity is not established.
   if (unique.length === 1 && text(unique[0].zygosity) === 'hom') return { alleles: unique, compound: false };
@@ -109,13 +112,16 @@ export function computeScopedVariantRisks(graph, index, mode, genotype, q, optio
   const alternate = options.likelihood && Object.fromEntries(Object.entries(options.likelihood).map(([id,L]) => [id,swapPhase(L)]));
   if (!alternate || Object.entries(alternate).every(([id,L]) => L.every((v,s) => v === options.likelihood[id][s]))) return first;
   const second = computeVariantRisks(graph,index,mode,genotype,q,{...options,indexAllelesDistinct: true,likelihood: alternate});
-  const a = first.evidenceLikelihood, b = second.evidenceLikelihood, total = a+b;
-  if (!(total > 0)) return first;
+  const total = logAdd(first.logEvidenceLikelihood, second.logEvidenceLikelihood);
+  if (total === -Infinity) return first;
+  const a = Math.exp(first.logEvidenceLikelihood - total);
+  const b = Math.exp(second.logEvidenceLikelihood - total);
+  const logEvidenceLikelihood = total - Math.LN2;
   const probs = {};
   for (const id of new Set([...Object.keys(first.probs),...Object.keys(second.probs)])) {
-    probs[id] = [0,1,2,3].map(s => ((first.probs[id]?.[s] || 0)*a + (second.probs[id]?.[s] || 0)*b)/total);
+    probs[id] = [0,1,2,3].map(s => (first.probs[id]?.[s] || 0)*a + (second.probs[id]?.[s] || 0)*b);
   }
-  return {...first, probs, evidenceLikelihood: total/2, warning: '', ibd: 0,
+  return {...first, probs, logEvidenceLikelihood, evidenceLikelihood: Math.exp(logEvidenceLikelihood), warning: '', ibd: 0,
     approximate: {truncated: first.approximate.truncated || second.approximate.truncated,
       depthLimited: first.approximate.depthLimited || second.approximate.depthLimited,
       loop: first.approximate.loop || second.approximate.loop, exact: first.approximate.exact && second.approximate.exact}};

@@ -80,3 +80,28 @@ test('manual finding must agree with the index variant; protein-only and transcr
   assert.equal(familialScope([A],'MYBPC3 c.100A>G',false).alleles.length,1);
   assert.equal(familialScope([B,{...C,transcript:'NM_000492.4'}],'',true),null);
 });
+
+test('an explicit conflicting gene or second allele cannot be overridden by one HGVS match', () => {
+  assert.equal(familialScope([A],'BRCA1 c.100A>G',false),null);
+  assert.equal(familialScope([B,C],'CFTR c.200C>T c.999G>T',true),null);
+  assert.equal(familialScope([B,C],'CFTR c.200C>T c.300G>A',true).compound,true);
+  assert.equal(familialScope([A],'c.100A>G',false).alleles[0],A);
+});
+
+test('targeted positive and negative posteriors use different sensitivity and specificity', () => {
+  for (const [result,p] of [[A,.9/(.9+.05)],[negative(A),.1/(.1+.95)]]) {
+    const {run} = dialog(childPed,1,{1:[A],3:[result]},{model:{testSensitivity:90,testSpecificity:95}});
+    for (const exact of [false,true]) close(assert,carrier(run({exact}),3),p);
+  }
+});
+
+test('compound phase integration retains relative weights after joint underflow', () => {
+  const {run} = dialog(sibPed,3,{3:[B,C]},{mode:'AR',genotype:'biallelic'});
+  for (const exact of [false,true]) {
+    const r = run({exact,likelihood:{1:[0,3e-200,1e-200,0,0,0],2:[0,1e-200,1e-200,0,0,0],4:[1,1,0,0,1,0]}});
+    assert.equal(r.warning,'');
+    close(assert,r.logEvidenceLikelihood,2*Math.log(1e-200));
+    close(assert,r.probs[4][1],.375);
+    close(assert,r.probs[4][2],.125);
+  }
+});

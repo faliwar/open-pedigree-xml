@@ -154,3 +154,76 @@ test('heterozygous non-founder index excludes homozygous configurations before e
     close(assert,noData.evidenceLikelihood,1);
   }
 });
+
+test('congenital evidence applies at birth and without age, including an explicit birth point', () => {
+  for (const [age, curve, pen] of [[null, '', .8], [0, '', .8], [0, '0:30 50:80', .3], [null, '0:80', .8]]) {
+    for (const affected of [true,false]) {
+      const {d,model} = dialog(childPed,1,{}, {realPhenotypes:true, ages:{3:age}, affected:{3:affected},
+        model:{usePhenotypes:true, useTests:false, unrecordedUnaffected:true, curve,
+          onsetFrom:0, onsetTo:0, penetrance:80, phenocopy:10}});
+      const pos = pen + (1-pen)*.1;
+      close(assert,d._buildEvidence(model)[3][1],affected ? pos : 1-pos);
+    }
+  }
+});
+
+test('peeling and exact enumeration distinguish tiny joint evidence from impossible evidence', () => {
+  const g = makeGraph(tree);
+  const evaluate = (exact, likelihood) => computeVariantRisks(g,1,'AD','het',.005,{exact,likelihood});
+  const base = {6:[.2,.8,.8,.8],7:[.6,.4,.4,.4],9:[.7,.3,.3,.3]};
+  const expected = evaluate(true,base);
+  const tiny = Object.fromEntries(Object.entries(base).map(([id,L])=>[id,L.map(x=>x*1e-200)]));
+  for (const exact of [false,true]) {
+    const r = evaluate(exact,tiny);
+    assert.equal(r.approximate.exact,exact);
+    assert.equal(r.warning,'');
+    close(assert,r.logEvidenceLikelihood,Math.log(expected.evidenceLikelihood)+3*Math.log(1e-200));
+    for (const [id,p] of Object.entries(expected.probs)) {
+      p.forEach((v,s)=>close(assert,r.probs[id][s],v));
+    }
+    // A noncarrier cannot transmit the familial allele to their child.
+    const impossible = evaluate(exact,{3:[1,0,0,0],6:[0,1,1,1]});
+    assert.ok(impossible.warning);
+    assert.equal(impossible.evidenceLikelihood,0);
+    assert.equal(impossible.logEvidenceLikelihood,-Infinity);
+    assert.deepEqual(impossible.probs,{});
+  }
+});
+
+test('monozygotic twin evidence is combined without losing small positive factors', () => {
+  const twin = {twinGroup:1,monozygotic:true};
+  const g = makeGraph({...childPed,3:P('F',1,2,twin),4:P('F',1,2,twin)});
+  const L = [1e-200,2e-200,2e-200,2e-200];
+  for (const exact of [true,false]) {
+    const r = computeVariantRisks(g,1,'AD','het',.005,{exact,likelihood:{3:L,4:L}});
+    assert.equal(r.warning,'');
+    close(assert,carrier(r,3),.8);
+    assert.deepEqual(r.probs[3],r.probs[4]);
+  }
+});
+
+test('mode ranking normalizes tiny but compatible evidence', () => {
+  const {d} = dialog(childPed,1,{}, {affected:{1:true,2:true,3:true},
+    specs:[{condition:null,pen:0,femalePen:0,phenocopy:1e-200,ageFraction:()=>1}]});
+  d._getModel = () => ({usePhenotypes:true});
+  const {ranking,informative} = d._rankModes();
+  assert.equal(informative,true);
+  assert.ok(ranking.every(r=>!r.incompatible));
+  close(assert,ranking.reduce((sum,r)=>sum+r.p,0),1);
+});
+
+test('multiple rare conditions in one person do not eliminate every mode', () => {
+  const spec = {condition:null,pen:0,femalePen:0,phenocopy:1e-200,ageFraction:()=>1};
+  const {d} = dialog(childPed,1,{}, {affected:{1:true,3:true}, specs:[spec,spec]});
+  d._getModel = () => ({usePhenotypes:true});
+  assert.ok(d._rankModes().informative);
+});
+
+test('ascertainment cannot explain disease before onset with zero phenocopy', () => {
+  const {d} = dialog(childPed,1,{}, {affected:{1:true,3:true},
+    specs:[{condition:null,pen:1,femalePen:1,phenocopy:0,ageFraction:age=>age === 0 ? 0 : 1}], ages:{1:0,3:40}});
+  d._getModel = () => ({usePhenotypes:true});
+  const fit = d._rankModes();
+  assert.ok(fit.ranking.every(r=>r.incompatible));
+  assert.ok(fit.warning);
+});
