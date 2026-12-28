@@ -586,7 +586,14 @@ var _molecularChartDescriptor = function(test, options) {
     return { groupable: false, gene: gene, text: (gene ? gene + ' ' : '') + shortTag };
   }
 
-  var sp = shortProtein ? (toShortProtein(secondary) || toShortProtein(variant)) : '';
+  var sp = '';
+  if (shortProtein) {
+    // Keep named alleles (e.g. RecNciI) verbatim. Unknown effects, repeat motifs
+    // and RNA annotations in this shared field should not hide the DNA variant.
+    var placeholder = /^(?:p\.\s*)?\(?(?:\?|=|0\??)\)?$/i.test(secondary);
+    var annotation = /^(?:tRNA|rRNA)\b/i.test(secondary) || /^[ACGTN]{2,8}$/.test(secondary);
+    sp = toShortProtein(secondary) || (!placeholder && !annotation && secondary) || toShortProtein(variant);
+  }
   var fallbackProt = (!variant && toShortProtein(secondary)) ? secondary : '';
   var allele = sp || variant || fallbackProt;
   if (allele && isMitochondrialTest(test) && zyg && /\d+\s*%/.test(zyg)) {
