@@ -1,0 +1,37 @@
+name: Independent R pedigree reference
+on:
+  push:
+    branches: [dev, master]
+    paths:
+      - 'src/script/model/**'
+      - 'src/script/view/cascadeTestingDialog.js'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/r-reference.yml'
+  pull_request:
+    paths:
+      - 'src/script/model/**'
+      - 'src/script/view/cascadeTestingDialog.js'
+      - 'tests/**'
+      - 'package.json'
+      - '.github/workflows/r-reference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+      - name: Install reference R packages
+        run: Rscript tests/r-reference/install.R
+      - name: Compare independently computed probabilities
+        run: npm run test:r-reference

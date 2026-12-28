@@ -1,6 +1,6 @@
 {
   "name": "opx-pedigree",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "description": "OPX (Open Pedigree X): a browser-based pedigree editor for clinical genetics, based on Open Pedigree by PhenoTips",
   "main": "index.js",
   "repository": {
@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.cjs",
     "version": "npm run build && git add pedigree.min.js pedigree.min.js.LICENSE.txt version.json src/script/llmInstructionsContent.js assets",
-    "start-docker": "webpack serve --mode=development --host=0.0.0.0"
+    "start-docker": "webpack serve --mode=development --host=0.0.0.0",
+    "test:r-reference": "node --experimental-strip-types --import ./tests/setup.mjs tests/r-reference/compare.mjs && node --experimental-strip-types --import ./tests/setup.mjs tests/r-reference/clipp-compare.mjs"
   },
   "engines": {
     "node": ">=22.15.0"

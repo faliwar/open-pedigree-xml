@@ -36,8 +36,11 @@ void [misspelledModel, notASymbol, notAMode];
 
 import { buildPreset, parsePreset } from 'pedigree/model/cascadePresets';
 buildPreset({ mode: 'AD', model: { penetrance: 72 } });
+buildPreset({ mode: 'XLD', model: { femaleFitness: 10 } });
 // @ts-expect-error Newly built trusted presets use numeric penetrance.
 buildPreset({ mode: 'AD', model: { penetrance: '72' } });
+// @ts-expect-error Newly built trusted presets use numeric femaleFitness.
+buildPreset({ mode: 'XLD', model: { femaleFitness: '10' } });
 const importedPreset = parsePreset('{}');
 if (importedPreset.preset) {
   const mode: InheritanceMode = importedPreset.preset.mode;

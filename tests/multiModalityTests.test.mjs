@@ -313,6 +313,10 @@ test('toShortProtein converts 3-letter HGVS protein changes to 1-letter notation
 
   const splice = normalizeTest({ gene: 'BRCA1', variant: 'c.5152+1G>T', protein: 'p.?', classification: 'P' });
   assert.equal(testLabel(splice, { shortProtein: true }), 'BRCA1 c.5152+1G>T P');
+  const short = { shortProtein: true };
+  assert.equal(testLabel({ ...splice, protein: 'p.(?)' }, short), 'BRCA1 c.5152+1G>T P');
+  assert.equal(testLabel({ gene: 'MT-TL1', variant: 'm.3243A>G', protein: 'tRNA-Leu', zygosity: '65%', classification: 'P' }, short), 'MT-TL1 m.3243A>G (65%) P');
+  assert.equal(testLabel({ gene: 'HTT', variant: 'c.52CAG', protein: 'CAG', classification: 'P' }, short), 'HTT c.52CAG P');
 });
 
 test('STR repeat allele counts render compactly with HGNC gene symbol as e.g. ATXN3 60/35', () => {
@@ -332,6 +336,16 @@ test('STR repeat allele counts render compactly with HGNC gene symbol as e.g. AT
 });
 
 test('formatPersonTestsForChart groups variants in the same gene as variant 1 / variant 2', () => {
+  const gba = normalizeTests([
+    { gene: 'GBA1', variant: 'c.[1448T>C;1483G>C;1497G>C]', protein: 'RecNciI', classification: 'P' },
+    { gene: 'GBA1', variant: 'c.1226A>G', protein: 'p.Asn409Ser', classification: 'P' }
+  ]);
+  const short = { shortProtein: true };
+  assert.equal(testLabel(gba[0], short), 'GBA1 RecNciI P');
+  assert.deepEqual(formatPersonTestsForChart(gba, short), ['GBA1 RecNciI / N409S P']);
+  assert.deepEqual(formatPersonTestsForChart(gba), ['GBA1 c.[1448T>C;1483G>C;1497G>C] / c.1226A>G P']);
+  assert.equal(testLabel({ ...gba[0], variant: '', protein: 'complex allele A' }, short), 'GBA1 complex allele A P');
+
   const compoundCftr = normalizeTests([
     { gene: 'CFTR', variant: 'c.1521_1523del', protein: 'p.Phe508del', zygosity: 'het', classification: 'P' },
     { gene: 'BRCA1', classification: 'NEG' },

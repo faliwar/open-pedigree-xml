@@ -6394,10 +6394,6 @@ textarea.pedigree-info-input {
   border-color: #0284C7;
 }
 
-.cascade-fit-chip.is-best {
-  border-color: #0284C7;
-}
-
 .cascade-fit-chip.is-current {
   box-shadow: 0 0 0 2px #0284C7 inset;
 }
@@ -6416,18 +6412,6 @@ textarea.pedigree-info-input {
   color: #475569;
 }
 
-.cascade-fit-suggestion {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: #F0F9FF;
-  color: #075985;
-}
-
 .cascade-fit-use {
   padding: 3px 10px;
   border: 1px solid #0284C7;
@@ -6437,11 +6421,6 @@ textarea.pedigree-info-input {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-
-.cascade-fit-settings {
-  font-size: 11.5px;
-  color: #0369A1;
 }
 
 /* ascertainment correction of the mode scores */

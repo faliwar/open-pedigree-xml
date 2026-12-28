@@ -39,7 +39,7 @@ var parsePenetranceCurve = function(text: unknown): PenetranceCurve | null {
 
 /** Cumulative penetrance (%) at an age */
 var curveValue = function(curve: PenetranceCurve, age: number): number {
-  if (age <= 0) return 0;
+  if (age < 0) return 0;
   var prevAge = 0, prevPct = 0;
   for (var i = 0; i < curve.length; i++) {
     var a = curve[i][0], p = curve[i][1];

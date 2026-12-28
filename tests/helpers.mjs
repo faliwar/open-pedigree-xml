@@ -55,7 +55,7 @@ export function lik({ mode, sex, affected, unaffected, test, pen = 1, fpen = pen
     if (affected || unaffected) {
       const p = penOf(s);
       if (p !== null) {
-        const pa = affected ? p : p * frac;
+        const pa = p * frac;
         v[s] *= affected ? pa + (1 - pa) * phenocopy : (1 - pa) * (1 - phenocopy);
       }
     }

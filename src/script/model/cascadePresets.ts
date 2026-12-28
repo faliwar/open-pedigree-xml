@@ -91,8 +91,8 @@ interface BuiltInPreset extends CascadePreset {
 var FORMAT = 'open-pedigree-x/cascade-model';
 var VERSION = 1;
 var MODES: readonly InheritanceMode[] = ['AD', 'AR', 'XLR', 'XLD', 'MT', 'YL'];
-var MODEL_KEYS = ['deNovo', 'penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy',
-  'mutationRatio', 'usePhenotypes', 'unrecordedUnaffected', 'useTests'] as const satisfies readonly (keyof CatalogModel)[];
+var MODEL_KEYS = ['deNovo', 'femaleFitness', 'penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy',
+  'mutationRatio', 'usePhenotypes', 'unrecordedUnaffected', 'useTests', 'testSensitivity', 'testSpecificity', 'screenSensitivity', 'screenSpecificity'] as const satisfies readonly (keyof CatalogModel)[];
 var CONDITION_KEYS = ['penetrance', 'femalePen', 'onsetFrom', 'onsetTo', 'curve', 'phenocopy'] as const satisfies readonly (keyof ConditionParameters)[];
 type ConditionOverrides = Partial<Record<typeof CONDITION_KEYS[number], unknown>>;
 
@@ -167,8 +167,8 @@ var parsePreset = function(text: unknown): PresetParseResult {
 
 // Older JSON can store a percentage as text. Convert only unambiguous values in
 // the percentage range; leave other fields and the imported file itself untouched.
-function normalizePresetPenetrance(params: { penetrance?: unknown; femalePen?: unknown }): void {
-  for (const key of ['penetrance', 'femalePen'] as const) {
+function normalizePresetPenetrance(params: { penetrance?: unknown; femalePen?: unknown; femaleFitness?: unknown }): void {
+  for (const key of ['penetrance', 'femalePen', 'femaleFitness'] as const) {
     const input = params[key];
     if (typeof input !== 'string') continue;
     const text = input.trim();
@@ -337,10 +337,11 @@ var findMatchingPresets = function(context?: PresetMatchContext | null) {
   });
   if (context.finding) disorderStrings.push(stripAccents(context.finding));
 
-  var matches: { preset: BuiltInPreset; score: number; matchedBy: string }[] = [];
+  var matches: { preset: BuiltInPreset; score: number; matchedBy: string; matchedLength: number }[] = [];
   BUILTIN_PRESETS.forEach(function(preset) {
     var score = 0;
     var matchedBy = '';
+    var matchedLength = 0;
 
     // 1. Direct gene match on index's genetic tests (highest confidence)
     for (var i = 0; i < preset.genes.length; i++) {
@@ -348,11 +349,13 @@ var findMatchingPresets = function(context?: PresetMatchContext | null) {
       if (genes.indexOf(g) !== -1) {
         score = 100;
         matchedBy = g;
+        matchedLength = g.length;
         break;
       }
       if (findingWords.indexOf(g) !== -1 && score < 95) {
         score = 95;
         matchedBy = g;
+        matchedLength = g.length;
       }
     }
 
@@ -365,6 +368,7 @@ var findMatchingPresets = function(context?: PresetMatchContext | null) {
           if (s > score) {
             score = s;
             matchedBy = preset.mondo[m];
+            matchedLength = preset.mondo[m].length;
           }
         }
       }
@@ -384,15 +388,17 @@ var findMatchingPresets = function(context?: PresetMatchContext | null) {
               // Exact condition name match: specific single-syndrome presets score higher than
               // shared cancer phenotypes (e.g. "Breast cancer" across BRCA1/BRCA2/PALB2)
               var exactScore = preset.conditions.length <= 1 ? 85 : 65;
-              if (exactScore > score) {
+              if (exactScore > score || (exactScore === score && alias.length > matchedLength)) {
                 score = exactScore;
                 matchedBy = c.name;
+                matchedLength = alias.length;
               }
             } else if (alias.length >= 5 && ds.indexOf(alias) !== -1) {
               var subScore = preset.conditions.length <= 1 ? 78 : 60;
-              if (subScore > score) {
+              if (subScore > score || (subScore === score && alias.length > matchedLength)) {
                 score = subScore;
                 matchedBy = c.name;
+                matchedLength = alias.length;
               }
             }
           }
@@ -401,12 +407,14 @@ var findMatchingPresets = function(context?: PresetMatchContext | null) {
     }
 
     if (score > 0) {
-      matches.push({ preset: preset, score: score, matchedBy: matchedBy });
+      matches.push({ preset: preset, score: score, matchedBy: matchedBy, matchedLength: matchedLength });
     }
   });
 
-  matches.sort(function(a, b) { return b.score - a.score; });
-  return matches;
+  matches.sort(function(a, b) { return (b.score - a.score) || (b.matchedLength - a.matchedLength); });
+  return matches.map(function(m) {
+    return { preset: m.preset, score: m.score, matchedBy: m.matchedBy };
+  });
 };
 
 /**
