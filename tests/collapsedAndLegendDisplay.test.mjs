@@ -1046,3 +1046,50 @@ test('DisorderLegend groups cancer conditions into a separate Cancers legend sec
 
 
 
+
+test('cascade rings show the selected relatives’ list percentages, including both AR columns', async () => {
+  const { default: Dialog } = await import('../src/script/view/cascadeTestingDialog.js');
+  const paper = createMockPaper();
+  const overlay = new PedigreeOverlay();
+  const graph = {
+    getMaxNodeId: () => 4,
+    getParentRelationship: id => id === 2 ? 5 : null,
+    isHiddenBranch: id => id === 4
+  };
+  globalThis.editor = {
+    getOverlay: () => overlay,
+    getGraph: () => graph,
+    getPaper: () => paper,
+    getNode: id => ({getX: () => id * 200, getY: () => 200, getHistoryUnknown: () => false})
+  };
+  overlay.setInbreedingVisible(false);
+  const dialog = new Dialog();
+  dialog._indexId = 0;
+  dialog._mode = 'XLD';
+  dialog._rows = [
+    {id: 1, selected: true, degree: 1, chance: .35},
+    {id: 2, selected: true, degree: 1, chance: .05},
+    {id: 3, selected: false, degree: 1, chance: .9},
+    {id: 4, selected: true, degree: 2, chance: .1}
+  ];
+  const visible = type => paper.elements.filter(el => !el.removed && el.type === type &&
+    el.node.getAttribute('data-opx-overlay') === 'cascade');
+  const labels = () => visible('text').map(el => el.attrs.text);
+  dialog.highlight();
+  assert.equal(visible('circle').length, 3);
+  assert.deepEqual(labels(), ['35%', '5%']);
+  assert.ok(visible('text').every(el => el.node.style.pointerEvents === 'none'));
+  overlay.remapCascadeIds(id => Number(id) === 1 ? null : Number(id) === 2 ? 1 : Number(id));
+  overlay.redraw();
+  assert.deepEqual(labels(), ['5%']);
+  assert.equal(visible('text')[0].attrs.x, 200);
+
+  dialog._mode = 'AR';
+  dialog._indexGenotype = 'biallelic';
+  dialog._rows = [{id: 1, selected: true, degree: 1, chance: .75, carrierChance: .5, affectedChance: .25}];
+  dialog.highlight();
+  assert.deepEqual(labels(), ['50% / 25%']);
+  assert.equal(overlay._cascade.chanceKey, 'Carrier / Affected');
+  overlay.clearCascadeHighlight();
+  assert.deepEqual(labels(), []);
+});

@@ -1912,6 +1912,7 @@ var CascadeTestingDialog = Class.create({
           row.selected = cb.checked;
           _this._overrides[row.id] = cb.checked;
           renderTable();
+          if (editor.getOverlay().hasCascadeHighlight()) _this.highlight();
         });
 
         var locate = new Element('button', { 'type': 'button', 'class': 'cascade-locate', 'title': translate('Show on chart') }).update(
@@ -2065,18 +2066,24 @@ var CascadeTestingDialog = Class.create({
     if (!this._rows.length) {
       this._computeRows();
     }
-    var colorById = {};
+    var highlights = {};
+    var biallelic = this._isBiallelic();
     var degreesPresent = {};
     this._rows.forEach(function(row) {
       if (row.selected) {
-        colorById[row.id] = DEGREE_COLORS[row.degree] || '#94A3B8';
+        highlights[row.id] = {
+          color: DEGREE_COLORS[row.degree] || '#94A3B8',
+          label: biallelic ? this._formatChance(row.carrierChance) + ' / ' + this._formatChance(row.affectedChance)
+                           : this._formatChance(row.chance)
+        };
         degreesPresent[row.degree] = true;
       }
-    });
+    }, this);
     var legendItems = Object.keys(degreesPresent).sort().map(function(d) {
       return { color: DEGREE_COLORS[d], label: translate(DEGREE_LABELS[d]) };
     });
-    editor.getOverlay().setCascadeHighlight(this._indexId, colorById, legendItems);
+    var chanceKey = biallelic ? translate('Carrier') + ' / ' + translate('Affected') : '';
+    editor.getOverlay().setCascadeHighlight(this._indexId, highlights, legendItems, chanceKey);
   },
 
   _buildTable: function() {

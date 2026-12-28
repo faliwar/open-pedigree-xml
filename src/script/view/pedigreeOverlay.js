@@ -24,7 +24,7 @@ var PedigreeOverlay = Class.create({
   initialize: function() {
     this._elements = [];
     this._showNumbering = false;
-    this._cascade = null;          // { indexId, colorById: {id: color} }
+    this._cascade = null;
     this._search = null;           // { ids, dimOthers, summary }
     this._searchLegend = null;
     this._focusLegend = null;
@@ -72,11 +72,12 @@ var PedigreeOverlay = Class.create({
   /**
    * Highlights the cascade on the chart.
    * @param {Number} indexId
-   * @param {Object} colorById map nodeId -> stroke colour for each highlighted relative
+   * @param {Object} highlights map nodeId -> { color, label } for each selected relative
    * @param {Array} legendItems [{color, label}] shown in the floating legend
+   * @param {String} chanceKey order of the two percentages for a biallelic index
    */
-  setCascadeHighlight: function(indexId, colorById, legendItems) {
-    this._cascade = { indexId: indexId, colorById: colorById || {}, legendItems: legendItems || [] };
+  setCascadeHighlight: function(indexId, highlights, legendItems, chanceKey) {
+    this._cascade = { indexId, highlights, legendItems, chanceKey };
     this._showLegend();
     this.redraw();
   },
@@ -119,13 +120,13 @@ var PedigreeOverlay = Class.create({
    */
   remapCascadeIds: function(map) {
     if (!this._cascade) return;
-    var colorById = {};
-    var old = this._cascade.colorById;
+    var highlights = {};
+    var old = this._cascade.highlights;
     Object.keys(old).forEach(function(id) {
       var mapped = map(id);
-      if (mapped !== null) colorById[mapped] = old[id];
+      if (mapped !== null) highlights[mapped] = old[id];
     });
-    this._cascade.colorById = colorById;
+    this._cascade.highlights = highlights;
     var index = map(this._cascade.indexId);
     if (index === null) {
       this.clearCascadeHighlight();
@@ -551,7 +552,9 @@ var PedigreeOverlay = Class.create({
     var background = editor.getWorkspace && editor.getWorkspace().background;
     var _this = this;
 
-    var drawRing = function(id, color, isIndex) {
+    var drawRing = function(id, highlight) {
+      var isIndex = !highlight;
+      var color = isIndex ? '#7C3AED' : highlight.color;
       var node = editor.getNode(id);
       if (!node || !node.getX || editor.getGraph().isHiddenBranch(id)) {
         return;
@@ -568,14 +571,22 @@ var PedigreeOverlay = Class.create({
         ring.insertAfter(background);
       }
       _this._tag(ring, 'cascade');
+      if (highlight) {
+        // Keep the descent line clear and leave the space below for clinical labels.
+        var hasParents = editor.getGraph().getParentRelationship(id) != null;
+        var y = node.getY() - r - (node.getHistoryUnknown() ? 28 : 17);
+        _this._boxedText(node.getX() + (hasParents ? 12 : 0), y, highlight.label, 'cascade', {
+          'font-size': 18, 'font-weight': 'bold', 'text-anchor': hasParents ? 'start' : 'middle'
+        });
+      }
     };
 
-    for (var id in this._cascade.colorById) {
-      if (this._cascade.colorById.hasOwnProperty(id) && String(id) !== String(this._cascade.indexId)) {
-        drawRing(parseInt(id, 10), this._cascade.colorById[id], false);
+    for (var id in this._cascade.highlights) {
+      if (this._cascade.highlights.hasOwnProperty(id) && String(id) !== String(this._cascade.indexId)) {
+        drawRing(parseInt(id, 10), this._cascade.highlights[id]);
       }
     }
-    drawRing(this._cascade.indexId, '#7C3AED', true);
+    drawRing(this._cascade.indexId);
   },
 
   _showLegend: function() {
@@ -587,6 +598,7 @@ var PedigreeOverlay = Class.create({
     var _this = this;
     var legend = new Element('div', { 'class': 'cascade-chart-legend', 'role': 'status' });
     legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(translate('Cascade testing')));
+    if (this._cascade.chanceKey) legend.insert(new Element('span').update(this._cascade.chanceKey.escapeHTML()));
     var items = [{ color: '#7C3AED', label: translate('Index') }].concat(this._cascade.legendItems);
     items.forEach(function(item) {
       var entry = new Element('span', { 'class': 'cascade-chart-legend-item' });
