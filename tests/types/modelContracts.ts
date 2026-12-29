@@ -81,3 +81,21 @@ risks.probs[2]?.[4];
 // @ts-expect-error A sensitivity is numeric, including when supplied as zero.
 molecularEvidence([], scope, { useTests: true, testSensitivity: '0' });
 void missingAllele;
+
+import { describeKinship, getParentSlots, relationshipName } from 'pedigree/model/kinship';
+import { formatPersonTestsForChart, normalizeDetail, normalizeTest } from 'pedigree/model/clinicalData';
+
+const relative = describeKinship(graph, 1, 2, {});
+if (relative) relationshipName(relative, 'U', 'pt-BR');
+// @ts-expect-error A pair of people may have no biological relationship.
+relationshipName(relative, 'F');
+// @ts-expect-error A biological parent slot can be empty.
+const father: number = getParentSlots(graph, 1).f;
+void father;
+const legacyArray = normalizeTest({ category: 'array', region: '22q11.21', copyNumber: 1 });
+formatPersonTestsForChart([legacyArray], { gender: 'F', sexAtBirth: 'AFAB' });
+// @ts-expect-error Legacy categories are normalized before chart rendering.
+formatPersonTestsForChart([{ testType: 'array' }]);
+// @ts-expect-error Normalized diagnosis field values are strings.
+const numericField: number = normalizeDetail({ fields: [{ name: 'Grade', value: 2 }] }).fields[0].value;
+void numericField;

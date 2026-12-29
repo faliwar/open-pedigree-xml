@@ -1,12 +1,43 @@
 import { translate } from 'pedigree/i18n';
 import { checkChromosomalSexDiscordance } from 'pedigree/model/iscnLookup';
+import type { DiagnosisDetails, DiagnosisKey, GeneticTest, PedigreeGender } from './types';
+
+// Legacy records can carry additional fields and numeric values. Normalization
+// converts them to the same model used by the genetic report parser.
+type LegacyTestField = 'category' | 'karyotype' | 'region' | 'cnvType' | 'size' |
+  'copyNumber' | 'allele1' | 'allele2' | 'motif';
+type TestInput = Partial<Record<keyof GeneticTest | LegacyTestField, unknown>>;
+type DetailInput = Partial<Record<keyof DiagnosisDetails, unknown>>;
+type ChartTest = Partial<GeneticTest>;
+type ChartTests = readonly (ChartTest | null)[] | null | undefined;
+interface ChartOptions {
+  shortProtein?: boolean;
+  summarizeNegativeTests?: boolean;
+  gender?: PedigreeGender;
+  sexAtBirth?: '' | 'AMAB' | 'AFAB' | 'UAAB';
+}
+
+interface ChartEntry {
+  gene: string;
+  text: string;
+}
+interface AlleleEntry extends ChartEntry {
+  groupable: boolean;
+  locus: string;
+  allele: string;
+  tag: string;
+}
+type MolecularEntry = AlleleEntry | (ChartEntry & { groupable: false });
+interface LocusGroup { locus: string; items: AlleleEntry[] }
+type ChartSlot = { grouped: true; group: LocusGroup } | (ChartEntry & { grouped: false });
+type Result = 'positive' | 'negative' | 'vus' | 'declined' | '';
 
 /**
  * Structured clinical data of a person: genetic/cytogenetic test results and diagnosis details.
  *
  *   geneticTests: [{
  *     gene,
- *     testType ('' | 'targeted' | 'karyotype' | 'array' | 'cnv' | 'repeat' | 'southern'),
+ *     testType ('' | 'targeted' | 'cytogenetics' after normalization),
  *     variant  (HGVS c./m., ISCN karyotype, microarray/CNV ISCN or exons, repeat alleles, or Southern fragment),
  *     protein  (HGVS p., banding/resolution, CNV size/method, repeat motif, or Southern probe/enzyme),
  *     zygosity (zygosity code 'het'|'hom'|'hemi'|'compound'|'mosaic', mtDNA heteroplasmy e.g. '65%'|'Homoplasmy',
@@ -25,13 +56,11 @@ import { checkChromosomalSexDiscordance } from 'pedigree/model/iscnLookup';
  */
 
 // Three test categories: Molecular/Sequencing (covers SNVs, single-gene CNVs & repeats in HGVS), Targeted, and Cytogenetics/Microarray (ISCN)
-var TEST_TYPES = [
+var TEST_TYPES: { code: GeneticTest['testType']; label: string; short: string }[] = [
   { code: '',             label: 'Molecular / Gene-level (HGVS)', short: '' },
   { code: 'targeted',     label: 'Targeted (Known familial variant)',               short: 'Targeted' },
   { code: 'cytogenetics', label: 'Cytogenetics / Microarray (ISCN)',                short: 'ISCN' }
 ];
-
-var VALID_TEST_TYPES = ['', 'targeted', 'cytogenetics'];
 
 var CLASSIFICATIONS = [
   { code: 'P',        label: 'Pathogenic',                       short: 'P',        result: 'positive' },
@@ -46,9 +75,11 @@ var CLASSIFICATIONS = [
   { code: 'NEG',      label: 'Negative (no variant found)',      short: '−',        result: 'negative' },
   { code: 'DECLINED', label: 'Declined testing',                 short: 'declined', result: 'declined' },
   { code: '',         label: 'Unknown / pending',                short: '?',        result: '' }
-];
+] as const;
 
-var _TYPE_CLASSIFICATIONS = {
+type Classification = typeof CLASSIFICATIONS[number]['code'];
+type ClassificationOption = { code: Classification; label: string };
+var _TYPE_CLASSIFICATIONS: Record<'seq' | 'cytogenetics', ClassificationOption[]> = {
   seq: [
     { code: 'P',        label: 'Pathogenic' },
     { code: 'LP',       label: 'Likely pathogenic' },
@@ -75,8 +106,8 @@ var _TYPE_CLASSIFICATIONS = {
   ]
 };
 
-var classificationsForTestType = function(testType, currentCode) {
-  var key = (testType === 'cytogenetics' || testType === 'karyotype' || testType === 'array') ? 'cytogenetics' : 'seq';
+var classificationsForTestType = function(testType: string, currentCode?: string) {
+  const key = (testType === 'cytogenetics' || testType === 'karyotype' || testType === 'array') ? 'cytogenetics' : 'seq';
   var list = _TYPE_CLASSIFICATIONS[key].slice(0);
   if (currentCode && !list.some(function(o) { return o.code === currentCode; })) {
     var extra = classificationInfo(currentCode);
@@ -87,7 +118,7 @@ var classificationsForTestType = function(testType, currentCode) {
   return list;
 };
 
-var testTypeInfo = function(code) {
+var testTypeInfo = function(code: unknown) {
   var c = str(code).toLowerCase();
   for (var i = 0; i < TEST_TYPES.length; i++) {
     if (TEST_TYPES[i].code === c) return TEST_TYPES[i];
@@ -118,8 +149,8 @@ var ANCESTRY_OPTIONS = [
   'Southeast Asian'
 ];
 
-var normalizeAncestry = function(list) {
-  var out = [];
+var normalizeAncestry = function(list: unknown): string[] {
+  var out: string[] = [];
   (Array.isArray(list) ? list : (list ? [list] : [])).forEach(function(v) {
     var s = str(v);
     // older files (BOADICEA import) used "Ashkenazi Jews"
@@ -129,7 +160,7 @@ var normalizeAncestry = function(list) {
   return out;
 };
 
-var hasAshkenaziAncestry = function(list) {
+var hasAshkenaziAncestry = function(list: unknown) {
   return normalizeAncestry(list).some(function(a) { return /ashkenazi/i.test(a); });
 };
 
@@ -233,14 +264,14 @@ var DIAGNOSIS_TYPES = [
 var RECEPTOR_VALUES = ['', 'Positive test', 'Negative test', 'Equivocal', 'Not done'];
 var LATERALITY_VALUES = ['', 'Left', 'Right', 'Bilateral'];
 
-var str = function(v) {
+var str = function(v: unknown) {
   return (v === undefined || v === null) ? '' : String(v).trim();
 };
 
 /**
  * Returns true when a test targets the mitochondrial genome (MT-* gene symbol or HGVS m. notation).
  */
-var isMitochondrialTest = function(t) {
+var isMitochondrialTest = function(t: TestInput | null | undefined) {
   if (!t) return false;
   var tt = str(t.testType).toLowerCase();
   if (tt && tt !== 'targeted') return false;
@@ -255,7 +286,7 @@ var isMitochondrialTest = function(t) {
   return false;
 };
 
-var classificationInfo = function(code) {
+var classificationInfo = function(code: unknown) {
   for (var i = 0; i < CLASSIFICATIONS.length; i++) {
     if (CLASSIFICATIONS[i].code === (code || '')) return CLASSIFICATIONS[i];
   }
@@ -263,12 +294,12 @@ var classificationInfo = function(code) {
 };
 
 /** 'positive' | 'negative' | 'vus' | 'declined' | '' */
-var testResult = function(test) {
+var testResult = function(test: ChartTest | null | undefined): Result {
   return classificationInfo(test && test.classification).result;
 };
 
 // Maps retired clinical repeat locus aliases (e.g. SCA3, DRPLA) to their official HGNC gene symbols
-var STR_LOCUS_TO_GENE = {
+var STR_LOCUS_TO_GENE: Record<string, string> = {
   SCA1: 'ATXN1',
   SCA2: 'ATXN2',
   SCA3: 'ATXN3',
@@ -284,7 +315,7 @@ var STR_LOCUS_TO_GENE = {
   DRPLA: 'ATN1'
 };
 
-var _normGeneSymbol = function(g) {
+var _normGeneSymbol = function(g: unknown) {
   var s = str(g).toUpperCase();
   if (STR_LOCUS_TO_GENE[s]) return STR_LOCUS_TO_GENE[s];
   return s.replace(/^C(\d+)ORF/, 'C$1orf');
@@ -294,7 +325,7 @@ var _normGeneSymbol = function(g) {
  * Splits a transcript-prefixed HGVS string (e.g. "NM_000492.4:c.1521_1523del" or
  * "ENST00000003084.11:c.1521_1523del") into { transcript, variant }.
  */
-var splitTranscriptVariant = function(raw) {
+var splitTranscriptVariant = function(raw: unknown) {
   var v = str(raw);
   var m = v.match(/^((?:NM|NR|XM|XR|NC|NG|ENST|ENSP|LRG)[A-Za-z0-9_.]*):([cmgnpr]\..+)$/i);
   if (m) {
@@ -303,12 +334,12 @@ var splitTranscriptVariant = function(raw) {
   return { transcript: '', variant: v };
 };
 
-var normalizeTest = function(t) {
+var normalizeTest = function(t?: TestInput | null): GeneticTest {
   t = t || {};
   var rawType = str(t.testType || t.category).toLowerCase();
   var isCyto = (rawType === 'cytogenetics' || rawType === 'karyotype' || rawType === 'array' ||
     rawType === 'cma' || rawType === 'microarray' || rawType === 'iscn' || !!str(t.karyotype));
-  var testType = isCyto ? 'cytogenetics' : (rawType === 'targeted' ? 'targeted' : '');
+  var testType: GeneticTest['testType'] = isCyto ? 'cytogenetics' : (rawType === 'targeted' ? 'targeted' : '');
 
   var gene = isCyto ? '' : _normGeneSymbol(t.gene);
   var variant = str(t.variant);
@@ -345,7 +376,7 @@ var normalizeTest = function(t) {
     if (!protein && str(t.motif)) protein = str(t.motif).toUpperCase();
   }
 
-  var out = {
+  var out: GeneticTest = {
     gene: gene,
     transcript: transcript,
     variant: variant,
@@ -363,7 +394,7 @@ var normalizeTest = function(t) {
   return out;
 };
 
-var isNonEmptyTest = function(t) {
+var isNonEmptyTest = function(t: TestInput | null | undefined) {
   if (!t) return false;
   var tt = str(t.testType).toLowerCase();
   if (tt === 'cytogenetics') {
@@ -372,36 +403,38 @@ var isNonEmptyTest = function(t) {
   return !!(str(t.gene) || (isMitochondrialTest(t) && str(t.variant)));
 };
 
-var normalizeTests = function(tests) {
+var normalizeTests = function(tests: unknown): GeneticTest[] {
   if (!Array.isArray(tests)) return [];
   return tests.map(normalizeTest).filter(isNonEmptyTest);
 };
 
-var normalizeDetail = function(d) {
-  d = d || {};
-  var out = {
+var normalizeDetail = function(input?: DetailInput | null): DiagnosisDetails {
+  const d = input || {};
+  var out: DiagnosisDetails = {
     type: str(d.type),
     onset: str(d.onset),
     atdiag: str(d.atdiag),
     note: str(d.note),
     fields: (Array.isArray(d.fields) ? d.fields : [])
-      .map(function(f) { return { name: str(f && f.name), value: str(f && f.value) }; })
+      .map(function(f: { name?: unknown; value?: unknown } | null) {
+        return { name: str(f && f.name), value: str(f && f.value) };
+      })
       .filter(function(f) { return f.name !== ''; })
   };
-  ['code', 'shortTitle', 'status', 'ontologyLabel', 'omim'].forEach(function(k) {
+  (['code', 'shortTitle', 'status', 'ontologyLabel', 'omim'] as const).forEach(function(k) {
     if (str(d[k]) !== '') out[k] = str(d[k]);
   });
   return out;
 };
 
-var isEmptyDetail = function(d) {
+var isEmptyDetail = function(d: Partial<DiagnosisDetails> | null | undefined) {
   return !d || (!d.type && !d.onset && !d.atdiag && !d.note && !d.code && !d.shortTitle && !d.status && !d.ontologyLabel && !d.omim &&
     !(d.fields || []).some(function(f) { return f.value !== ''; }));
 };
 
 /** Normalized copy without empty entries */
-var normalizeDetails = function(details) {
-  var out = {};
+var normalizeDetails = function(details: Record<DiagnosisKey, DetailInput | null> | null | undefined) {
+  var out: Record<DiagnosisKey, DiagnosisDetails> = {};
   if (!details || typeof details !== 'object') return out;
   Object.keys(details).forEach(function(name) {
     var d = normalizeDetail(details[name]);
@@ -410,19 +443,19 @@ var normalizeDetails = function(details) {
   return out;
 };
 
-var clone = function(obj) {
+var clone = function<T>(obj: T): T {
   return JSON.parse(JSON.stringify(obj));
 };
 
 // "51", "51y", "51 yrs" -> "51 yrs" (Invitae style); other text is kept as typed
-var toInvitaeAge = function(value) {
+var toInvitaeAge = function(value: unknown) {
   var v = str(value);
   var m = v.match(/^(\d{1,3})\s*(y|yr|yrs|years?|a|anos?)?$/i);
   return m ? m[1] + ' yrs' : v;
 };
 
 // "51 yrs" -> "51y" for compact chart labels
-var compactAge = function(value) {
+var compactAge = function(value: unknown) {
   var v = str(value);
   var m = v.match(/^(\d{1,3})\s*(y|yr|yrs|years?|a|anos?)?$/i);
   return m ? m[1] + 'y' : v;
@@ -430,7 +463,7 @@ var compactAge = function(value) {
 
 var CANCER_PATTERN = /c[aâ]ncer|carcinoma|\bca\b|\bdcis\b|\blcis\b|tumou?r|neoplas|sarcoma|osteossarcoma|rabdomiossarcoma|lymphoma|linfoma|leuka?emia|leucemia|melanoma|glioma|blastoma|myeloma|mieloma|adenoma|mesothelioma|pheochromocytoma|feocromocitoma|paraganglioma|schwannoma|meningioma|seminoma|teratoma/i;
 
-var isCancer = function(name) {
+var isCancer = function(name: unknown) {
   return CANCER_PATTERN.test(str(name));
 };
 
@@ -440,10 +473,10 @@ var isCancer = function(name) {
  * @param {Array} items
  * @return {{ disorders: Array, cancers: Array }}
  */
-var partitionDisordersByCancer = function(items) {
-  var disorders = [];
-  var cancers = [];
-  (Array.isArray(items) ? items : []).forEach(function(item) {
+var partitionDisordersByCancer = function<T extends string | { name: string }>(items: readonly T[] | null | undefined) {
+  var disorders: T[] = [];
+  var cancers: T[] = [];
+  (Array.isArray(items) ? items : []).forEach(function(item: T) {
     var name = (item && typeof item === 'object') ? item.name : item;
     if (isCancer(name)) {
       cancers.push(item);
@@ -459,10 +492,10 @@ var partitionDisordersByCancer = function(items) {
  * Invitae/Progeny files ("Breast" holds the laterality).
  * @return [{name, options?}]
  */
-var suggestedFields = function(name) {
+var suggestedFields = function(name: unknown) {
   var n = str(name);
   if (!isCancer(n)) return [];
-  var fields = [];
+  var fields: { name: string; options?: string[] }[] = [];
   if (/breast|mama/i.test(n)) {
     fields.push({ name: 'Breast', options: LATERALITY_VALUES });
     fields.push({ name: CONTRALATERAL_FIELD });
@@ -479,13 +512,13 @@ var suggestedFields = function(name) {
 };
 
 // Compacts verbose ISCN microarray strings for chart labels: "arr[GRCh38] 22q11.21(18912231_21465672)x1" -> "arr 22q11.21x1"
-var _compactArrayIscn = function(v) {
+var _compactArrayIscn = function(v: unknown) {
   var s = str(v);
   if (!s) return '';
   return s.replace(/^arr\[[^\]]+\]\s*/i, 'arr ').replace(/\(\s*[\d_,]+\s*\)/g, '').replace(/\s+/g, ' ').trim();
 };
 
-var AA3_TO_1 = {
+var AA3_TO_1: Record<string, string> = {
   Ala: 'A', Arg: 'R', Asn: 'N', Asp: 'D', Cys: 'C',
   Gln: 'Q', Glu: 'E', Gly: 'G', His: 'H', Ile: 'I',
   Leu: 'L', Lys: 'K', Met: 'M', Phe: 'F', Pro: 'P',
@@ -493,7 +526,7 @@ var AA3_TO_1 = {
   Sec: 'U', Pyl: 'O', Asx: 'B', Glx: 'Z', Xaa: 'X'
 };
 
-var _singleShortProtein = function(raw) {
+var _singleShortProtein = function(raw: unknown) {
   var s = str(raw).replace(/^p\.\s*/i, '').trim();
   if (!s) return '';
   if (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') {
@@ -520,7 +553,7 @@ var _singleShortProtein = function(raw) {
  * "p.Glu23ValfsTer17") into compact 1-letter protein notation ("W402X", "C61G", "F508del", "E23Vfs*17").
  * Returns '' if the string is not a recognizable protein change (e.g. repeat motifs "CAG" or "tRNA-Leu").
  */
-var toShortProtein = function(proteinStr) {
+var toShortProtein = function(proteinStr: unknown) {
   var s = str(proteinStr);
   if (!s) return '';
   if (s.indexOf('/') !== -1) {
@@ -537,7 +570,7 @@ var toShortProtein = function(proteinStr) {
  *   "60/35", "60 / 35", "30 / >200", "(CAG) 60/35", "60/35 CAG", "c.276CAG[60];[35]" -> "60/35"
  * Returns '' for non-count HGVS strings (such as "c.52CAG" or "c.181T>G").
  */
-var extractStrAlleles = function(variant) {
+var extractStrAlleles = function(variant: unknown) {
   var s = str(variant);
   if (!s) return '';
   var pair = /^(?:\(?[ACGTN]{2,8}\)?\s*)?([><≥≤~]?\s*\d{1,4})\s*\/\s*(?:\(?[ACGTN]{2,8}\)?\s*)?([><≥≤~]?\s*\d{1,4})(?:\s*\(?[ACGTN]{2,8}\)?|\s*(?:repeats?|rep\.?|repeti[cç][oõ]es))?$/i.exec(s);
@@ -556,10 +589,10 @@ var extractStrAlleles = function(variant) {
 };
 
 // Internal helper for molecular/STR allele formatting used by both testLabel and formatPersonTestsForChart
-var _molecularChartDescriptor = function(test, options) {
+var _molecularChartDescriptor = function(test: ChartTest, options?: ChartOptions): MolecularEntry {
   var shortProtein = !!(options && options.shortProtein);
   var info = classificationInfo(test.classification);
-  var shortTag = info.code === 'DECLINED' ? translate(info.short) : info.short;
+  var shortTag: string = info.code === 'DECLINED' ? translate(info.short) : info.short;
   var gene = _normGeneSymbol(test.gene);
   var variant = str(test.variant);
   var secondary = str(test.protein);
@@ -602,7 +635,7 @@ var _molecularChartDescriptor = function(test, options) {
   }
 
   if (!gene || !allele) {
-    var rawParts = [];
+    var rawParts: string[] = [];
     if (gene) rawParts.push(gene);
     if (allele) rawParts.push(allele);
     if (shortTag) rawParts.push(shortTag);
@@ -626,11 +659,11 @@ var _molecularChartDescriptor = function(test, options) {
  *   array/cnv: "arr 22q11.21x1 P", "CMA −", "DMD del ex45-50 P"
  *   repeat:    "ATXN3 60/35", "FMR1 29/85 premut", "HTT 18/44"
  */
-var testLabel = function(test, options) {
+var testLabel = function(test: ChartTest | null | undefined, options?: ChartOptions): string {
   test = test || {};
   var tt = str(test.testType).toLowerCase();
   var info = classificationInfo(test.classification);
-  var shortTag = info.code === 'DECLINED' ? translate(info.short) : info.short;
+  var shortTag: string = info.code === 'DECLINED' ? translate(info.short) : info.short;
   var variant = str(test.variant);
   var secondary = str(test.protein);
 
@@ -658,16 +691,18 @@ var testLabel = function(test, options) {
  * Formats all genetic tests of one person as structured `{ gene, text }` entries so the chart
  * renderer can italicize `gene` (HGNC convention) while keeping variants/ISCN/classifications upright.
  */
-var formatPersonTestEntriesForChart = function(tests, options) {
+var formatPersonTestEntriesForChart = function(tests: ChartTests, options?: ChartOptions): ChartEntry[] {
   if (!Array.isArray(tests) || !tests.length) return [];
-  var slots = [];
-  var groupsByLocus = {};
+  var slots: ChartSlot[] = [];
+  var groupsByLocus: Record<string, LocusGroup> = {};
   var summarizedCount = 0;
 
   if (options && options.summarizeNegativeTests) {
-    var remaining = tests.filter(function(t) {
+    var remaining = tests.filter(function(t: ChartTest | null) {
       return !t || t.classification !== 'NEG' ||
-        (t.testType === 'cytogenetics' && checkChromosomalSexDiscordance(t.variant, options.gender, options.sexAtBirth));
+        (t.testType === 'cytogenetics' && checkChromosomalSexDiscordance(
+          t.variant ?? '', options.gender ?? 'U', options.sexAtBirth ?? ''
+        ));
     });
     if (tests.length - remaining.length > 1) {
       summarizedCount = tests.length - remaining.length;
@@ -675,7 +710,7 @@ var formatPersonTestEntriesForChart = function(tests, options) {
     }
   }
 
-  tests.forEach(function(t) {
+  tests.forEach(function(t: ChartTest | null) {
     t = t || {};
     var tt = str(t.testType).toLowerCase();
     if (tt === 'cytogenetics') {
@@ -689,7 +724,7 @@ var formatPersonTestEntriesForChart = function(tests, options) {
     }
     var key = desc.locus.toUpperCase();
     if (!groupsByLocus[key]) {
-      var group = { locus: desc.locus, items: [] };
+      var group: LocusGroup = { locus: desc.locus, items: [] };
       groupsByLocus[key] = group;
       slots.push({ grouped: true, group: group });
     }
@@ -724,12 +759,12 @@ var formatPersonTestEntriesForChart = function(tests, options) {
  * same gene onto a single line as "GENE variant1 / variant2" (e.g. "CFTR c.1521_1523del / c.1624G>T P"
  * or "IDUA W402X / Q70X P" when options.shortProtein is enabled).
  */
-var formatPersonTestsForChart = function(tests, options) {
+var formatPersonTestsForChart = function(tests: ChartTests, options?: ChartOptions): string[] {
   return formatPersonTestEntriesForChart(tests, options).map(function(e) { return e.text; });
 };
 
 // Invitae/Progeny test value: 0 unknown, 1 positive, 2 negative, 3 declined testing
-var toInvitaeValue = function(test) {
+var toInvitaeValue = function(test: ChartTest): string {
   var r = testResult(test);
   if (r === 'positive') return '1';
   if (r === 'negative') return '2';
@@ -740,7 +775,7 @@ var toInvitaeValue = function(test) {
   return '0'; // unknown, pending, or VUS/INT (no Progeny code; kept in the classification attribute)
 };
 
-var fromInvitaeValue = function(value) {
+var fromInvitaeValue = function(value: unknown) {
   switch (str(value)) {
     case '1': return 'POS';
     case '2': return 'NEG';
@@ -751,7 +786,7 @@ var fromInvitaeValue = function(value) {
 
 // Whether the classification must be written as an extra attribute because the Progeny value
 // alone does not say it (P vs LP vs BAL vs PRE, LB vs B, and VUS/INT, which Progeny stores as unknown)
-var needsClassificationAttribute = function(test) {
+var needsClassificationAttribute = function(test: Pick<GeneticTest, 'classification'>) {
   return ['P', 'LP', 'BAL', 'PRE', 'INT', 'LB', 'B', 'VUS'].indexOf(test.classification) !== -1;
 };
 

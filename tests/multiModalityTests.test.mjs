@@ -137,7 +137,7 @@ const {
   formatPersonTestEntriesForChart,
   classificationsForTestType,
   isMitochondrialTest
-} = await import('../src/script/model/clinicalData.js');
+} = await import('../src/script/model/clinicalData.ts');
 const { parseGeneticText } = await import('../src/script/model/geneticTextParser.ts');
 const { default: PedigreeImport } = await import('../src/script/model/import.js');
 const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
@@ -426,4 +426,16 @@ test('chart can summarize multiple negative tests while keeping findings and dis
   assert.deepEqual(tests, before);
   assert.deepEqual(formatPersonTestsForChart(tests.slice(2, 3), options), ['MECP2 −']);
   assert.deepEqual(formatPersonTestsForChart(tests.slice(0, 3)), ['arr(1-22,X)x2 −', '46,XX', 'MECP2 −']);
+});
+
+test('partial cytogenetic records keep the negative summary and respect recorded sex at birth', () => {
+  const tests = [
+    { testType: 'cytogenetics', classification: 'NEG' },
+    { testType: 'cytogenetics', classification: 'NEG', variant: '46,XY' },
+    { gene: 'CFTR', classification: 'NEG' }
+  ];
+  const options = { summarizeNegativeTests: true };
+  assert.deepEqual(formatPersonTestsForChart(tests, options), ['3 normal/negative tests']);
+  assert.deepEqual(formatPersonTestsForChart(tests, { ...options, sexAtBirth: 'AFAB' }),
+    ['46,XY', '2 normal/negative tests']);
 });

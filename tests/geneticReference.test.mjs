@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { P, makeGraph, close } from './helpers.mjs';
-import { describeKinship, makeInbreeding } from '../src/script/model/kinship.js';
+import { describeKinship, makeInbreeding } from '../src/script/model/kinship.ts';
 import { computeVariantRisks } from '../src/script/model/inheritance.ts';
 
 // Two founders, full siblings 3/4, their children 5/6, then multiple

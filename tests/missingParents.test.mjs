@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGraph, P, carrier, close } from './helpers.mjs';
-import { findBloodRelatives, withMissingParents } from '../src/script/model/kinship.js';
+import { findBloodRelatives, withMissingParents } from '../src/script/model/kinship.ts';
 import { computeVariantRisks } from '../src/script/model/inheritance.ts';
 
 // 1 = father (drawn), no mother drawn; 2, 3 = his children in one sibship; 4 = child of 2

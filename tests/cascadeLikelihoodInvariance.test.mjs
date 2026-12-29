@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeGraph, P, close, carrier } from './helpers.mjs';
 import { dialog, A, B, C, negative, childPed } from './cascadeMolecularFixture.mjs';
 import { computeVariantRisks } from '../src/script/model/inheritance.ts';
-import { makeInbreeding } from '../src/script/model/kinship.js';
+import { makeInbreeding } from '../src/script/model/kinship.ts';
 
 test('affected and unaffected likelihoods are complementary at the same observed age', () => {
   for (const [mode, genotype, sex] of [['AD','het','F'],['AR','biallelic','F'],['XLR','het','M'],['XLD','het','F'],['MT','het','F'],['YL','het','M']]) {

@@ -18,7 +18,68 @@
  * twins are treated as one genome.
  */
 
-var isRealPerson = function(graph, id) {
+import type { PedigreeGender, PersonId, RelationshipId, RelationshipProperties } from './types';
+
+export interface KinshipProperties {
+  sexAtBirth?: string;
+  artLinks?: readonly (string | number)[];
+  artRole?: string;
+  artKey?: string | number | null;
+  monozygotic?: boolean;
+  twinGroup?: number | string | null;
+  artLink?: boolean;
+}
+
+// Ancestry suggestions also work with partial views of the pedigree.
+export interface ParentGraph {
+  isPerson(id: PersonId): boolean;
+  isPlaceholder(id: PersonId): boolean;
+  isVirtualDummyChild(id: PersonId): boolean;
+  isVirtualParent(id: PersonId): boolean;
+  getGender?(id: PersonId): PedigreeGender;
+  getProperties?(id: PersonId): KinshipProperties | null | undefined;
+  getMaxNodeId?(): number;
+  isAdopted?(id: PersonId): boolean;
+  DG?: { GG: { getParents(id: PersonId): readonly PersonId[] | null } };
+}
+
+export interface KinshipGraph extends ParentGraph {
+  getMaxNodeId(): number;
+  getGender(id: PersonId): PedigreeGender;
+  isAdopted(id: PersonId): boolean;
+  isVirtualPerson?(id: PersonId): boolean;
+  getParentRelationship?(id: PersonId): RelationshipId | string | null;
+  DG: { GG: { getParents(id: PersonId): PersonId[] } };
+}
+
+export type ParentSlot = 'f' | 'm';
+export type ParentSlots = Record<ParentSlot, PersonId | null>;
+
+export interface Kinship {
+  up: number;
+  down: number;
+  full: boolean;
+  degree: number;
+  r: number;
+  side: '' | 'paternal' | 'maternal' | 'both';
+}
+
+type BloodRelative = Kinship & { id: PersonId };
+type PathCounts = Record<string, number>;
+type AncestorMap = Record<string, PathCounts>;
+interface AncestorCache {
+  [id: PersonId]: AncestorMap;
+  __inbreeding?: ReturnType<typeof makeInbreeding>;
+}
+
+declare const editor: {
+  getNode?(id: RelationshipId): {
+    isArtLink?(): boolean;
+    getConsanguinity?(): RelationshipProperties['consangr'];
+  } | null;
+};
+
+var isRealPerson = function(graph: ParentGraph, id: PersonId): boolean {
   try {
     return graph.isPerson(id) && !graph.isPlaceholder(id) && !graph.isVirtualDummyChild(id) && !graph.isVirtualParent(id);
   } catch (e) {
@@ -31,13 +92,13 @@ var isRealPerson = function(graph, id) {
  * birth (AMAB / AFAB / UAAB, Bennett et al. 2022) is recorded, it determines the sex chromosomes
  * and gametes; otherwise the symbol's gender is used.
  */
-var getGeneticSex = function(graph, id) {
+var getGeneticSex = function(graph: ParentGraph, id: PersonId): PedigreeGender {
   try {
     var props = (graph.getProperties && graph.getProperties(id)) || {};
     if (props.sexAtBirth === 'AMAB') return 'M';
     if (props.sexAtBirth === 'AFAB') return 'F';
     if (props.sexAtBirth === 'UAAB') return 'U';
-    return graph.getGender(id) || 'U';
+    return graph.getGender?.(id) || 'U';
   } catch (e) {
     return 'U';
   }
@@ -50,8 +111,8 @@ var getGeneticSex = function(graph, id) {
  * gestational carrier) does not contribute gametes and is not a biological parent. Adopted
  * persons have no biological parents here.
  */
-var getParentSlots = function(graph, id) {
-  var slots = { f: null, m: null };
+var getParentSlots = function(graph: ParentGraph, id: PersonId): ParentSlots {
+  var slots: ParentSlots = { f: null, m: null };
   try {
     if (graph.isAdopted && graph.isAdopted(id)) {
       return slots;
@@ -75,13 +136,13 @@ var getParentSlots = function(graph, id) {
     }
   }
 
-  var parents = [];
+  var parents: readonly PersonId[] = [];
   try {
-    parents = graph.DG.GG.getParents(id) || [];
+    parents = graph.DG?.GG.getParents(id) || [];
   } catch (e) {
     parents = [];
   }
-  var unknown = [];
+  var unknown: PersonId[] = [];
   parents.forEach(function(p) {
     if (p === slots.f || p === slots.m) return;
     var g = getGeneticSex(graph, p);
@@ -98,7 +159,7 @@ var getParentSlots = function(graph, id) {
   return slots;
 };
 
-var getBiologicalParents = function(graph, id) {
+var getBiologicalParents = function(graph: ParentGraph, id: PersonId): PersonId[] {
   var slots = getParentSlots(graph, id);
   var out = [];
   if (slots.f !== null) out.push(slots.f);
@@ -115,14 +176,14 @@ var getBiologicalParents = function(graph, id) {
  * of a single missing parent is the opposite of the drawn one. Returns the graph itself when there
  * is nothing to add.
  */
-var withMissingParents = function(graph) {
+var withMissingParents = function(graph: KinshipGraph): KinshipGraph {
   if (graph.isVirtualPerson) return graph; // already a view
-  var extra = {};   // child id -> [virtual parent ids]
-  var virtual = {}; // virtual id -> sex
-  var maxId, count = 0;
+  var extra: Record<PersonId, PersonId[]> = {};   // child id -> [virtual parent ids]
+  var virtual: Record<PersonId, PedigreeGender> = {}; // virtual id -> sex
+  var maxId: number, count = 0;
   try {
     maxId = graph.getMaxNodeId();
-    var sibships = {};
+    var sibships: Record<string, PersonId[]> = {};
     for (var id = 0; id <= maxId; id++) {
       if (!isRealPerson(graph, id) || (graph.isAdopted && graph.isAdopted(id)) || !graph.getParentRelationship) continue;
       var rel = graph.getParentRelationship(id);
@@ -134,7 +195,7 @@ var withMissingParents = function(graph) {
       if (children.length < 2) return;
       var known = (graph.DG.GG.getParents(children[0]) || []).filter(function(p) { return isRealPerson(graph, p); });
       if (known.length >= 2) return;
-      var sexes = ['M', 'F'];
+      var sexes: PedigreeGender[] = ['M', 'F'];
       if (known.length === 1) {
         var g = getGeneticSex(graph, known[0]);
         sexes = [g === 'M' ? 'F' : (g === 'F' ? 'M' : 'U')];
@@ -150,7 +211,7 @@ var withMissingParents = function(graph) {
     return graph;
   }
   if (!count) return graph;
-  var isVirtual = function(v) { return virtual.hasOwnProperty(v); };
+  var isVirtual = function(v: PersonId) { return virtual.hasOwnProperty(v); };
   return {
     isVirtualPerson: isVirtual,
     isPerson: function(v) { return isVirtual(v) || graph.isPerson(v); },
@@ -160,7 +221,7 @@ var withMissingParents = function(graph) {
     isAdopted: function(v) { return !isVirtual(v) && !!(graph.isAdopted && graph.isAdopted(v)); },
     getGender: function(v) { return isVirtual(v) ? virtual[v] : graph.getGender(v); },
     getProperties: function(v) { return isVirtual(v) ? {} : (graph.getProperties ? graph.getProperties(v) : {}); },
-    getParentRelationship: function(v) { return isVirtual(v) ? null : graph.getParentRelationship(v); },
+    getParentRelationship: function(v) { return isVirtual(v) ? null : graph.getParentRelationship?.(v) ?? null; },
     getMaxNodeId: function() { return maxId + count; },
     DG: { GG: { getParents: function(v) {
       if (isVirtual(v)) return [];
@@ -175,24 +236,25 @@ var withMissingParents = function(graph) {
  * that genetic calculations treat identical twins as the same genome. Other persons map to
  * themselves.
  */
-var makeTwinCanon = function(graph) {
-  var rep = {};
+var makeTwinCanon = function(graph: KinshipGraph) {
+  var rep: Record<string, PersonId> = {};
   try {
-    var groups = {};
+    var groups: Record<string, PersonId> = {};
     var maxId = graph.getMaxNodeId();
     for (var id = 0; id <= maxId; id++) {
       if (!isRealPerson(graph, id) || !graph.getProperties) continue;
       var props = graph.getProperties(id) || {};
       if (!props.monozygotic || props.twinGroup === undefined || props.twinGroup === null) continue;
+      if (!graph.getParentRelationship) break;
       var key = graph.getParentRelationship(id) + ':' + props.twinGroup;
-      groups[key] = groups.hasOwnProperty(key) ? Math.min(groups[key], id) : id;
-      rep[id] = key;
+      // IDs are visited in ascending order, so the first twin is the representative.
+      if (!groups.hasOwnProperty(key)) groups[key] = id;
+      rep[id] = groups[key];
     }
-    Object.keys(rep).forEach(function(id) { rep[id] = groups[rep[id]]; });
   } catch (e) {
     rep = {};
   }
-  return function(id) {
+  return function(id: PersonId | string): PersonId {
     return rep.hasOwnProperty(id) ? rep[id] : (typeof id === 'string' ? parseInt(id, 10) : id);
   };
 };
@@ -200,11 +262,11 @@ var makeTwinCanon = function(graph) {
 /**
  * Returns { ancestorId: { distance: numberOfPaths } }, including the person itself at distance 0.
  */
-var buildAncestorMap = function(graph, id, cache) {
+var buildAncestorMap = function(graph: KinshipGraph, id: PersonId, cache: AncestorCache): AncestorMap {
   if (cache[id]) {
     return cache[id];
   }
-  var result = {};
+  var result: AncestorMap = {};
   result[id] = { 0: 1 };
   cache[id] = result; // guards against (invalid) cycles
   getBiologicalParents(graph, id).forEach(function(parent) {
@@ -220,14 +282,14 @@ var buildAncestorMap = function(graph, id, cache) {
   return result;
 };
 
-var minDistance = function(distMap) {
+var minDistance = function(distMap: PathCounts) {
   return Math.min.apply(null, Object.keys(distMap).map(function(d) { return parseInt(d, 10); }));
 };
 
 /**
  * Persons at exactly `dist` generations above the owner of `ancMap` whose parents include `ancestor`.
  */
-var childrenOfAncestorOnPath = function(graph, ancMap, ancestor, dist) {
+var childrenOfAncestorOnPath = function(graph: KinshipGraph, ancMap: AncestorMap, ancestor: string, dist: number) {
   return Object.keys(ancMap).filter(function(id) {
     return ancMap[id].hasOwnProperty(dist) &&
       getBiologicalParents(graph, parseInt(id, 10)).map(String).indexOf(String(ancestor)) !== -1;
@@ -237,7 +299,7 @@ var childrenOfAncestorOnPath = function(graph, ancMap, ancestor, dist) {
 /**
  * Describes how `relativeId` is related to `indexId`, or returns null when they are not blood relatives.
  */
-var describeKinship = function(graph, indexId, relativeId, cache) {
+var describeKinship = function(graph: KinshipGraph, indexId: PersonId, relativeId: PersonId, cache: AncestorCache): Kinship | null {
   var indexAnc = buildAncestorMap(graph, indexId, cache);
   var relAnc = buildAncestorMap(graph, relativeId, cache);
 
@@ -252,7 +314,7 @@ var describeKinship = function(graph, indexId, relativeId, cache) {
       if (d === c) {
         return false;
       }
-      var dAnc = cache[d] || buildAncestorMap(graph, parseInt(d, 10), cache);
+      var dAnc = cache[Number(d)] || buildAncestorMap(graph, parseInt(d, 10), cache);
       return dAnc.hasOwnProperty(c);
     });
   });
@@ -265,14 +327,15 @@ var describeKinship = function(graph, indexId, relativeId, cache) {
   var inb = cache.__inbreeding;
   var fi = inb.inbreeding(indexId), fr = inb.inbreeding(relativeId);
   var r = 2 * inb.kinship(indexId, relativeId) / Math.sqrt((1 + fi) * (1 + fr));
-  var best = null; // closest common ancestor: { ancestor, up, down }
-  nearest.forEach(function(c) {
+  var best: { ancestor: string; up: number; down: number } | null = null;
+  for (const c of nearest) {
     var up = minDistance(indexAnc[c]);
     var down = minDistance(relAnc[c]);
     if (!best || up + down < best.up + best.down) {
       best = { ancestor: c, up: up, down: down };
     }
-  });
+  }
+  if (!best) return null;
 
   var up = best.up;
   var down = best.down;
@@ -282,7 +345,7 @@ var describeKinship = function(graph, indexId, relativeId, cache) {
   // (e.g. full siblings; half-siblings or donor-conceived siblings who share only one parent are "half").
   var full = true;
   if (!lineal) {
-    var sameParents = function(a, b) {
+    var sameParents = function(a: string, b: string) {
       var pa = getBiologicalParents(graph, parseInt(a, 10));
       var pb = getBiologicalParents(graph, parseInt(b, 10));
       return pa.length === 2 && pb.length === 2 &&
@@ -299,11 +362,11 @@ var describeKinship = function(graph, indexId, relativeId, cache) {
 
   // Paternal / maternal side, from the index's biological parent slot on the path to the common ancestor
   // (with consanguineous parents a relative can be on both sides)
-  var side = '';
+  var side: Kinship['side'] = '';
   if (up >= 2) {
-    var sides = {};
+    var sides: { paternal?: boolean; maternal?: boolean } = {};
     var indexSlots = getParentSlots(graph, indexId);
-    [['f', 'paternal'], ['m', 'maternal']].forEach(function(pair) {
+    ([['f', 'paternal'], ['m', 'maternal']] as const).forEach(function(pair) {
       var parent = indexSlots[pair[0]];
       if (parent === null) return;
       var pAnc = buildAncestorMap(graph, parent, cache);
@@ -320,11 +383,11 @@ var describeKinship = function(graph, indexId, relativeId, cache) {
 // ---------------------------------------------------------------------------------------------
 // Relationship names
 
-var pick = function(sex, male, female, unknown) {
+var pick = function(sex: PedigreeGender, male: string, female: string, unknown: string) {
   return sex === 'M' ? male : (sex === 'F' ? female : unknown);
 };
 
-var greats = function(n, word) {
+var greats = function(n: number, word: string) {
   // n = number of "great-" prefixes
   var prefix = '';
   for (var i = 0; i < n; i++) {
@@ -333,7 +396,7 @@ var greats = function(n, word) {
   return prefix + word;
 };
 
-var nameEnglish = function(k, sex) {
+var nameEnglish = function(k: Kinship, sex: PedigreeGender) {
   var u = k.up, v = k.down, half = !k.full ? 'half-' : '';
   if (u === 0) {
     if (v === 1) return pick(sex, 'Son', 'Daughter', 'Child');
@@ -362,10 +425,10 @@ var nameEnglish = function(k, sex) {
   return name;
 };
 
-var namePortuguese = function(k, sex) {
+var namePortuguese = function(k: Kinship, sex: PedigreeGender) {
   var u = k.up, v = k.down;
   var half = !k.full;
-  var meio = function(m, f, x) {
+  var meio = function(m: string, f: string, x: string) {
     if (!half) return pick(sex, m, f, x);
     return pick(sex, 'meio-' + m, 'meia-' + f, 'meio(a)-' + x);
   };
@@ -392,11 +455,11 @@ var namePortuguese = function(k, sex) {
   return 'Parente';
 };
 
-var capitalize = function(s) {
+var capitalize = function(s: string) {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 };
 
-var relationshipName = function(kinship, sex, lang) {
+var relationshipName = function(kinship: Kinship, sex: PedigreeGender, lang?: string) {
   var pt = (lang === 'pt-BR');
   var name = pt ? namePortuguese(kinship, sex) : nameEnglish(kinship, sex);
   if (kinship.side === 'both') {
@@ -416,9 +479,9 @@ var relationshipName = function(kinship, sex, lang) {
  *
  * @return {Array} [{ id, up, down, full, degree, r, side }]
  */
-var findBloodRelatives = function(graph, indexId, maxDegree) {
-  var cache = {};
-  var result = [];
+var findBloodRelatives = function(graph: KinshipGraph, indexId: PersonId, maxDegree: number): BloodRelative[] {
+  var cache: AncestorCache = {};
+  var result: BloodRelative[] = [];
   var maxId = graph.getMaxNodeId();
   // parents who are not drawn still make the children of one sibship full siblings
   var view = withMissingParents(graph);
@@ -428,8 +491,7 @@ var findBloodRelatives = function(graph, indexId, maxDegree) {
     }
     var k = describeKinship(view, indexId, id, cache);
     if (k && k.degree >= 1 && k.degree <= maxDegree) {
-      k.id = id;
-      result.push(k);
+      result.push({ ...k, id });
     }
   }
   result.sort(function(a, b) { return (a.degree - b.degree) || (b.r - a.r) || (a.id - b.id); });
@@ -451,16 +513,18 @@ var findBloodRelatives = function(graph, indexId, maxDegree) {
  * partner 2); the coefficient of relationship of the couple is r = 2 phi (when the partners are
  * not inbred themselves).
  */
-var makeInbreeding = function(graph) {
-  var ancCache = {}, phiMemo = {}, fMemo = {};
+var makeInbreeding = function(graph: KinshipGraph) {
+  var ancCache: AncestorCache = {};
+  var phiMemo: Record<string, number> = {};
+  var fMemo: Record<PersonId, number> = {};
   var canon = makeTwinCanon(graph);
   // is a (as a genome) an ancestor of b?
-  var isAncestor = function(a, b) {
+  var isAncestor = function(a: PersonId, b: PersonId) {
     if (canon(a) === canon(b)) return false;
     var anc = buildAncestorMap(graph, b, ancCache);
     return Object.keys(anc).some(function(k) { return canon(k) === canon(a); });
   };
-  var F = function(x) {
+  var F = function(x: PersonId): number {
     x = canon(x);
     if (fMemo.hasOwnProperty(x)) return fMemo[x];
     fMemo[x] = 0; // guards against (invalid) cycles
@@ -469,7 +533,7 @@ var makeInbreeding = function(graph) {
     fMemo[x] = v;
     return v;
   };
-  var phi = function(a, b) {
+  var phi = function(a: PersonId, b: PersonId): number {
     a = canon(a);
     b = canon(b);
     if (a === b) return (1 + F(a)) / 2;
@@ -487,16 +551,20 @@ var makeInbreeding = function(graph) {
 };
 
 /** F of a child of these two people */
-var inbreedingOfChildren = function(graph, partner1, partner2) {
+var inbreedingOfChildren = function(graph: KinshipGraph, partner1: PersonId, partner2: PersonId) {
   return makeInbreeding(graph).kinship(partner1, partner2);
 };
 
-/** F of a person (from the relationship between the parents) */
+interface CoupleGraph {
+  getProperties?(id: RelationshipId): { artLink?: boolean } | null | undefined;
+  isConsangrRelationship(id: RelationshipId): boolean;
+}
+
 /**
  * Whether a couple is shown as consanguineous: the user's choice on the couple (Yes / No) wins over
  * automatic detection (common ancestors drawn in the pedigree), as in the double relationship line.
  */
-var coupleIsConsanguineous = function(graph, relId) {
+var coupleIsConsanguineous = function(graph: CoupleGraph, relId: RelationshipId) {
   var node = (typeof editor !== 'undefined' && editor && editor.getNode) ? editor.getNode(relId) : null;
   if (node && node.isArtLink && node.isArtLink()) return false;
   try { if (graph.getProperties && (graph.getProperties(relId) || {}).artLink) return false; } catch (e) {}
@@ -506,7 +574,7 @@ var coupleIsConsanguineous = function(graph, relId) {
   try { return graph.isConsangrRelationship(relId); } catch (e) { return false; }
 };
 
-var inbreedingOf = function(graph, id) {
+var inbreedingOf = function(graph: KinshipGraph, id: PersonId) {
   return makeInbreeding(graph).inbreeding(id);
 };
 
@@ -514,7 +582,7 @@ var inbreedingOf = function(graph, id) {
  * "1/16 (6.25%)" in English, "1/16 (6,25%)" in Portuguese; a fraction only when it is exact
  * (powers of two up to 1/4096), otherwise the percentage alone.
  */
-var formatCoefficient = function(value, lang) {
+var formatCoefficient = function(value: number, lang?: string) {
   if (!(value > 0)) return '0';
   var fraction = '';
   for (var den = 2; den <= 4096; den *= 2) {
@@ -538,9 +606,9 @@ var formatCoefficient = function(value, lang) {
  * on the 0–1 scale in detailed views. Fraction labels are reserved for familiar,
  * exact values; a rounded value never gets a fraction.
  */
-var formatInbreeding = function(value, lang, details) {
+var formatInbreeding = function(value: number, lang?: string, details?: boolean) {
   if (!(value > 0)) return '0%';
-  var local = function(text) { return lang === 'pt-BR' ? text.replace('.', ',') : text; };
+  var local = function(text: string) { return lang === 'pt-BR' ? text.replace('.', ',') : text; };
   var pct = value * 100;
   var digits = pct >= 10 ? 1 : (pct >= 1 ? 2 : 3);
   var rounded = Number(pct.toFixed(digits));

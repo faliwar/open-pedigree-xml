@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { P, makeGraph, carrier } from '../helpers.mjs';
 import { dialog, rec, A, B, C, negative, childPed, sibPed } from '../cascadeMolecularFixture.mjs';
-import { makeInbreeding } from '../../src/script/model/kinship.js';
+import { makeInbreeding } from '../../src/script/model/kinship.ts';
 
 const script = fileURLToPath(new URL('./reference.R', import.meta.url));
 const ref = spawnSync(process.env.RSCRIPT || 'Rscript',['--vanilla',script],{encoding:'utf8',maxBuffer:4*1024*1024});

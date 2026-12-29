@@ -912,7 +912,7 @@ test('GeneLegend marks legend box as genes and SVG/PDF legend export italicizes 
 });
 
 test('partitionDisordersByCancer separates cancer conditions from non-cancer disorders and LabelOptionsSelector toggles them independently', async () => {
-  const { isCancer, partitionDisordersByCancer } = await import('../src/script/model/clinicalData.js');
+  const { isCancer, partitionDisordersByCancer } = await import('../src/script/model/clinicalData.ts');
 
   assert.equal(isCancer('Breast cancer'), true);
   assert.equal(isCancer('Câncer de ovário'), true);

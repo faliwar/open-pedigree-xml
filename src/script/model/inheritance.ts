@@ -27,24 +27,13 @@
  * as A/B. Public state 3 (and its evidence) includes any two familial homologs.
  */
 
-import { makeTwinCanon, withMissingParents, getGeneticSex, getParentSlots as parentSlots } from './kinship.js';
+import { makeTwinCanon, withMissingParents, getGeneticSex, getParentSlots } from 'pedigree/model/kinship';
+import type { KinshipGraph as RiskGraph, ParentSlot, ParentSlots } from './kinship';
 
 import type { InheritanceMode } from './diseaseCatalog';
 import type { GenotypeProbabilities, IndexGenotype, PedigreeGender, PersonId } from './types';
 
-// The engine only needs this view of the editor's graph.
-export interface RiskGraph {
-  getMaxNodeId(): number;
-  isPerson(id: PersonId): boolean;
-  isAdopted(id: PersonId): boolean;
-  isPlaceholder(id: PersonId): boolean;
-  isVirtualDummyChild(id: PersonId): boolean;
-  isVirtualParent(id: PersonId): boolean;
-  getGender(id: PersonId): PedigreeGender;
-  getProperties?(id: PersonId): object;
-  getParentRelationship?(id: PersonId): number | string | null;
-  DG: { GG: { getParents(id: PersonId): PersonId[] } };
-}
+export type { RiskGraph };
 
 // Six-state observations distinguish A/B, A/A and B/B. The public posterior
 // always combines these in the fourth bin.
@@ -80,7 +69,6 @@ export interface VariantRisks {
   deNovoIndex?: number | null;
 }
 
-type ParentSlot = 'f' | 'm';
 type Origin = ParentSlot | 'dn';
 type OriginWeights = Record<Origin, number>;
 interface OriginLine {
@@ -95,7 +83,6 @@ type SlotSource =
   | { fixedBit: 1 | 2; none?: never; parent?: never }
   | { fixedBit?: never; none: true; parent?: never }
   | { fixedBit?: never; none?: never; parent: PersonId };
-type ParentSlots = Record<ParentSlot, PersonId | null>;
 type Parents = Record<PersonId, ParentSlots>;
 type Sexes = Record<PersonId, PedigreeGender>;
 type TwinCanon = (id: PersonId) => PersonId;
@@ -103,8 +90,6 @@ type StateCount = 4 | 6;
 type Distributions = Record<PersonId, number[]>;
 type LogEvidence = Record<PersonId, readonly number[]>;
 type Budget = { left: number };
-
-const getParentSlots: (graph: RiskGraph, id: PersonId) => ParentSlots = parentSlots;
 
 var MODES: InheritanceMode[] = ['AD', 'AR', 'XLR', 'XLD', 'MT', 'YL'];
 

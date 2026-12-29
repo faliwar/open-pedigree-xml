@@ -1268,7 +1268,7 @@ var Person = Class.create(AbstractPerson, {
   },
 
   /**
-   * Structured genetic test results (see model/clinicalData.js). Returns a copy.
+   * Structured genetic test results (see model/clinicalData.ts). Returns a copy.
    *
    * @method getGeneticTests
    * @return {Array}
@@ -1284,7 +1284,7 @@ var Person = Class.create(AbstractPerson, {
   },
 
   /**
-   * Diagnosis details keyed by disorder name (see model/clinicalData.js). Returns a copy.
+   * Diagnosis details keyed by disorder name (see model/clinicalData.ts). Returns a copy.
    *
    * @method getDisorderDetails
    * @return {Object}
