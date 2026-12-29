@@ -1,7 +1,7 @@
 // Error of the fast peeling in looped pedigrees, against complete enumeration.
 // Usage: node --import ./tests/setup.mjs tests/loops-benchmark.mjs
 import { loopCases, maxCarrierDifference } from './loops.mjs';
-import { computeVariantRisks } from '../src/script/model/inheritance.js';
+import { computeVariantRisks } from '../src/script/model/inheritance.ts';
 
 const rows = [];
 for (const c of loopCases()) {

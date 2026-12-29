@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { P, makeGraph, close } from './helpers.mjs';
 import { describeKinship, makeInbreeding } from '../src/script/model/kinship.js';
-import { computeVariantRisks } from '../src/script/model/inheritance.js';
+import { computeVariantRisks } from '../src/script/model/inheritance.ts';
 
 // Two founders, full siblings 3/4, their children 5/6, then multiple
 // overlapping loops: 5 x 4 -> 7, 5 x 6 -> 8/9, and 9 x 7 -> 10.

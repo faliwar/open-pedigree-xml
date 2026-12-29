@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { P, carrier, close } from './helpers.mjs';
-import { familialScope, molecularEvidence } from '../src/script/model/cascadeMolecularEvidence.js';
+import { familialScope, molecularEvidence } from '../src/script/model/cascadeMolecularEvidence.ts';
 
 import { rec, A, B, C, negative, defaultModel, childPed, sibPed, dialog } from './cascadeMolecularFixture.mjs';
 

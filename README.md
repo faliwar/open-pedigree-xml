@@ -87,10 +87,11 @@ npm run build
 ### Incremental TypeScript migration
 
 JavaScript and TypeScript coexist in `src/script/model/`. The typed modules cover
-ontology IDs and MONDO suggestions, diagnosis colours, twin sex rules, standard
+ontology IDs, HPO and MONDO suggestions, diagnosis colours, twin sex rules, standard
 pedigree numbering, ancestry suggestions, penetrance curves, genetic report
-parsing, the built-in disease catalog and cascade presets, the PDF symbol legend, and embedded
-pedigree XML in PDFs. `types.ts` provides shared model
+parsing, the built-in disease catalog and cascade presets, molecular evidence,
+inheritance risk calculations, the PDF symbol legend, and embedded pedigree XML
+in PDFs. `types.ts` provides shared model
 contracts, not runtime validation of imported files.
 
 Use `npm run typecheck` for strict checking and `npm test` for behaviour.

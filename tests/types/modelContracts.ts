@@ -60,3 +60,24 @@ splitPedigree(serializedFamily, 'ancestors', 0);
 mergePedigrees(serializedFamily, serializedFamily, { type: 'same', baseId: 0, incomingId: 'legacy-id' });
 // @ts-expect-error Serialized edge targets are numeric node IDs.
 splitPedigree([{ id: 0, outedges: [{ to: '1' }] }], 'origin', 0);
+
+import { computeVariantRisks } from 'pedigree/model/inheritance';
+import type { RiskGraph, RiskOptions } from 'pedigree/model/inheritance';
+import { familialScope, molecularEvidence } from 'pedigree/model/cascadeMolecularEvidence';
+import type { FamilialScope } from 'pedigree/model/cascadeMolecularEvidence';
+
+declare const graph: RiskGraph;
+const variant = { gene: 'CFTR', variant: 'c.200C>T', classification: 'P' };
+const scope = familialScope([variant], 'CFTR', false);
+const evidence = molecularEvidence([], scope, { useTests: true, screenSensitivity: null });
+const options: RiskOptions = { likelihood: { 1: evidence.likelihood, 2: [1, 0, 1, 0, 0, 1] } };
+const risks = computeVariantRisks(graph, 1, 'AR', 'biallelic', 0.005, options);
+// @ts-expect-error Compound heterozygosity requires two distinct allele records.
+const missingAllele: FamilialScope = { compound: true, alleles: [variant] };
+// @ts-expect-error Evidence has either four or six genotype states.
+computeVariantRisks(graph, 1, 'AD', 'het', 0.005, { likelihood: { 2: [1, 0, 1, 0, 0] } });
+// @ts-expect-error The public posterior has four bins even for six-state evidence.
+risks.probs[2]?.[4];
+// @ts-expect-error A sensitivity is numeric, including when supplied as zero.
+molecularEvidence([], scope, { useTests: true, testSensitivity: '0' });
+void missingAllele;
