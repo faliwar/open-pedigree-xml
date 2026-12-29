@@ -2,6 +2,7 @@ import Disorder from 'pedigree/disorder';
 import HPOTerm from 'pedigree/hpoTerm';
 import { createHpoLink, createMondoLink } from 'pedigree/view/ontologyLink';
 import { mondoId } from 'pedigree/model/conditionIds';
+import { fetchHpoSuggestions, localHpoSuggestionId } from 'pedigree/model/hpoSuggestions';
 import { fetchMondoSuggestions, matchesMondoSuggestion, rankMondoSuggestions } from 'pedigree/model/mondoSuggestions';
 import AgeCalc from 'pedigree/view/ageCalc';
 import { translate } from 'pedigree/i18n';
@@ -526,9 +527,11 @@ var NodeMenu = Class.create({
         var legend = editor.getHPOLegend();
         var knownCases = legend ? legend._affectedNodes || {} : {};
         var local = [];
-        for (var hpoId in knownCases) {
-          if (knownCases.hasOwnProperty(hpoId)) {
-            var term = legend.getTerm(hpoId);
+        for (var key in knownCases) {
+          if (knownCases.hasOwnProperty(key)) {
+            var hpoId = localHpoSuggestionId(key);
+            if (!hpoId) continue;
+            var term = legend.getTerm(key);
             var name = term ? term.getName() : '';
             if (q === '' || name.toLowerCase().indexOf(q) >= 0) {
               local.push({id: hpoId, value: name, info: 'Local'});
@@ -542,22 +545,7 @@ var NodeMenu = Class.create({
           return doc.value && doc.value.toLowerCase().indexOf(q) >= 0;
         });
       },
-      buildUrl: function(rawInput) {
-        return 'https://www.ebi.ac.uk/ols4/api/search?ontology=hp&rows=8&fieldList=obo_id,short_form,label,ontology_prefix&q=' + encodeURIComponent(rawInput);
-      },
-      parseResponse: function(data) {
-        var docs = (data && data.response && data.response.docs) || [];
-        var remoteDocs = [];
-        for (var i = 0; i < docs.length; i++) {
-          var doc = docs[i];
-          remoteDocs.push({
-            id: doc.obo_id || doc.short_form,
-            value: doc.label,
-            info: doc.ontology_prefix
-          });
-        }
-        return remoteDocs;
-      },
+      fetchRemote: fetchHpoSuggestions,
       finalize: function(localResults, remoteResults) {
         return deduplicateTopN(localResults, remoteResults, 5);
       }
