@@ -162,15 +162,34 @@ function listXmlFiles() {
   return result.sort((a, b) => new Date(b.lastUpdated) - new Date(a.lastUpdated));
 }
 
-function loadXmlFile(id) { return DriveApp.getFileById(id).getBlob().getDataAsString(); }
-function saveXmlFile(id, content) { DriveApp.getFileById(id).setContent(content); }
+function loadXmlFile(id) {
+  return DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8');
+}
+
+function validatePedigreeXml_(content) {
+  if (typeof content !== 'string' || !content.trim()) throw new Error('Empty XML');
+  var root = XmlService.parse(content).getRootElement();
+  if (root.getName() !== 'tree' || !root.getChild('indi')) throw new Error('Invalid pedigree XML');
+}
+
+function saveXmlFile(id, content) {
+  validatePedigreeXml_(content);
+  DriveApp.getFileById(id).setContent(content);
+  if (loadXmlFile(id) !== content) throw new Error('Could not verify the saved XML');
+  return true;
+}
+
 function createXmlFile(name, content) {
+  validatePedigreeXml_(content);
   var file = DriveApp.getFolderById(FOLDER_ID).createFile(name, content, 'application/xml');
+  if (loadXmlFile(file.getId()) !== content) throw new Error('Could not verify the new XML');
   return { id: file.getId(), name: file.getName() };
 }
 ```
 
-5. Deploy as a Web App.
+5. Deploy as a Web App. For an existing deployment, update both `pedigree-js.html` and the XML functions in `Code.gs`, keep your folder ID and custom functions, and deploy a new version. Updating GitHub Pages alone does not update Apps Script.
+
+**Drive recovery.** The Apps Script integration does not keep the standalone browser draft. If a save fails, keep the editor open and export a separate Invitae/Progeny XML copy. If a file fails to open, download the current file and earlier revisions from Google Drive's **File information → Manage versions**. Check the copies before replacing anything. Avoid editing one file in multiple tabs or devices at once. OPX orders writes within one editing session only.
 
 ---
 

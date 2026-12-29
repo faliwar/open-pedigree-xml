@@ -242,7 +242,7 @@ var SaveLoadEngine = Class.create( {
     } catch(err) {
       alert('Error importing pedigree: ' + err);
       document.fire('pedigree:load:finish');
-      return;
+      return false;
     }
 
     if (!noUndo) {
@@ -267,6 +267,7 @@ var SaveLoadEngine = Class.create( {
     }
 
     document.fire('pedigree:load:finish');
+    return true;
   },
 
   /**

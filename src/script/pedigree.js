@@ -313,9 +313,6 @@ var PedigreeEditor = Class.create({
       if (isLocalAutosaveEnabled && patientDataUrl) {
         editor.getSaveLoadEngine().save(patientDataUrl);
       }
-      if (editor.getDriveFileSelector().getCurrentFileId()) {
-        editor.getDriveFileSelector().saveCurrentPedigree(true);
-      }
     };
   },
 

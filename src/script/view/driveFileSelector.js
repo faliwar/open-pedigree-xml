@@ -14,44 +14,61 @@ import PedigreeExport from 'pedigree/model/export';
 var DriveFileSelector = Class.create({
 
   initialize: function () {
-    this._currentFileId = null;
-    this._currentFileName = null;
+    this._file = null;
+    this._loadRequest = null;
     this._dialog = null;
     this._fileListContainer = null;
+    var _this = this;
+    // The history event covers edits such as notes and title changes, too.
+    // Undo/redo emit it just before applying the change. Read the graph afterwards.
+    document.observe('pedigree:changed', function () {
+      _this._loadRequest = null;
+      var file = _this._file;
+      if (!file || file.scheduled) return;
+      file.scheduled = true;
+      Promise.resolve().then(function () {
+        file.scheduled = false;
+        if (_this._file !== file) return;
+        // Undoing the import itself can bring back a different family's graph.
+        if (file.start) {
+          var stack = editor.getActionStack();
+          if (stack.getStates().indexOf(file.start) > stack.getCurrentIndex()) {
+            _this.clearCurrentFile();
+            alert('You returned to a different pedigree. Drive autosave has been disconnected.');
+            return;
+          }
+        }
+        _this.saveCurrentPedigree(true);
+      });
+    });
+    window.addEventListener('beforeunload', function (event) {
+      if (!_this._hasUnsavedChanges()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
   },
 
-  /**
-   * Returns the currently loaded file's Drive ID, or null if none is loaded.
-   * @returns {String|null}
-   */
+  _hasUnsavedChanges: function () {
+    var file = this._file;
+    return file && (file.scheduled || file.saving || file.failed);
+  },
+
   getCurrentFileId: function () {
-    return this._currentFileId;
+    return this._file && this._file.id;
   },
 
-  /**
-   * Returns the currently loaded file name, or null if none is loaded.
-   * @returns {String|null}
-   */
   getCurrentFileName: function () {
-    return this._currentFileName;
+    return this._file && this._file.name;
   },
 
-  /**
-   * Sets the current file info (used after loading a file).
-   * @param {String} fileId
-   * @param {String} fileName
-   */
   setCurrentFile: function (fileId, fileName) {
-    this._currentFileId = fileId;
-    this._currentFileName = fileName;
+    this._loadRequest = null;
+    this._file = { id: fileId, name: fileName };
   },
 
-  /**
-   * Clears the current file reference (e.g. after "Clear all").
-   */
   clearCurrentFile: function () {
-    this._currentFileId = null;
-    this._currentFileName = null;
+    this._loadRequest = null;
+    this._file = null;
   },
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -140,6 +157,7 @@ var DriveFileSelector = Class.create({
    * Hides/closes the file-picker dialog.
    */
   hide: function () {
+    this._loadRequest = null;
     if (this._dialog) {
       var d = this._dialog;
       this._dialog = null;
@@ -202,7 +220,7 @@ var DriveFileSelector = Class.create({
     // File name
     var nameCell = new Element('td', { 'class': 'drive-file-name' });
     nameCell.insert(new Element('span', { 'class': 'fa fa-file-code drive-file-icon' }));
-    nameCell.insert(' ' + file.name);
+    nameCell.appendChild(document.createTextNode(' ' + file.name));
     row.insert(nameCell);
 
     // Last updated
@@ -230,7 +248,7 @@ var DriveFileSelector = Class.create({
       if (ev) {
         try { ev.stop(); } catch (err) {}
       }
-      _this._onFileSelected(file.id, file.name);
+      _this.openFile(file.id, file.name);
     };
     openBtn.observe('click', onOpen);
     openBtn.observe('touchend', onOpen);
@@ -244,7 +262,7 @@ var DriveFileSelector = Class.create({
         if (event && event.type === 'touchend') {
           try { event.stop(); } catch (err) {}
         }
-        _this._onFileSelected(file.id, file.name);
+        _this.openFile(file.id, file.name);
       }
     };
     row.observe('click', onRowClick);
@@ -257,49 +275,50 @@ var DriveFileSelector = Class.create({
   //  FILE SELECTION HANDLER
   // ─────────────────────────────────────────────────────────────────────────
 
-  /**
-   * Called when a file is selected from the list. Loads the file content
-   * and imports it into the pedigree editor.
-   * @private
-   */
-  _onFileSelected: function (fileId, fileName) {
+  // Both the file picker and direct Drive URLs must wait for a successful
+  // import before allowing any write to the selected file.
+  openFile: function (fileId, fileName) {
+    if (this._file && (this._file.scheduled || this._file.saving)) {
+      alert('Wait for Drive to finish saving before opening another file.');
+      return;
+    }
+    if (this._file && this._file.failed &&
+        !confirm('Drive could not confirm the last save. Open another file and risk losing changes?')) return;
     var _this = this;
-
-    // Show loading state
+    var request = {};
+    this._loadRequest = request;
     if (this._fileListContainer) {
       this._fileListContainer.update(
-        '<div class="drive-selector-loading"><span class="fa fa-spinner fa-spin"></span> Loading ' + fileName + '...</div>'
+        '<div class="drive-selector-loading"><span class="fa fa-spinner fa-spin"></span> Loading ' + fileName.escapeHTML() + '...</div>'
       );
     }
 
-    DriveBackend.loadFile(fileId,
-      function (xmlContent) {
-        // Store the file reference for Save
-        _this.setCurrentFile(fileId, fileName);
-        _this.hide();
-
-        // Import the XML into the editor
-        try {
-          var importOptions = {
-            'markEvaluated': false,
-            'externalIdMark': true,
-            'acceptUnknownPhenotypes': true
-          };
-          editor.getSaveLoadEngine().createGraphFromImportData(
-            xmlContent, 'invitae', importOptions,
-            false /* add to undo stack */, true /* center around 0 */
-          );
-          console.log('[DriveFileSelector] Successfully loaded: ' + fileName);
-        } catch (err) {
-          console.error('[DriveFileSelector] Error importing XML:', err);
-          alert('Error importing XML file: ' + err);
-        }
-      },
-      function (errMsg) {
-        _this.hide();
-        alert('Error loading file from Drive: ' + errMsg);
+    DriveBackend.loadFile(fileId, function (xmlContent) {
+      if (_this._loadRequest !== request) return;
+      _this.hide();
+      if (typeof xmlContent !== 'string' || !xmlContent.trim()) {
+        alert('Drive returned no XML. Check the file version history in Google Drive. The file was not opened.');
+        return;
       }
-    );
+      _this.clearCurrentFile();
+      try {
+        var imported = editor.getSaveLoadEngine().createGraphFromImportData(
+          xmlContent, 'invitae', { markEvaluated: false, externalIdMark: true, acceptUnknownPhenotypes: true },
+          false, true
+        );
+        if (!imported) return;
+        _this.setCurrentFile(fileId, fileName);
+        var stack = editor.getActionStack();
+        _this._file.start = stack.getStates()[stack.getCurrentIndex()];
+      } catch (err) {
+        _this.clearCurrentFile();
+        alert('Error importing XML file: ' + err);
+      }
+    }, function (errMsg) {
+      if (_this._loadRequest !== request) return;
+      _this.hide();
+      alert('Error loading file from Drive: ' + errMsg);
+    });
   },
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -310,20 +329,22 @@ var DriveFileSelector = Class.create({
    * Renames the currently loaded pedigree on Google Drive.
    */
   renameCurrentPedigree: function () {
-    if (!this._currentFileId) {
+    var file = this._file;
+    if (!file || !file.id) {
       alert('No file currently loaded from Drive to rename.');
       return;
     }
-    var newName = prompt('Enter new file name:', this._currentFileName);
-    if (!newName || newName.trim() === '' || newName.trim() === this._currentFileName) {
+    var newName = prompt('Enter new file name:', file.name);
+    if (!newName || newName.trim() === '' || newName.trim() === file.name) {
       return;
     }
     var _this = this;
     DriveBackend.renameFile(
-      this._currentFileId,
+      file.id,
       newName.trim(),
       function () {
-        _this.setCurrentFile(_this._currentFileId, newName.trim());
+        if (_this._file !== file) return;
+        file.name = newName.trim();
         alert('File renamed successfully to "' + newName.trim() + '"!');
       },
       function (errMsg) {
@@ -338,54 +359,82 @@ var DriveFileSelector = Class.create({
    * and creates a new file.
    */
   saveCurrentPedigree: function (silent = false) {
-    var _this = this;
-    var xmlContent = PedigreeExport.exportAsInvitae(editor.getGraph().DG, 'all');
-
-    if (!xmlContent || xmlContent.trim() === '') {
-      if (!silent) alert('No pedigree to save. Create or import a pedigree first.');
+    var file = this._file;
+    if (!file) {
+      if (silent) return;
+      var name = prompt('No file loaded from Drive.\nEnter a name for the new file:',
+        'pedigree-' + new Date().toISOString().slice(0, 10) + '.xml');
+      if (!name || !name.trim()) return;
+      this.setCurrentFile(null, name.trim());
+      file = this._file;
+    } else if (!silent && file.id && !confirm('Overwrite file "' + file.name + '" on Google Drive?')) {
       return;
     }
 
-    if (this._currentFileId) {
-      // Overwrite existing file
-      var confirmMsg = 'Overwrite file "' + this._currentFileName + '" on Google Drive?';
-      if (silent || confirm(confirmMsg)) {
-        DriveBackend.saveFile(
-          this._currentFileId,
-          this._currentFileName,
-          xmlContent,
-          function () {
-            document.fire('pedigree:exported');
-            if (!silent) alert('File "' + _this._currentFileName + '" saved successfully!');
-          },
-          function (errMsg) {
-            if (!silent) alert('Error saving: ' + errMsg);
-          }
-        );
+    this._loadRequest = null;
+    var xml;
+    try {
+      xml = PedigreeExport.exportAsInvitae(editor.getGraph().DG, 'all');
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      if (doc.querySelector('parsererror') || doc.documentElement.nodeName !== 'tree' ||
+          !doc.documentElement.querySelector(':scope > indi')) {
+        throw new Error('Invalid pedigree XML');
       }
-    } else {
-      if (silent) {
-        return; // Don't prompt for a new name during autosave if no file is loaded
-      }
-      // No file loaded — prompt for a name and create new
-      var fileName = prompt(
-        'No file loaded from Drive.\nEnter a name for the new file:',
-        'pedigree-' + new Date().toISOString().slice(0, 10) + '.xml'
-      );
+    } catch (err) {
+      file.pending = null;
+      this._saveFailed(file, silent);
+      return;
+    }
 
-      if (fileName && fileName.trim() !== '') {
-        DriveBackend.createFile(
-          fileName.trim(),
-          xmlContent,
-          function (fileInfo) {
-            _this.setCurrentFile(fileInfo.id, fileInfo.name);
-            alert('File "' + fileInfo.name + '" created successfully!');
-          },
-          function (errMsg) {
-            alert('Error creating file: ' + errMsg);
-          }
-        );
+    // Apps Script calls can finish out of order. Only send one snapshot at a
+    // time and keep the latest edit, bound to its original Drive file.
+    var snapshot = { xml: xml, silent: silent && (!file.pending || file.pending.silent) };
+    if (file.saving) {
+      file.pending = snapshot;
+    } else {
+      this._write(file, snapshot);
+    }
+  },
+
+  _saveFailed: function (file, silent) {
+    if (!file.failed || !silent) {
+      alert('Drive could not confirm the save. Keep this tab open, export a separate XML copy and retry saving.');
+    }
+    file.failed = true;
+  },
+
+  _write: function (file, snapshot) {
+    var _this = this;
+    file.saving = true;
+    file.failed = false;
+    var finish = function (ok) {
+      file.saving = false;
+      var pending = file.pending;
+      file.pending = null;
+      if (pending && file.id) {
+        pending.silent = pending.silent && snapshot.silent;
+        _this._write(file, pending);
+      } else if (!ok) {
+        _this._saveFailed(file, snapshot.silent);
+      } else if (_this._file === file && !file.failed) {
+        document.fire('pedigree:exported');
+        if (!snapshot.silent) alert('File "' + file.name + '" saved successfully!');
       }
+    };
+    var fail = function () { finish(false); };
+    try {
+      if (!file.id) {
+        DriveBackend.createFile(file.name, snapshot.xml, function (info) {
+          if (!info || !info.id) return fail();
+          file.id = info.id;
+          file.name = info.name || file.name;
+          finish(true);
+        }, fail);
+      } else {
+        DriveBackend.saveFile(file.id, file.name, snapshot.xml, function () { finish(true); }, fail);
+      }
+    } catch (err) {
+      fail();
     }
   }
 });

@@ -137,7 +137,12 @@ DriveBackend.loadFile = function (fileId, onSuccess, onFailure) {
 DriveBackend.saveFile = function (fileId, fileName, xmlContent, onSuccess, onFailure) {
   if (DriveBackend.isAppScriptEnvironment()) {
     google.script.run
-      .withSuccessHandler(function () {
+      .withSuccessHandler(function (result) {
+        // Older Code.gs deployments return no value on success.
+        if (result === false || (result && result.success === false)) {
+          onFailure('Drive did not confirm the save.');
+          return;
+        }
         onSuccess();
       })
       .withFailureHandler(function (err) {
