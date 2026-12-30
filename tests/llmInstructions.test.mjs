@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import defaultInstructions, { LLM_INSTRUCTIONS } from '../src/script/llmInstructionsContent.js';
 
-const md = fs.readFileSync(new URL('../LLMInstructions.md', import.meta.url), 'utf8');
+const md = fs.readFileSync(new URL('../LLMInstructions.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 test('llmInstructionsContent.js is strictly synchronized with LLMInstructions.md', () => {
   assert.equal(LLM_INSTRUCTIONS, md);
