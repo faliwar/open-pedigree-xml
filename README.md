@@ -84,13 +84,21 @@ npm run build
 
 `npm ci` replaces existing dependencies with the versions in `package-lock.json`, including Webpack 5. Run it again when the lockfile changes or the build reports a different Webpack version. The build updates `pedigree.min.js`, its license file, the asset files, and `version.json` in the repository root.
 
+### Returning to a host application
+
+The **Close** action appears on desktop and mobile only when the host passes a trusted HTTP(S) or relative `returnUrl` to `PedigreeEditor`. OPX ignores `returnUrl` in the page's query string.
+
+With `autosave: true`, Close waits for the current pedigree to be saved before navigating. The built-in backend requires a successful HTTP response from `patientDataUrl`. A custom `backend.save(args)` must call `args.onSuccess()` or `args.onFailure()`, or return a promise that resolves to `true` on success and rejects or resolves to `false` on failure.
+
 ### Incremental TypeScript migration
 
 JavaScript and TypeScript coexist in `src/script/model/`. The typed modules cover
-ontology IDs and MONDO suggestions, diagnosis colours, twin sex rules, standard
-pedigree numbering, ancestry suggestions, penetrance curves, genetic report
-parsing, the built-in disease catalog and cascade presets, the PDF symbol legend, and embedded
-pedigree XML in PDFs. `types.ts` provides shared model
+ontology IDs, HPO and MONDO suggestions, diagnosis colours, twin sex rules, standard
+pedigree numbering, ancestry suggestions, kinship and inbreeding, penetrance
+curves, clinical data normalization and chart labels, genetic report parsing,
+the built-in disease catalog and cascade presets, molecular evidence,
+inheritance risk calculations, the PDF symbol legend, and embedded pedigree XML
+in PDFs. `types.ts` provides shared model
 contracts, not runtime validation of imported files.
 
 Use `npm run typecheck` for strict checking and `npm test` for behaviour.
@@ -162,15 +170,34 @@ function listXmlFiles() {
   return result.sort((a, b) => new Date(b.lastUpdated) - new Date(a.lastUpdated));
 }
 
-function loadXmlFile(id) { return DriveApp.getFileById(id).getBlob().getDataAsString(); }
-function saveXmlFile(id, content) { DriveApp.getFileById(id).setContent(content); }
+function loadXmlFile(id) {
+  return DriveApp.getFileById(id).getBlob().getDataAsString('UTF-8');
+}
+
+function validatePedigreeXml_(content) {
+  if (typeof content !== 'string' || !content.trim()) throw new Error('Empty XML');
+  var root = XmlService.parse(content).getRootElement();
+  if (root.getName() !== 'tree' || !root.getChild('indi')) throw new Error('Invalid pedigree XML');
+}
+
+function saveXmlFile(id, content) {
+  validatePedigreeXml_(content);
+  DriveApp.getFileById(id).setContent(content);
+  if (loadXmlFile(id) !== content) throw new Error('Could not verify the saved XML');
+  return true;
+}
+
 function createXmlFile(name, content) {
+  validatePedigreeXml_(content);
   var file = DriveApp.getFolderById(FOLDER_ID).createFile(name, content, 'application/xml');
+  if (loadXmlFile(file.getId()) !== content) throw new Error('Could not verify the new XML');
   return { id: file.getId(), name: file.getName() };
 }
 ```
 
-5. Deploy as a Web App.
+5. Deploy as a Web App. For an existing deployment, update both `pedigree-js.html` and the XML functions in `Code.gs`, keep your folder ID and custom functions, and deploy a new version. Updating GitHub Pages alone does not update Apps Script.
+
+**Drive recovery.** The Apps Script integration does not keep the standalone browser draft. If a save fails, keep the editor open and export a separate Invitae/Progeny XML copy. If a file fails to open, download the current file and earlier revisions from Google Drive's **File information → Manage versions**. Check the copies before replacing anything. Avoid editing one file in multiple tabs or devices at once. OPX orders writes within one editing session only.
 
 ---
 

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy · Open Pedigree X</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #1d4ed8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 780px;
+      margin: 32px auto;
+      padding: 32px 28px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.7rem; }
+    h2 { margin: 26px 0 8px; font-size: 1.15rem; color: #0f172a; }
+    p, li { color: var(--muted); }
+    ul { padding-left: 20px; }
+    .meta { font-size: 0.9rem; color: #64748b; margin: 0; }
+    .callout {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 12px 16px;
+      color: #1e3a5f;
+      margin: 18px 0;
+    }
+    .lang-divider {
+      border: 0;
+      border-top: 2px dashed var(--border);
+      margin: 36px 0;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: #64748b;
+    }
+    @media (max-width: 640px) {
+      main { margin: 12px; padding: 20px 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Privacy Policy — Open Pedigree X</h1>
+      <p class="meta">Last updated: December 30, 2026 &nbsp;·&nbsp; <a href="./">Back to editor</a> &nbsp;·&nbsp; <a href="terms.html">Terms of Service</a> &nbsp;·&nbsp; <a href="#pt-br">Português (BR)</a></p>
+    </header>
+
+    <section id="en">
+      <div class="callout">
+        <strong>Summary:</strong> Open Pedigree X (OPX) runs 100% in your browser. Pedigree and patient data are never transmitted to or stored on any Open Pedigree X server.
+      </div>
+
+      <h2>1. Data Processing and Local Storage</h2>
+      <p>Open Pedigree X (<a href="https://openpedigreex.org/">https://openpedigreex.org</a>) is a free, open-source, client-side pedigree editor. When you use OPX standalone, your pedigree data remains exclusively in your browser's memory and, optionally, in your browser's local storage (<code>localStorage</code>) as an automatic draft so you do not lose work on reload. You can remove that draft at any time by clearing site data in your browser settings (or choosing <strong>Start a new one</strong> on the draft restore prompt); in-memory undo history is cleared when you close or reload the tab.</p>
+
+      <h2>2. Google Drive Integration (Optional)</h2>
+      <p>If you choose to connect Google Drive, all communication takes place directly between your web browser and Google APIs (Google Identity Services, Google Picker, and Google Drive REST API v3). OPX requests only non-sensitive OAuth scopes:</p>
+      <ul>
+        <li><code>https://www.googleapis.com/auth/drive.file</code> — grants access strictly to pedigree files that you explicitly open, select, or create with OPX. OPX cannot see or modify unrelated files in your Drive.</li>
+        <li><code>https://www.googleapis.com/auth/drive.install</code> — used when installed from the Google Workspace Marketplace so OPX can appear under Google Drive's <strong>Open with</strong> menu.</li>
+      </ul>
+      <p>OAuth access tokens are stored <strong>only in browser memory</strong> for the duration of your active session (never persisted to cookies, local storage, or any external server). We do not collect, copy, log, or retain your Google Drive files or account credentials.</p>
+
+      <h2>3. Google API Services User Data Policy (Limited Use)</h2>
+      <p>Open Pedigree X's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      <ul>
+        <li>We do <strong>not</strong> sell Google user data.</li>
+        <li>We do <strong>not</strong> use Google user data for advertising, profiling, or marketing.</li>
+        <li>We do <strong>not</strong> use Google user data to train or improve artificial intelligence or machine learning models.</li>
+        <li>We do <strong>not</strong> allow humans to read your Google Drive data (OPX operates without a backend server).</li>
+      </ul>
+
+      <h2>4. Optional Public Clinical Terminology Lookups</h2>
+      <p>When you explicitly search for a diagnosis, phenotype, genetic variant, or chromosomal region, your browser may query public scientific databases (such as MONDO, HPO/Monarch, ClinVar, MyVariant.info, ClinGen, Ensembl, or UCSC). Only the public identifier or search term (e.g., a gene symbol, HGVS variant, or MONDO code) is sent—never patient names, dates of birth, or pedigree files.</p>
+
+      <h2>5. Contact</h2>
+      <p>If you have questions about this Privacy Policy or data handling in Open Pedigree X, please contact: <a href="mailto:mail@openpedigreex.org">mail@openpedigreex.org</a>.</p>
+    </section>
+
+    <hr class="lang-divider">
+
+    <section id="pt-br" lang="pt-BR">
+      <header>
+        <h1>Política de Privacidade — Open Pedigree X</h1>
+        <p class="meta">Última atualização: 30 de dezembro de 2026 &nbsp;·&nbsp; <a href="./">Voltar ao editor</a> &nbsp;·&nbsp; <a href="terms.html#pt-br">Termos de Uso</a></p>
+      </header>
+
+      <div class="callout">
+        <strong>Resumo:</strong> O Open Pedigree X (OPX) funciona 100% no seu navegador. Dados de heredogramas e pacientes nunca são enviados ou armazenados em servidores do Open Pedigree X.
+      </div>
+
+      <h2>1. Processamento e Armazenamento Local</h2>
+      <p>O Open Pedigree X (<a href="https://openpedigreex.org/">https://openpedigreex.org</a>) é um editor de heredogramas gratuito, de código aberto e executado no cliente. No modo standalone, os dados permanecem exclusivamente na memória do seu navegador e, opcionalmente, como rascunho automático no armazenamento local (<code>localStorage</code>), podendo ser removidos a qualquer momento limpando os dados do site nas configurações do navegador (ou escolhendo <strong>Começar um novo</strong> no aviso de restauração de rascunho); o histórico de desfazer em memória é apagado ao fechar ou recarregar a aba.</p>
+
+      <h2>2. Integração Opcional com o Google Drive</h2>
+      <p>Ao optar por usar o Google Drive, toda a comunicação ocorre diretamente entre o seu navegador e as APIs do Google (Google Identity Services, Google Picker e Google Drive REST API v3). O OPX solicita apenas escopos OAuth não sensíveis:</p>
+      <ul>
+        <li><code>https://www.googleapis.com/auth/drive.file</code> — concede acesso exclusivamente aos arquivos de heredograma que você selecionar, abrir ou criar no OPX. O app não lê nem altera outros arquivos do seu Drive.</li>
+        <li><code>https://www.googleapis.com/auth/drive.install</code> — utilizado quando instalado via Google Workspace Marketplace para exibir o OPX no menu <strong>Abrir com</strong> do Google Drive.</li>
+      </ul>
+      <p>Os tokens de acesso OAuth ficam <strong>apenas na memória do navegador</strong> durante a sessão ativa e nunca são gravados em cookies, armazenamento persistente ou servidores externos.</p>
+
+      <h2>3. Conformidade com a Política de Uso Limitado do Google</h2>
+      <p>O uso e a transferência para qualquer outro aplicativo de informações recebidas das APIs do Google pelo Open Pedigree X seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, incluindo os requisitos de Uso Limitado (<em>Limited Use</em>):</p>
+      <ul>
+        <li><strong>Não</strong> vendemos dados de usuários do Google.</li>
+        <li><strong>Não</strong> utilizamos dados do Google para anúncios, perfilamento ou marketing.</li>
+        <li><strong>Não</strong> utilizamos dados do Google para treinar modelos de inteligência artificial.</li>
+        <li><strong>Não</strong> há servidor próprio nem acesso humano aos seus arquivos do Google Drive.</li>
+      </ul>
+
+      <h2>4. Consultas Opcionais a Bases Científicas Públicas</h2>
+      <p>Ao buscar explicitamente um diagnóstico, fenótipo, variante genética ou região cromossômica, o navegador pode consultar bases públicas (como MONDO, HPO/Monarch, ClinVar, MyVariant.info, ClinGen, Ensembl ou UCSC). Apenas o termo público ou identificador (ex.: gene, variante HGVS ou código MONDO) é enviado — nunca nomes de pacientes ou heredogramas.</p>
+
+      <h2>5. Contato</h2>
+      <p>Em caso de dúvidas sobre esta Política de Privacidade, entre em contato pelo e-mail: <a href="mailto:mail@openpedigreex.org">mail@openpedigreex.org</a>.</p>
+    </section>
+
+    <footer>
+      Open Pedigree X · <a href="https://openpedigreex.org/">openpedigreex.org</a> · Maintained by <a href="https://fabianoposwar.com" target="_blank" rel="noopener noreferrer">Fabiano Poswar</a>
+    </footer>
+  </main>
+</body>
+</html>

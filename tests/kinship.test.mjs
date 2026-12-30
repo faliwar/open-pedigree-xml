@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGraph, P, close } from './helpers.mjs';
-import { makeInbreeding, describeKinship, formatInbreeding } from '../src/script/model/kinship.js';
+import { makeInbreeding, makeTwinCanon, describeKinship, formatInbreeding } from '../src/script/model/kinship.ts';
 
 const A = makeGraph({
   1: P('M'), 2: P('F'), 3: P('M', 1, 2), 4: P('F', 1, 2), 5: P('F'), 6: P('M'),
@@ -104,4 +104,16 @@ test('F displays as a localized percentage; only classic exact fractions appear 
   assert.equal(formatInbreeding(19 / 32, 'en', true), '59.4% (0.59375)');
   assert.equal(formatInbreeding(0, 'pt-BR'), '0%');
   assert.equal(formatInbreeding(1 / 2 ** 25, 'pt-BR'), '<0,001%');
+});
+
+test('twin group numbers are local to a sibship and string keys resolve to numeric representatives', () => {
+  const twin = { twinGroup: 0, monozygotic: true };
+  const graph = makeGraph({
+    0: P('M', 4, 5, twin), 1: P('F', 6, 7, twin),
+    2: P('F', 6, 7, twin), 3: P('M', 4, 5, twin),
+    4: P('M'), 5: P('F'), 6: P('M'), 7: P('F')
+  });
+  const canon = makeTwinCanon(graph);
+  assert.deepEqual([0, '1', 2, '3', '4'].map(canon), [0, 1, 1, 0, 4]);
+  assert.equal(makeInbreeding(graph).kinship(2, 3), 0);
 });

@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { P, makeGraph } from '../helpers.mjs';
 import { dialog, A, B, C, negative } from '../cascadeMolecularFixture.mjs';
-import { computeScopedVariantRisks, molecularEvidence } from '../../src/script/model/cascadeMolecularEvidence.js';
-import { makeInbreeding } from '../../src/script/model/kinship.js';
+import { computeScopedVariantRisks, molecularEvidence } from '../../src/script/model/cascadeMolecularEvidence.ts';
+import { makeInbreeding } from '../../src/script/model/kinship.ts';
 
 const seed=0x4f505832;
 let state=seed;

@@ -123,23 +123,32 @@ body,
   font-weight: bold;
 }
 
-#editor-menu .powered-by {
-  float: right;
-  padding: .35em;
-  margin: 0 .7em 0 0;
-}
-
-#editor-menu .powered-by sup {
-  font-size: 0.6em;
-}
-
-#editor-menu .powered-by-desktop {
+#editor-menu .menu-credits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 5px 4px 0;
+  padding: 10px 0 4px;
+  border-top: 1px solid #e2e8f0;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.45;
   color: #64748b;
-  font-size: 12px;
 }
 
-#editor-menu .powered-by-mobile {
-  display: none;
+#editor-menu .menu-credits strong {
+  color: #334155;
+  font-weight: 600;
+}
+
+#editor-menu .menu-credits a {
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
+#editor-menu .menu-credits a:hover,
+#editor-menu .menu-credits a:focus-visible {
+  text-decoration: underline;
 }
 
 /* Wrapper of all action groups: transparent on desktop, dropdown sheet on mobile */
@@ -180,7 +189,10 @@ body,
   top: calc(100% + 6px);
   left: 0;
   z-index: 100040;
-  min-width: 220px;
+  box-sizing: border-box;
+  min-width: 234px;
+  width: max-content;
+  overflow-y: auto;
   padding: 6px;
   background: #FFF;
   border: 1px solid #CBD5E1;
@@ -727,49 +739,6 @@ body,
     border-radius: 8px;
     box-sizing: border-box;
     cursor: not-allowed;
-  }
-
-  #editor-menu .powered-by {
-    display: block;
-    float: none;
-    text-align: center;
-    font-size: 11px;
-    color: #94a3b8;
-    padding: 10px 0 2px;
-    margin: 2px 0 0;
-    border-top: 1px solid #f1f5f9;
-  }
-
-  #editor-menu .powered-by-desktop {
-    display: none;
-  }
-
-  #editor-menu .powered-by-mobile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-  }
-
-  #editor-menu .powered-by-current {
-    color: #64748b;
-    font-size: 11px;
-    font-weight: 600;
-  }
-
-  #editor-menu .powered-by-origin {
-    color: #94a3b8;
-    font-size: 10px;
-  }
-
-  #editor-menu .powered-by a {
-    color: #64748b;
-    text-decoration: none;
-    font-weight: 600;
-  }
-
-  #attribution {
-    display: none;
   }
 
   /* Node property panel: fit the screen, scroll inside */
@@ -2689,13 +2658,6 @@ a.ontology-term-link:any-link:focus-visible {
   margin: 1.4em 0 0;
 }
 
-#attribution {
-  position: fixed;
-  bottom: 10px;
-  right: 10px;
-  pointer-events: none;
-}
-
 /* =========================================
  * DRIVE FILE SELECTOR
  */
@@ -3027,6 +2989,119 @@ a.ontology-term-link:any-link:focus-visible {
 .drive-open-btn:hover {
   background-color: #0066CC !important;
   color: #FFF !important;
+}
+
+/* Google Drive GIS + Picker configuration & Save-as-new modals */
+#editor-menu .menu-item.drive-connected {
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.drive-config-form,
+.drive-save-as-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drive-config-privacy {
+  font-size: 0.88em;
+  line-height: 1.45;
+  color: #1e3a5f;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.drive-config-privacy .fa-check-circle {
+  color: #1d4ed8;
+  margin-right: 4px;
+}
+
+.drive-config-status {
+  font-size: 0.88em;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 8px 12px;
+  word-break: break-word;
+}
+
+.drive-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.drive-config-field label {
+  font-size: 0.88em;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.drive-config-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 0.9em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.drive-config-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.drive-config-feedback {
+  font-size: 0.88em;
+  color: #0f172a;
+  background: #fefce8;
+  border: 1px solid #fde047;
+  border-radius: 4px;
+  padding: 7px 10px;
+}
+
+.drive-config-quick-actions {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 10px;
+}
+
+.drive-config-quick-title {
+  font-size: 0.82em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  margin-bottom: 8px;
+}
+
+.drive-config-quick-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drive-folder-picker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.drive-folder-label {
+  flex: 1 1 200px;
+  font-size: 0.9em;
+  color: #334155;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 6px 10px;
+  word-break: break-word;
 }
 
 /* Sibling Drag and Drop Reordering */

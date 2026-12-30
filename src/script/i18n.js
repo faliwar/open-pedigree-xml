@@ -514,13 +514,14 @@ const translations = {
   'change': 'alteração', 'undo': 'desfazer', 'redo': 'refazer', 'restore': 'restauração',
   'Info': 'Informações', 'Output': 'Saída', 'Load': 'Carregar', 'Edit': 'Editar', 'Reset': 'Redefinir',
   'Unsuported browser mode': 'Modo de navegador não compatível', 'Export': 'Exportar', 'Close': 'Fechar',
+  'Could not confirm that the latest changes were saved. Please try again before closing.': 'Não foi possível confirmar o salvamento das últimas alterações. Tente novamente antes de fechar.',
   'Open XML': 'Abrir XML', 'Save XML': 'Salvar XML', 'Rename XML': 'Renomear XML', 'Templates': 'Modelos',
   'Import': 'Importar', 'Undo': 'Desfazer', 'Redo': 'Refazer', 'Re-layout': 'Reorganizar',
   'Labels': 'Rótulos', 'Clear all': 'Limpar tudo', 'Menu': 'Menu', 'Google Drive': 'Google Drive',
   'Based on ': 'Baseado no ', ' by PhenoTips': ' da PhenoTips',
   'Pan': 'Mover', 'Zoom': 'Zoom', 'Drag to zoom': 'Arraste para ajustar o zoom',
   'Maintained by Fabiano Poswar': 'Mantido por Fabiano Poswar',
-  'Based on PhenoTips (2019–22)': 'Baseado no editor da PhenoTips (2019–22)',
+  'Free and open-source': 'Software livre e de código aberto',
   'Zoom in': 'Aumentar zoom', 'Zoom out': 'Diminuir zoom',
   'Drop pedigree file here to import': 'Solte aqui o arquivo de heredograma para importar',
   'Select an XML file from Google Drive:': 'Selecione um arquivo XML do Google Drive:',
@@ -528,6 +529,11 @@ const translations = {
   'File': 'Arquivo', 'Last modified': 'Última modificação', 'Open': 'Abrir', 'Cancel': 'Cancelar',
   'Open XML from Drive': 'Abrir XML do Drive', 'Error importing XML file: ': 'Erro ao importar arquivo XML: ',
   'Error loading file from Drive: ': 'Erro ao carregar arquivo do Drive: ',
+  'Drive returned no XML. Check the file version history in Google Drive. The file was not opened.': 'O Drive não retornou conteúdo XML. Verifique o histórico de versões no Google Drive. O arquivo não foi aberto.',
+  'Drive could not confirm the save. Keep this tab open, export a separate XML copy and retry saving.': 'O Drive não confirmou o salvamento. Mantenha esta aba aberta, exporte uma cópia em XML e tente salvar novamente.',
+  'Wait for Drive to finish saving before opening another file.': 'Aguarde o Drive terminar de salvar antes de abrir outro arquivo.',
+  'Drive could not confirm the last save. Open another file and risk losing changes?': 'O Drive não confirmou o último salvamento. Abrir outro arquivo mesmo com o risco de perder alterações?',
+  'You returned to a different pedigree. Drive autosave has been disconnected.': 'Você voltou a outro heredograma. O salvamento automático no Drive foi desconectado.',
   'No file currently loaded from Drive to rename.': 'Não há arquivo do Drive carregado para renomear.',
   'File renamed successfully to "': 'Arquivo renomeado com sucesso para "',
   'Error renaming file: ': 'Erro ao renomear arquivo: ',
@@ -986,6 +992,69 @@ const translations = {
   , 'female fitness': 'fitness feminina'
   , 'Hemizygous: typically unaffected (transmitting male)': 'Hemizigoto: geralmente não afetado (homem transmissor)'
   , 'Heterozygous: at risk': 'Heterozigota: em risco'
+  // Google Drive GIS + Picker integration
+  , 'Open from Google Drive': 'Abrir do Google Drive'
+  , 'Open from Google Drive (Picker)': 'Abrir do Google Drive (Picker)'
+  , 'Save to Google Drive': 'Salvar no Google Drive'
+  , 'Save current file': 'Salvar arquivo aberto'
+  , 'Save as new in Drive': 'Salvar como novo no Drive'
+  , 'Rename in Drive': 'Renomear no Drive'
+  , 'Configure Google Drive': 'Configurar Google Drive'
+  , 'Google Drive configuration': 'Configuração do Google Drive'
+  , 'Save settings': 'Salvar configurações'
+  , 'Clear credentials': 'Limpar credenciais'
+  , 'Sign out': 'Sair da sessão'
+  , 'Choose folder in Drive…': 'Escolher pasta no Drive…'
+  , 'Clear folder': 'Limpar pasta'
+  , 'Save to Drive': 'Salvar no Drive'
+  , 'My Drive (root)': 'Meu Drive (raiz)'
+  , 'My Drive': 'Meu Drive'
+  , 'Shared with me': 'Compartilhados comigo'
+  , 'Shared drives': 'Drives compartilhados'
+  , 'Destination folder:': 'Pasta de destino:'
+  , 'File name:': 'Nome do arquivo:'
+  , 'Configured': 'Configurado'
+  , 'Not configured': 'Não configurado'
+  , 'Signed in': 'Conectado'
+  , 'Not signed in': 'Não conectado'
+  , 'Active file:': 'Arquivo aberto:'
+  , 'No Drive file open': 'Nenhum arquivo do Drive aberto'
+  , 'Session:': 'Sessão:'
+  , 'Status:': 'Status:'
+  , 'Quick actions': 'Ações rápidas'
+  , 'OAuth Client ID': 'Client ID (OAuth)'
+  , 'API Key': 'API Key'
+  , 'App ID / Project Number (optional)': 'App ID / Nº do Projeto (opcional)'
+  , 'Auto-detected from Client ID': 'Detectado automaticamente do Client ID'
+  , 'Stored only in this browser (localStorage). No client_secret is used, and only the non-sensitive drive.file scope is requested. All traffic goes directly between your browser and Google APIs.': 'Salvo apenas neste navegador (localStorage). Nenhum client_secret é usado e apenas o escopo não sensível drive.file é solicitado. Todo o tráfego ocorre diretamente entre o navegador e as APIs do Google.'
+  , 'Settings saved locally in this browser.': 'Configurações salvas localmente neste navegador.'
+  , 'Credentials cleared from this browser.': 'Credenciais removidas deste navegador.'
+  , 'Please enter both Client ID and API Key.': 'Informe o Client ID e a API Key.'
+  , 'Signed out from Google Drive.': 'Sessão do Google Drive encerrada.'
+  , 'Google Drive is not configured yet. Open Configure Google Drive to enter your Client ID and API Key.': 'O Google Drive ainda não está configurado. Abra Configurar Google Drive para informar seu Client ID e API Key.'
+  , 'Your Google Drive session has expired. Click Save to Google Drive to sign in again and save your changes.': 'Sua sessão do Google Drive expirou. Clique em Salvar no Google Drive para autenticar novamente e salvar suas alterações.'
+  , 'Your Google Drive session has expired. Click Save to Google Drive to sign in again.': 'Sua sessão do Google Drive expirou. Clique em Salvar no Google Drive para autenticar novamente.'
+  , 'The Google sign-in popup was blocked by the browser. Allow popups for this site and try again.': 'O pop-up de login do Google foi bloqueado pelo navegador. Permita pop-ups para este site e tente novamente.'
+  , 'PDF imported from Drive. Use "Save as new in Drive" to save changes as XML.': 'PDF importado do Drive. Use "Salvar como novo no Drive" para salvar alterações como XML.'
+  , 'Invalid pedigree JSON file.': 'Arquivo JSON de heredograma inválido.'
+  , 'Error loading the graph': 'Erro ao carregar o heredograma'
+  , 'JSON imported from Drive. Use "Save as new in Drive" to save changes as XML.': 'JSON importado do Drive. Use "Salvar como novo no Drive" para salvar alterações como XML.'
+  , 'Select a pedigree file from Google Drive': 'Selecione um arquivo de heredograma no Google Drive'
+  , 'Select a destination folder in Google Drive': 'Selecione uma pasta de destino no Google Drive'
+  , 'Please enter a file name.': 'Informe um nome para o arquivo.'
+  , 'Enter a name for the new file:': 'Digite um nome para o novo arquivo:'
+  , 'Error opening Google Picker: ': 'Erro ao abrir o Google Picker: '
+  , 'Error saving file to Drive: ': 'Erro ao salvar arquivo no Drive: '
+  , 'Saving to Drive…': 'Salvando no Drive…'
+  , 'Maintained by ': 'Mantido por '
+  , 'Privacy': 'Privacidade'
+  , 'Terms': 'Termos'
+  , 'Open file from Google Drive': 'Abrir arquivo do Google Drive'
+  , 'Continue with Google Drive': 'Continuar com Google Drive'
+  , 'Google Drive requested to open a pedigree file in Open Pedigree X. Click below to sign in and load it directly in your browser.': 'O Google Drive solicitou abrir um arquivo de heredograma no Open Pedigree X. Clique abaixo para fazer login e carregá-lo diretamente no navegador.'
+  , 'Loading file from Google Drive…': 'Carregando arquivo do Google Drive…'
+  , 'Google Drive folder selected for saving': 'Pasta do Google Drive selecionada para salvar'
+  , 'Google Drive integration is not enabled on this host.': 'A integração com o Google Drive não está ativada neste endereço.'
 };
 
 export function getLanguage() {

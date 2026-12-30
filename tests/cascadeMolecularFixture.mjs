@@ -1,5 +1,5 @@
 import { makeGraph, P } from './helpers.mjs';
-import { computeScopedVariantRisks } from '../src/script/model/cascadeMolecularEvidence.js';
+import { computeScopedVariantRisks } from '../src/script/model/cascadeMolecularEvidence.ts';
 globalThis.Class ||= { create(methods) { const out = function() { this.initialize?.(); }; out.prototype = methods; return out; } };
 globalThis.document ||= { documentElement: { getAttribute: () => 'en' }, observe() {}, fire() {} };
 const {default: Dialog} = await import('../src/script/view/cascadeTestingDialog.js');

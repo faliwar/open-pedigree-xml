@@ -3,6 +3,33 @@ import Raphael from 'pedigree/raphael';
 import DriveBackend from '../DriveBackend';
 import { translate } from '../i18n';
 
+function createMenuCredits() {
+  var link = function(label, href) {
+    return new Element('a', {href: href, target: '_blank', rel: 'noopener noreferrer'}).update(label);
+  };
+  return new Element('footer', {'class': 'menu-credits'})
+    .insert(new Element('strong')
+      .insert(translate('Maintained by '))
+      .insert(link('Fabiano Poswar', 'https://fabianoposwar.com')))
+    .insert(new Element('span')
+      .insert(translate('Based on '))
+      .insert(link('Open Pedigree', 'https://github.com/phenotips/open-pedigree'))
+      .insert(translate(' by PhenoTips')))
+    .insert(new Element('span')
+      .insert(translate('Free and open-source') + ' · ')
+      .insert(link('LGPL-2.1', 'https://github.com/faliwar/open-pedigree-xml/blob/master/LICENSE'))
+      .insert(' · ')
+      .insert(link(translate('Privacy'), 'privacy.html'))
+      .insert(' · ')
+      .insert(link(translate('Terms'), 'terms.html')));
+}
+
+/*!
+ * Open Pedigree X, based on Open Pedigree by PhenoTips
+ * Copyright (c) 2019-2022 Gene42 Inc. o/a PhenoTips
+ * Copyright (c) 2026 Fabiano Poswar
+ * Licensed under LGPL-2.1. See LICENSE.
+ */
 /**
  * Workspace contains the Raphael canvas, the zoom/pan controls and the menu bar
  * on the top. The class includes functions for managing the Raphael paper object and coordinate transformation methods
@@ -14,7 +41,7 @@ import { translate } from '../i18n';
 
 var Workspace = Class.create({
 
-  initialize: function() {
+  initialize: function(showClose) {
     var me = this;
     this.canvas = new Element('div', {'id' : 'canvas'});
     this.workArea = new Element('div', {'id' : 'work-area'}).update(this.canvas);
@@ -22,7 +49,7 @@ var Workspace = Class.create({
     this.canvas.setStyle({touchAction: 'none'});
     this.workArea.setStyle({touchAction: 'none'});
     var screenDimensions = document.viewport ? document.viewport.getDimensions() : null;
-    this.generateTopMenu();
+    this.generateTopMenu(showClose);
     var topOffset = (this.canvas && this.canvas.cumulativeOffset) ? this.canvas.cumulativeOffset().top : 62;
     var viewportWidth = (window.innerWidth && window.innerWidth > 0) ? window.innerWidth : ((screenDimensions && screenDimensions.width > 0) ? screenDimensions.width : 800);
     var viewportHeight = (window.innerHeight && window.innerHeight > 0) ? window.innerHeight : ((screenDimensions && screenDimensions.height > 0) ? screenDimensions.height : 600);
@@ -38,9 +65,6 @@ var Workspace = Class.create({
 
     this.background = this.getPaper().rect(0,0, this.width, this.height).attr({fill: 'blue', stroke: 'none', opacity: 0}).toBack();
     this.background.node.setAttribute('class', 'panning-background');
-
-    this.workArea.insert(new Element('div', {'id': 'attribution'})
-      .insert('&copy; 2019–2022 Gene42 Inc. · &copy; 2026 Fabiano Poswar'));
 
     this.adjustSizeToScreen = this.adjustSizeToScreen.bind(this);
     Event.observe (window, 'resize', me.adjustSizeToScreen);
@@ -373,7 +397,7 @@ var Workspace = Class.create({
      *
      * @method generateTopMenu
      */
-  generateTopMenu: function() {
+  generateTopMenu: function(showClose) {
     var menu = new Element('div', {'id' : 'editor-menu'});
 
     menu.insert(new Element('a', {'class': 'title', 'href': 'https://github.com/faliwar/open-pedigree-xml'})
@@ -397,18 +421,12 @@ var Workspace = Class.create({
         items: [
           { key : 'readonlymessage', label : translate('Unsuported browser mode'), icon : 'exclamation-triangle'}
         ]
-      }, {
-        name : 'output',
-        title: translate('Output'),
-        items: [
-          { key : 'export',    label : translate('Export'), icon : 'file-export'},
-          { key : 'close',     label : translate('Close'), icon : 'times'}
-        ]
       }];
     } else {
       submenus = [];
       
-      if (DriveBackend.isAppScriptEnvironment() || (typeof window !== 'undefined' && window.location && window.location.search && window.location.search.indexOf('drive=1') !== -1)) {
+      var hasDriveQueryParam = (typeof window !== 'undefined' && window.location && window.location.search && window.location.search.indexOf('drive=1') !== -1);
+      if (DriveBackend.isAppScriptEnvironment() || (hasDriveQueryParam && !DriveBackend.isPickerConfigured())) {
         submenus.push({
           name : 'drive',
           title: 'Google Drive',
@@ -417,6 +435,23 @@ var Workspace = Class.create({
             { key : 'save-drive', label : translate('Save XML'), icon : 'save'},
             { key : 'rename-drive', label : translate('Rename XML'), icon : 'edit'}
           ]
+        });
+      } else {
+        var driveItems = [
+          { key : 'open-drive',    label : translate('Open from Google Drive'), icon : 'folder-open'},
+          { key : 'save-drive',    label : translate('Save to Google Drive'),   icon : 'save'},
+          { key : 'save-as-drive', label : translate('Save as new in Drive'),   icon : 'copy'},
+          { key : 'rename-drive',  label : translate('Rename in Drive'),        icon : 'edit'}
+        ];
+        if (DriveBackend.shouldShowConfigUi()) {
+          driveItems.push({ separator : true });
+          driveItems.push({ key : 'drive-config', label : translate('Configure Google Drive'), icon : 'cog' });
+        }
+        submenus.push({
+          name : 'drive',
+          title: 'Google Drive',
+          dropdown: { key : 'drive-menu', label : 'Google Drive', icon : 'cloud' },
+          items: driveItems
         });
       }
 
@@ -459,15 +494,15 @@ var Workspace = Class.create({
           { separator : true },
           { key : 'clear',     label : translate('Clear all'), icon : 'times-circle'}
         ]
-      }, {
-        name : 'output',
-        title: translate('Output'),
-        items: [
-          { key : 'export',    label : translate('Export'), icon : 'file-export'},
-          { key : 'close',     label : translate('Close'), icon : 'times'}
-        ]
       }]);
     }
+
+    var outputItems = [{ key : 'export', label : translate('Export'), icon : 'file-export' }];
+    if (showClose) {
+      outputItems.push({ key : 'close', label : translate('Close'), icon : 'times' });
+    }
+    submenus.push({ name : 'output', title: translate('Output'), items: outputItems });
+
     var _createSubmenu = function(data) {
       var submenu = new Element('div', {'class' : data.name + '-actions action-group', 'data-title' : data.title || ''});
       actions.insert(submenu);
@@ -512,9 +547,19 @@ var Workspace = Class.create({
       wrapper.insert(toggle).insert(panel);
       submenu.insert(wrapper);
 
+      // The toolbar can wrap or move Tools near the right edge when Drive is enabled.
+      var fitPanel = function() {
+        if (!wrapper.hasClassName('is-open') || !toggle.offsetWidth) return;
+        panel.style.left = '';
+        var rect = panel.getBoundingClientRect();
+        panel.style.left = Math.min(0, window.innerWidth - rect.right - 8) + 'px';
+        panel.style.maxHeight = Math.max(0, window.innerHeight - rect.top - 8) + 'px';
+      };
+      Event.observe(window, 'resize', fitPanel);
       var setOpen = function(open) {
         wrapper[open ? 'addClassName' : 'removeClassName']('is-open');
         toggle.writeAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) fitPanel();
       };
       openDropdowns.push(setOpen);
       toggle.observe('click', function(e) {
@@ -548,18 +593,6 @@ var Workspace = Class.create({
       }
     });
     submenus.each(_createSubmenu);
-
-    // credit to the original project (LGPL-2.1); worded so it does not suggest an endorsement
-    var originLink = function() {
-      return new Element('a', {'href': 'https://github.com/phenotips/open-pedigree', 'target': '_blank', 'rel': 'noopener noreferrer'}).update('Open Pedigree');
-    };
-    actions.insert(new Element('div', {'class': 'powered-by'})
-      .insert(new Element('span', {'class': 'powered-by-desktop'})
-        .insert('Based on ').insert(originLink()).insert(' by PhenoTips'))
-      .insert(new Element('span', {'class': 'powered-by-mobile'})
-        .insert(new Element('span', {'class': 'powered-by-current'}).update('Maintained by Fabiano Poswar'))
-        .insert(new Element('span', {'class': 'powered-by-origin'})
-          .insert('Based on ').insert(originLink()).insert(' by PhenoTips'))));
 
     this._setupMobileMenu(menu, mobileBar, actions);
   },
@@ -638,12 +671,19 @@ var Workspace = Class.create({
         setOpen(false);
       }
     });
-    Event.observe(window, 'resize', function() {
-      // e.g. orientation change or switching to the desktop layout
-      if (menu.hasClassName('mobile-open') && toggle.offsetParent === null) {
-        setOpen(false);
-      }
-    });
+    // Keep one footer at the end of the desktop Tools panel or the whole mobile sheet.
+    var credits = createMenuCredits();
+    var toolsPanel = actions.down('.tools-actions .menu-dropdown-panel');
+    var syncMenuLayout = function() {
+      var mobile = toggle.offsetParent !== null;
+      if (!mobile && menu.hasClassName('mobile-open')) setOpen(false);
+      var target = mobile ? actions : toolsPanel;
+      if (credits.parentNode === target) return;
+      if (target) target.insert(credits);
+      else credits.remove(); // Read-only desktop mode has no Tools menu.
+    };
+    syncMenuLayout();
+    Event.observe(window, 'resize', syncMenuLayout);
   },
 
   /**

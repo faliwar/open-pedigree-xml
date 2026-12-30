@@ -40,6 +40,30 @@ jobs:
             sed -i "s|navigator.serviceWorker.register('./sw.js')|Promise.resolve()|" _site/dev/index.html
           fi
 
+      - name: Generate runtime Drive config (from GitHub Actions Variables)
+        env:
+          OPX_DRIVE_CLIENT_ID: ${{ vars.OPX_DRIVE_CLIENT_ID }}
+          OPX_DRIVE_API_KEY: ${{ vars.OPX_DRIVE_API_KEY }}
+          OPX_DRIVE_APP_ID: ${{ vars.OPX_DRIVE_APP_ID }}
+          OPX_DRIVE_DEV_CLIENT_ID: ${{ vars.OPX_DRIVE_DEV_CLIENT_ID }}
+          OPX_DRIVE_DEV_API_KEY: ${{ vars.OPX_DRIVE_DEV_API_KEY }}
+          OPX_DRIVE_DEV_APP_ID: ${{ vars.OPX_DRIVE_DEV_APP_ID }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const writeCfg = (file, dir, clientId, apiKey, appId) => {
+              if (!fs.existsSync(dir)) return;
+              const cid = (clientId || "").trim();
+              const key = (apiKey || "").trim();
+              const aid = (appId || "").trim();
+              if (!cid || !key) return;
+              fs.writeFileSync(file, JSON.stringify({ clientId: cid, apiKey: key, appId: aid }) + "\n");
+              console.log("Generated " + file);
+            };
+            writeCfg("_site/drive-config.json", "_site", process.env.OPX_DRIVE_CLIENT_ID, process.env.OPX_DRIVE_API_KEY, process.env.OPX_DRIVE_APP_ID);
+            writeCfg("_site/dev/drive-config.json", "_site/dev", process.env.OPX_DRIVE_DEV_CLIENT_ID, process.env.OPX_DRIVE_DEV_API_KEY, process.env.OPX_DRIVE_DEV_APP_ID);
+          '
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

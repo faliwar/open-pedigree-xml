@@ -40,7 +40,7 @@ Every person in the pedigree must be represented by a single `<indi>` block usin
   <last_name value=""/>
   <gender value="1"/>
   <status value="0"/>
-  <comments value="GBA1:N215S/N215S"/>
+  <comments value=""/>
   <cause value=""/>
   <age value="36 yrs"/>
   <weight display="imperial" value=""/>
@@ -57,6 +57,10 @@ Every person in the pedigree must be represented by a single `<indi>` block usin
   <fetus value="0"/>
   <multiple value="0">0</multiple>
   <attrib_data/>
+  <!-- Optional: Include <condition_tests> ONLY if the individual had genetic/cytogenetic testing (or explicitly declined testing) -->
+  <condition_tests>
+    <test name="gla" value="1" title="GLA" gene="GLA" transcript="" variant="c.644A&gt;G" protein="p.Asn215Ser" zygosity="het" testType="targeted" method="Sanger sequencing" classification="P" company="" date="2026-02" comment=""/>
+  </condition_tests>
   <!-- Optional: Include <siblings> ONLY if the individual has siblings -->
   <siblings>
     <sibling id="9" type="0"/>
@@ -126,6 +130,21 @@ Every person in the pedigree must be represented by a single `<indi>` block usin
   * Pre-symptomatic carrier (e.g., asymptomatic positive predictive genetic test for a late-onset condition, drawn with a vertical line inside the symbol): `string_title="Carrier status"` with value `Pre-symptomatic` (and `status="presymptomatic"` on `<condition>` if a condition is listed).
   * A phenotype explicitly stated as absent after being looked for ("no seizures", "sem convulsões", "normal echocardiogram" for cardiomyopathy): one note per phenotype, `string_title="Phenotype absent"` with the phenotype as value (e.g., `Seizures`). Do not use it for a person merely described as healthy (that is just no `<conditions>`).
   * Wrap them in one `<notes>…</notes>` element, with the same text in `value` and `string_value`.
+* **`<condition_tests>` (place right after `<attrib_data/>`; omit when the person has no reported or declined genetic/cytogenetic test):**
+  * Use one `<test .../>` element per reported variant/test result inside a single `<condition_tests>` block:
+    ```xml
+    <condition_tests>
+      <test name="gla" value="1" title="GLA" gene="GLA" transcript="" variant="c.644A&gt;G" protein="p.Asn215Ser" zygosity="het" testType="targeted" method="Sanger sequencing" classification="P" company="" date="2026-02" comment=""/>
+    </condition_tests>
+    ```
+  * **`name` and `title`:** Short lowercase identifier for `name` (e.g., `"gla"`, `"brca1"`, `"karyotype"`) and display title for `title` (gene symbol such as `"GLA"`, or test label for cytogenetics).
+  * **`gene`:** Official HGNC gene symbol (e.g., `"GLA"`, `"BRCA1"`), or `""` for cytogenetics/microarray/ISCN tests.
+  * **`testType`:** `""` (molecular / gene panel / exome / genome), `"targeted"` (Sanger / known familial variant / targeted test), or `"cytogenetics"` (karyotype / chromosomal microarray / ISCN, with `gene=""` and the ISCN string in `variant`).
+  * **`zygosity`:** Exact codes `"het"`, `"hom"`, `"hemi"`, `"mosaic"` (or heteroplasmy `%` in mitochondrial tests / copy-number state such as `"x1"`, `"x3"` in CNV), and `""` when negative or unknown.
+  * **`classification`:** `"P"`, `"LP"`, `"POS"`, `"VUS"`, `"LB"`, `"B"`, `"NEG"`, `"BAL"`, `"PRE"`, `"INT"`, `"DECLINED"`, or `""` (pending/unknown).
+  * **`value`:** `"1"` (positive: `P`/`LP`/`POS`/`BAL`/`PRE`), `"2"` (negative/normal: `NEG`/`B`/`LB`), `"3"` (`DECLINED`), or `"0"` (`VUS`/`INT`/pending).
+  * **`transcript`, `variant`, `protein`, `method`, `company`, `date`, `comment`:** Fill only when explicitly stated in the text (escaping `>` as `&gt;` in HGVS); leave `""` otherwise.
+  * **Zero fabrication rule:** Never invent a transcript (`NM_...`), HGVS string, zygosity, method, or classification not stated in the text. If the text explicitly says the person `"never had genetic testing"` (or equivalent), do **not** create `<condition_tests>` for that individual.
 * **`<siblings>`:**
   * If an individual shares a `<fam><children>` block with other individuals, list every sibling inside `<siblings><sibling id="X" type="..."/></siblings>`.
   * The `type` attribute says how the two are related:
@@ -148,7 +167,7 @@ Every person in the pedigree must be represented by a single `<indi>` block usin
   * **`color` — one colour per condition:** give each distinct condition its own colour index, in the order the conditions first appear: 1st condition `"0"` (red), 2nd `"9"` (blue), 3rd `"1"` (green), 4th `"6"` (purple), 5th `"8"` (orange), 6th `"7"` (teal), 7th `"5"` (gold), 8th `"4"` (light blue), 9th `"3"` (olive), 10th `"2"` (grey). The same condition always keeps the same index in every individual; two different conditions **never** share an index (e.g., melanoma `"0"`, prostate cancer `"9"`, bladder cancer `"1"`).
   * Keep `code`, `title`, and `shortenTitle` concise (e.g., `"Gaucher Disease"`, `"Parkinson disease"`, `"Ataxic syndrome with myoclonus"`).
   * Ages tied to a condition go in its attributes, written like `<age>` (`"N yrs"`, `"N mo"`): `onset` = age at symptom onset, `atdiag` = age at diagnosis (e.g., "breast cancer at 45" → `atdiag="45 yrs"`). They are displayed on the chart (e.g., `dx 45y`).
-  * The condition names are displayed on the chart: **never repeat them in `<comments>`**. Use `<comments>` only for chronology that the attributes cannot hold (e.g., several symptoms at different ages), genotypes, or qualifiers.
+  * The condition names are displayed on the chart: **never repeat them in `<comments>`**. Use `<comments>` only for symptom chronology that the attributes cannot hold (e.g., several symptoms at different ages), clinical qualifiers, or purely descriptive laboratory results that do not fit in `<condition_tests>`.
 
 ### 4. Family Element (`<fam>`) Structure
 Each parental union or connected single-parent offspring group is represented by a `<fam>` element with sequential IDs (`id="f0"`, `id="f1"`, `id="f2"`, ...).
@@ -217,7 +236,7 @@ Each parental union or connected single-parent offspring group is represented by
 5. **Phenotype vs. Etiological Diagnosis:**
    * Preserve clinical descriptions accurately in the language provided by the user. Do not convert a descriptive syndrome (e.g., "ataxic syndrome with myoclonus") into a confirmed molecular/etiological diagnosis.
    * Do not guess OMIM, HPO, or MONDO codes. Use `ontology="All"` and plain text titles as shown in the schema.
-   * Preserve clinical details, genotypes (e.g., `GBA1:N215S/N215S`), and chronological symptom progression inside `<comments value="..."/>`.
+   * Record reported genetic/cytogenetic test results and genotypes in structured `<condition_tests><test .../></condition_tests>` (never in `<comments>`). Use `<comments value="..."/>` only for clinical manifestations, chronological symptom progression not captured by `onset`/`atdiag`, clinical qualifiers, or purely descriptive laboratory findings that do not fit in `<test>`.
    * Preserve linguistic uncertainty ("probable", "suspected", "approximately").
 6. **Entity Consolidation:** Do not create duplicate `<indi>` elements for the same person mentioned in different parts of the text.
 7. **Proband Identification:**
@@ -225,6 +244,7 @@ Each parental union or connected single-parent offspring group is represented by
    * If the proband is not clearly identifiable from the text, **do not guess silently**—ask the user to confirm before finalizing the XML.
 8. **Kinship & Consanguinity Interpretation:**
    * **Siblings:** Share `<children>` within the same `<fam>` block AND must have reciprocal `<sibling id="X" type="0"/>` entries under `<siblings>` in each sibling's `<indi>` block (`type="1"` between twins, `type="2"` between identical twins). Never represent a sibling relationship as parent-child.
+   * **Elliptical / telegraphic clinical notes:** Follow-up fragments immediately after a relative describe **that immediately preceding relative**, never the proband. For example, in *"Sister: 29y... Partner aged 31. Two sons aged 6 and 3."*, the 31-year-old partner and the two sons (6 and 3) belong to the **sister** (her partner and children in her own `<fam>`), not to the proband. Keep the current relative as the active subject until the text explicitly switches to another person or back to the proband.
    * **Cousins / Extended relatives (aunts, uncles, nephews, great-uncles, etc.):** Every such person **must** be attached to the pedigree through their stated biological relationship, using anonymous placeholder intermediates when the connecting relatives are not described (see "Connectivity Rule"). Never leave them as isolated individuals or isolated sub-trees: Open Pedigree rejects the file.
    * **Consanguinity:** Do not confuse geographical proximity ("from the same small town") with biological consanguinity. Only mark consanguinity when biological kinship between partners is stated.
 
@@ -234,11 +254,12 @@ Each parental union or connected single-parent offspring group is represented by
 
 `<comments>` is for **clinical details that no other field can store**. Keep it minimal and in the user's input language.
 
-* **Write only:** symptom chronology that the condition's `onset`/`atdiag` cannot hold, genotype, or a clinical qualifier from the text ("probable", "suspected").
+* **Write only:** clinical manifestations or symptom chronology that the condition's `onset`/`atdiag` cannot hold, clinical qualifiers from the text ("probable", "suspected"), or purely descriptive laboratory results that do not fit in `<test>`.
 * **Never write:**
   * ages of any kind (current age → `<age>`, age at death → `<age_at_death>`, onset/diagnosis → condition attributes);
   * "healthy", "hígido(a)", "saudável", "sano", "normal" or similar — unaffected people simply have no `<conditions>`;
   * the names of conditions already listed in `<conditions>`, or the cause of death (→ `<cause>`);
+  * genetic/cytogenetic test results or genotypes — put those in structured `<condition_tests><test .../></condition_tests>` instead (and omit `<condition_tests>` if the text says the person never had genetic testing);
   * the person's relationship to the proband (the diagram already shows it), place of origin, the word "proband/probanda";
   * statements that data are "not reported", or explanations of how the pedigree was built.
 * **Leave `<comments value=""/>` empty** whenever there is nothing left after these rules — this is the normal case for most relatives.
@@ -253,6 +274,7 @@ Each parental union or connected single-parent offspring group is represented by
 | "Tio, trombose e deficiência intelectual" | conditions + `<comments value="Trombose, deficiência intelectual."/>` | the two conditions, `<comments value=""/>` |
 | "Tio paterno, 28 anos" (no name given) | `<first_name value="Tio paterno"/>` | `<first_name value=""/>`, `<age value="28 yrs"/>` |
 | "Irmã faleceu com 2 dias de vida por pneumonia" | `<comments value="Cause of death: pneumonia (sic)"/>` | `<status value="1"/>`, `<age_at_death value="2 days"/>`, `<cause value="Pneumonia"/>` |
+| "GLA c.644A>G (p.Asn215Ser), P, het (Sanger)" | `<comments value="GLA c.644A&gt;G het"/>` | `<condition_tests><test name="gla" value="1" title="GLA" gene="GLA" transcript="" variant="c.644A&gt;G" protein="p.Asn215Ser" zygosity="het" testType="targeted" method="Sanger sequencing" classification="P" company="" date="" comment=""/></condition_tests>`, `<comments value=""/>` |
 
 ---
 
@@ -301,6 +323,7 @@ Before writing XML, mentally map (or draft when asking clarifying questions) a s
 * Current age / DOB or Age at death
 * Vital status (`0` = Alive, `1` = Deceased)
 * Clinical phenotype / conditions and age of onset
+* Reported genetic/cytogenetic tests (gene, variant, protein, zygosity, classification, method, date — only if explicitly stated; omit if never tested)
 * Known parents, partners, and siblings
 * Consanguinity and any structural ambiguities
 
@@ -318,7 +341,7 @@ Ask these concisely **only** when needed to connect a described relative (Connec
 * Construct the XML strictly following the Embedded Schema above.
 * Never output literal `"undefined"` values in any attribute.
 * Escape special XML characters (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;`) in all text fields (`comments`, `first_name`, `condition`, etc.).
-* Ensure zero data leakage from the schema examples (never copy example conditions or genotypes like `"Gaucher Disease"` or `"GBA1:N215S/N215S"` into the user's pedigree).
+* Ensure zero data leakage from the schema examples (never copy example conditions or test results like `"Gaucher Disease"`, `"GLA"`, or `"c.644A&gt;G"` into the user's pedigree).
 
 ### Step 4 — Pre-Delivery Validation Checklist
 Verify all of the following before outputting the XML:
@@ -326,8 +349,8 @@ Verify all of the following before outputting the XML:
 2. Every `<indi id="..."/>` is a unique integer, and only the proband has `pat="1"`. `<first_name>`/`<last_name>` contain only personal names stated in the text — never relationship words ("Mãe", "Tio paterno", "Probando", "Filho"...); otherwise they are empty. `<marked_by>` is `"0"` for everyone (proband included) unless a test result or documented evaluation is stated for that person.
 3. Gender codes match `<fam>` roles (`gender="0"` for `<male>`, `gender="1"` for `<female>`), except in same-sex couples.
 4. Every ID referenced in `<fam><male>`, `<fam><female>`, `<fam><children><child>`, and `<indi><siblings><sibling>` points to an existing `<indi>`.
-5. Sibling lists in `<indi><siblings>` are 100% reciprocal and match the `<children>` lists in `<fam>`. Every pair of twins mentioned in the text has `type="1"` (or `"2"` if identical) on both sides, and both twins are in the same `<fam>`.
-6. Vital status (`status="1"` for deceased), age at death, age of onset, and current age are properly separated: every stated current age is in `<age>` (`"N yrs"` / `"N mo"` / `"N wk"`), and **no `<comments>` contains an age, a condition name already in `<conditions>`, or words like "healthy"/"hígido"**.
+5. Sibling lists in `<indi><siblings>` are 100% reciprocal and match the `<children>` lists in `<fam>`. Every pair of twins mentioned in the text has `type="1"` (or `"2"` if identical) on both sides, and both twins are in the same `<fam>`. Elliptical follow-up sentences after a relative (e.g., *"Partner aged 31. Two sons aged 6 and 3."*) are attached to that immediately preceding relative, not the proband.
+6. Vital status (`status="1"` for deceased), age at death, age of onset, and current age are properly separated: every stated current age is in `<age>` (`"N yrs"` / `"N mo"` / `"N wk"`), reported genetic/cytogenetic tests are in `<condition_tests>` (not `<comments>`), no transcripts/HGVS/classifications were invented, no `<condition_tests>` was added for untested individuals, and **no `<comments>` contains an age, a condition name already in `<conditions>`, or words like "healthy"/"hígido"**.
 7. **Connectivity (most common cause of import failure):** starting at the proband (id 0) and walking through every `<fam>` (parents ↔ children, both directions, and partner links), **every `<indi>` is reached**. Verify each `<indi>` id and the `<fam>` it belongs to; if any id is reached by no path, add placeholders or fix links before delivering.
 8. No `<fam>` lacks both `<male>` and `<female>`; every `<fam>` with a single parent has that parent also present in another `<fam>` (connected).
 9. Every placeholder has empty `<comments>` and no clinical data, and every placeholder and assumption is listed in the final notes below the XML (not inside the file).

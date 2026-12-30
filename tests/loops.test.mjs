@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { makeGraph, P, lik } from './helpers.mjs';
 import * as loopsModule from './loops.mjs';
 import { loopCases, maxCarrierDifference } from './loops.mjs';
-import { computeVariantRisks } from '../src/script/model/inheritance.js';
+import { computeVariantRisks } from '../src/script/model/inheritance.ts';
 
 test('enumeration agrees with peeling in pedigrees without loops', () => {
   const T = makeGraph({

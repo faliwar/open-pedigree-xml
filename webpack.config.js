@@ -103,7 +103,7 @@ module.exports = {
           const mdPath = path.resolve(__dirname, 'LLMInstructions.md');
           const jsPath = path.resolve(__dirname, 'src', 'script', 'llmInstructionsContent.js');
           if (fs.existsSync(mdPath)) {
-            const content = fs.readFileSync(mdPath, 'utf8');
+            const content = fs.readFileSync(mdPath, 'utf8').replace(/\r\n/g, '\n');
             const jsContent = '/* Auto-generated from LLMInstructions.md - DO NOT EDIT DIRECTLY */\nexport const LLM_INSTRUCTIONS = ' + JSON.stringify(content) + ';\nexport default LLM_INSTRUCTIONS;\n';
             if (!fs.existsSync(jsPath) || fs.readFileSync(jsPath, 'utf8') !== jsContent) {
               fs.writeFileSync(jsPath, jsContent, 'utf8');

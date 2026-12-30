@@ -104,18 +104,16 @@ function canvasToSvg(element) {
 
 var SaveLoadEngine = Class.create( {
   _defaultSaveFunction: function(args) {
-    var me = this;
+    if (!args.patientDataUrl) return args.onFailure();
 
     new Ajax.Request(args.patientDataUrl, {
       method: 'POST',
-      onCreate: function() {
-        args.setSaveInProgress(true);
+      onComplete: function(response) {
+        // Prototype also treats HTTP status 0 as success, even after a network failure.
+        if (response.status >= 200 && response.status < 300) args.onSuccess();
+        else args.onFailure();
       },
-      onComplete: function() {
-        args.setSaveInProgress(false);
-        me._saveInProgress = false;
-      },
-      onSuccess: function() {},
+      onException: args.onFailure,
       parameters: {'property#data': args.jsonData, 'property#image': args.svgData }
     });
   },
@@ -163,7 +161,7 @@ var SaveLoadEngine = Class.create( {
     this._loadFunction = options.load || this._defaultLoadFunction;
     this._customBackend = (this._saveFunction.toString() !== this._defaultSaveFunction.toString())
       && (this._loadFunction.toString() !== this._defaultLoadFunction.toString());
-    this._saveInProgress = false;
+    this._pendingSave = null;
   },
 
   /**
@@ -175,7 +173,7 @@ var SaveLoadEngine = Class.create( {
     return editor.getGraph().toJSON();
   },
 
-  createGraphFromSerializedData: function(JSONString, noUndo, centerAround0) {
+  createGraphFromSerializedData: function(JSONString, noUndo, centerAround0, backup) {
     console.log('---- load: parsing data ----', JSONString);
     document.fire('pedigree:load:start');
 
@@ -188,9 +186,11 @@ var SaveLoadEngine = Class.create( {
     } catch(err) {
       console.log('ERROR loading the graph: ', err);
       alert('Error loading the graph');
-      document.fire('pedigree:graph:clear');
+      // Loading external JSON can fail after changing part of the graph.
+      if (backup) this.createGraphFromSerializedData(backup, true);
+      else document.fire('pedigree:graph:clear');
       document.fire('pedigree:load:finish');
-      return;
+      return false;
     }
 
     this._applyLoadedGraph(changeSet);
@@ -212,6 +212,7 @@ var SaveLoadEngine = Class.create( {
     }
 
     document.fire('pedigree:load:finish');
+    return true;
   },
 
   _applyLoadedGraph: function(changeSet) {
@@ -242,7 +243,7 @@ var SaveLoadEngine = Class.create( {
     } catch(err) {
       alert('Error importing pedigree: ' + err);
       document.fire('pedigree:load:finish');
-      return;
+      return false;
     }
 
     if (!noUndo) {
@@ -267,6 +268,7 @@ var SaveLoadEngine = Class.create( {
     }
 
     document.fire('pedigree:load:finish');
+    return true;
   },
 
   /**
@@ -306,32 +308,64 @@ var SaveLoadEngine = Class.create( {
     return true;
   },
 
-  setSaveInProgress: function(status) {
-    this._saveInProgress = status;
+  // Serialize writes and coalesce autosave events received during a request.
+  save: function(patientDataUrl) {
+    if (this._pendingSave) {
+      this._saveAgain = true;
+    } else {
+      this._pendingSave = this._saveLatest(patientDataUrl)
+        .catch(() => null)
+        .finally(() => { this._pendingSave = null; });
+    }
+    return this._pendingSave;
   },
 
-  save: function(patientDataUrl) {
-    if (this._saveInProgress) {
-      return;
-    }   // Don't send parallel save requests
+  _saveLatest: async function(patientDataUrl) {
+    let jsonData = this.serialize();
+    while (true) {
+      this._saveAgain = false;
+      const saved = await this._writeSnapshot(patientDataUrl, jsonData);
+      const latest = this._saveAgain ? this.serialize() : jsonData;
+      if (latest === jsonData) return saved ? jsonData : null;
+      jsonData = latest;
+    }
+  },
 
-    var jsonData = this.serialize();
-
-    console.log('[SAVE] data: ' + JSON.stringify(jsonData));
-
-    var image = $('canvas');
-    var background = image.getElementsByClassName('panning-background')[0];
-    var backgroundPosition = background.nextSibling;
-    var backgroundParent =  background.parentNode;
+  _writeSnapshot: function(patientDataUrl, jsonData) {
+    const image = $('canvas');
+    const background = image.getElementsByClassName('panning-background')[0];
+    const backgroundPosition = background.nextSibling;
+    const backgroundParent = background.parentNode;
     backgroundParent.removeChild(background);
-    
-    this._saveFunction({
-      patientDataUrl: patientDataUrl,
-      jsonData: jsonData,
-      setSaveInProgress: this.setSaveInProgress,
-      svgData: canvasToSvg(image)
+    let svgData;
+    try {
+      svgData = canvasToSvg(image);
+    } finally {
+      backgroundParent.insertBefore(background, backgroundPosition);
+    }
+
+    return new Promise(resolve => {
+      const onSuccess = () => resolve(true);
+      const onFailure = () => resolve(false);
+      const result = this._saveFunction({
+        patientDataUrl, jsonData, svgData, onSuccess, onFailure,
+        // Legacy backends can signal completion without confirming success.
+        setSaveInProgress: active => { if (!active) onFailure(); }
+      });
+      if (result && typeof result.then === 'function') {
+        result.then(value => resolve(value === true), onFailure);
+      }
     });
-    backgroundParent.insertBefore(background, backgroundPosition);
+  },
+
+  canClose: async function(patientDataUrl, autosave) {
+    if (!autosave && !this._pendingSave) return true;
+    const saved = await (this._pendingSave || this.save(patientDataUrl));
+    try {
+      return saved !== null && saved === this.serialize();
+    } catch {
+      return false;
+    }
   },
 
   _displayData: function(jsonData) {

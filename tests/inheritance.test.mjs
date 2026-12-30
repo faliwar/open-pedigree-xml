@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeGraph, P, lik, carrier, close, TEST_ERROR } from './helpers.mjs';
-import { computeVariantRisks, originWeights } from '../src/script/model/inheritance.js';
+import { computeVariantRisks, originWeights } from '../src/script/model/inheritance.ts';
 
 // grandparents 1, 2; mother 3 and aunt 4; father 5; aunt's husband 6; index 7, sister 8, cousin 9
 const D = makeGraph({ 1: P('M'), 2: P('F'), 3: P('F', 1, 2), 4: P('F', 1, 2), 5: P('M'), 6: P('M'), 7: P('F', 5, 3), 8: P('F', 5, 3), 9: P('F', 6, 4) });

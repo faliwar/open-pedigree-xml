@@ -239,7 +239,7 @@ test('external XML with status="presymptomatic" on <condition> (without notes) i
 
 const { default: FHIR } = await import('../src/script/GA4GHFHIRConverter.js');
 const { default: lookup } = await import('../src/script/ontologyLookup.js');
-const { normalizeDetails } = await import('../src/script/model/clinicalData.js');
+const { normalizeDetails } = await import('../src/script/model/clinicalData.ts');
 const { infoFromInvitaeXML } = await import('../src/script/model/pedigreeInfo.js');
 
 function conditionXML(attributes) {

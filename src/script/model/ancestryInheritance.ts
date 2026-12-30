@@ -2,7 +2,7 @@
  * Suggests ancestry / ethnicity groups for an individual based on recorded ancestry
  * on their biological ancestors (parents, grandparents, great-grandparents, etc.).
  *
- * Uses `getBiologicalParents` from `kinship.js`, so:
+ * Uses `getBiologicalParents` from `kinship.ts`, so:
  * - Adopted-in individuals do NOT receive biological ancestry suggestions from adoptive parents.
  * - Linked ART gamete donors ARE treated as biological parents (while gestational carriers are not).
  * - Groups already recorded on the individual are excluded from suggestions.
@@ -11,27 +11,15 @@ import { getBiologicalParents, getGeneticSex, isRealPerson } from 'pedigree/mode
 import { normalizeAncestry, hasAshkenaziAncestry } from 'pedigree/model/clinicalData';
 
 import type { PersonId } from 'pedigree/model/types';
+import type { KinshipProperties, ParentGraph } from 'pedigree/model/kinship';
 
-// The legacy graph stays in JavaScript. This is just the slice used for ancestry.
-interface AncestryGraph {
-  isPerson(id: PersonId): boolean;
-  isPlaceholder(id: PersonId): boolean;
-  isVirtualDummyChild(id: PersonId): boolean;
-  isVirtualParent(id: PersonId): boolean;
-  getGender?(id: PersonId): string;
+interface AncestryGraph extends ParentGraph {
   getProperties?(id: PersonId): AncestryProperties | undefined | null;
-  getMaxNodeId?(): number;
-  isAdopted?(id: PersonId): boolean;
-  DG?: { GG: { getParents(id: PersonId): readonly PersonId[] | null } };
 }
 
-interface AncestryProperties {
+interface AncestryProperties extends KinshipProperties {
   ethnicities?: unknown;
   ashkenazi?: unknown;
-  sexAtBirth?: string;
-  artLinks?: readonly (string | number)[];
-  artRole?: string;
-  artKey?: string | number | null;
 }
 
 type ParentSide = '' | 'paternal' | 'maternal';

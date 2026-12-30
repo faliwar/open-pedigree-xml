@@ -148,4 +148,6 @@ optional and not tracked in a normal test run. On Windows PowerShell set
 See [VALIDATION.md](VALIDATION.md) for the measured results of this run and
 limitations. The number of numerical comparisons is **not** the number of
 independent families; multiple matrix entries and algorithm runs come from
-the same pedigree. All package versions are pinned by `install.R`.
+the same pedigree. The six pedigree package versions are pinned by `install.R`. The installer checks
+that each package loads and retries failed installations up to three attempts.
+The numerical comparisons run once, with no retries or skipped checks.

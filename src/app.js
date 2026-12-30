@@ -27,27 +27,7 @@ document.observe('dom:loaded',function() {
 
     if (driveIdMatch && DriveBackend.isAppScriptEnvironment()) {
       editor = new PedigreeEditor();
-      
-      var fileId = driveIdMatch[0];
-      DriveBackend.loadFile(fileId, function(xmlContent) {
-        try {
-          var importOptions = {
-            'markEvaluated': false,
-            'externalIdMark': true,
-            'acceptUnknownPhenotypes': true
-          };
-          editor.getSaveLoadEngine().createGraphFromImportData(
-            xmlContent, 'invitae', importOptions,
-            false, true
-          );
-          editor.getDriveFileSelector().setCurrentFile(fileId, 'Imported from URL');
-        } catch (err) {
-          console.error('Error importing XML:', err);
-          alert('Error importing XML from URL: ' + err);
-        }
-      }, function(errMsg) {
-        alert('Error loading file from Drive: ' + errMsg);
-      });
+      editor.getDriveFileSelector().openFile(driveIdMatch[0], 'Imported from URL');
     } else {
       editor = new PedigreeEditor({
         patientDataUrl: patientDataUrl
@@ -67,5 +47,11 @@ document.observe('dom:loaded',function() {
     var urlParams = new URLSearchParams(window.location.search);
     var patientDataUrl = urlParams.get('patientDataUrl') || urlParams.get('f');
     initializeEditor(patientDataUrl);
+    if (!patientDataUrl) {
+      var driveState = DriveBackend.parseDriveStateParam(window.location.search);
+      if (driveState && editor && editor.getDriveFileSelector) {
+        editor.getDriveFileSelector().handleDriveStateLaunch(driveState);
+      }
+    }
   }
 });
