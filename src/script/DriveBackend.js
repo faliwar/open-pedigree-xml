@@ -194,32 +194,41 @@ DriveBackend.loadRuntimeConfig = function (forceReload) {
   if (typeof fetch !== 'function') {
     return Promise.resolve(null);
   }
-  DriveBackend._runtimeConfigPromise = Promise.resolve()
-    .then(function () {
-      return fetch(DriveBackend.RUNTIME_CONFIG_URL, { cache: 'no-store' });
-    })
-    .then(function (res) {
-      if (!res || !res.ok) return null;
-      return res.json();
-    })
-    .then(function (parsed) {
-      if (!parsed || typeof parsed !== 'object') return null;
-      var normalized = {
-        clientId: typeof parsed.clientId === 'string' ? parsed.clientId.trim() : '',
-        apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
-        appId: typeof parsed.appId === 'string' ? parsed.appId.trim() : ''
-      };
-      if (!normalized.clientId || !normalized.apiKey) return null;
-      DriveBackend._runtimeConfig = normalized;
-      return {
-        clientId: normalized.clientId,
-        apiKey: normalized.apiKey,
-        appId: normalized.appId
-      };
-    })
-    .catch(function () {
-      return null;
-    });
+  var urls = [DriveBackend.RUNTIME_CONFIG_URL];
+  // The Hostinger deployment publishes shared files under /opx/. The two
+  // language-specific entry points may only mirror the editor itself.
+  var loc = typeof window !== 'undefined' && window.location;
+  if (loc && /^(www\.)?fabianoposwar\.com$/.test(loc.hostname) &&
+      /^\/(heredograma|pedigree)(?:\/|$)/.test(loc.pathname)) {
+    urls.push('/opx/drive-config.json');
+  }
+
+  var pending = (async function () {
+    for (const url of urls) {
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res || !res.ok) continue;
+        const parsed = await res.json();
+        if (!parsed || typeof parsed !== 'object') continue;
+        const config = {
+          clientId: typeof parsed.clientId === 'string' ? parsed.clientId.trim() : '',
+          apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '',
+          appId: typeof parsed.appId === 'string' ? parsed.appId.trim() : ''
+        };
+        if (config.clientId && config.apiKey) return config;
+      } catch (e) {
+        // The host may return an HTML error page instead of JSON.
+      }
+    }
+    return null;
+  })().then(function (config) {
+    if (DriveBackend._runtimeConfigPromise === pending) {
+      if (config) DriveBackend._runtimeConfig = Object.assign({}, config);
+      else DriveBackend._runtimeConfigPromise = null; // Retry on the next user action.
+    }
+    return config;
+  });
+  DriveBackend._runtimeConfigPromise = pending;
   return DriveBackend._runtimeConfigPromise;
 };
 
@@ -255,7 +264,7 @@ DriveBackend.shouldShowConfigUi = function (locationObj) {
     return true;
   }
   var search = String(loc.search || '');
-  if (search.indexOf('drive-config=1') !== -1) {
+  if (new URLSearchParams(search).get('drive-config') === '1') {
     return true;
   }
   var proto = String(loc.protocol || '').toLowerCase();
@@ -271,6 +280,14 @@ DriveBackend.shouldShowConfigUi = function (locationObj) {
     return true;
   }
   return false;
+};
+
+// Show setup on an unconfigured host only when explicitly requested.
+DriveBackend.menuMode = function () {
+  if (DriveBackend.isAppScriptEnvironment()) return 'apps-script';
+  if (DriveBackend.isPickerConfigured()) return 'picker';
+  var search = typeof window !== 'undefined' && window.location ? window.location.search : '';
+  return new URLSearchParams(search).get('drive-config') === '1' ? 'setup' : 'hidden';
 };
 
 /**

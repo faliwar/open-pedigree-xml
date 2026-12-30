@@ -603,3 +603,100 @@ test('shouldShowConfigUi hides technical credential UI in production and Apps Sc
   globalThis.google = { script: { run: {} } };
   assert.equal(DriveBackend.shouldShowConfigUi({ protocol: 'http:', hostname: 'localhost', pathname: '/', search: '?drive-config=1' }), false);
 });
+
+test('Hostinger language mirrors can use the shared OPX config if their own JSON is missing or invalid', async t => {
+  const original = window.location;
+  t.after(() => { window.location = original; });
+  const requests = [];
+  let localResponse;
+  const shared = { clientId: '123-shared', apiKey: 'shared-test-key' };
+  withEnv(t, {fetch: async url => {
+    requests.push(url);
+    if (url === './drive-config.json') return localResponse();
+    return Response.json(shared);
+  }});
+
+  for (const [pathname, response] of [
+    ['/heredograma/', () => new Response('Missing', { status: 404 })],
+    ['/pedigree/', () => new Response('<html>Not found</html>')],
+    ['/heredograma', () => Response.json({ apiKey: 'incomplete' })],
+    ['/pedigree/index.html', () => { throw Error('offline'); }]
+  ]) {
+    DriveBackend.clearPickerConfig();
+    window.location = { hostname: 'fabianoposwar.com', pathname };
+    localResponse = response;
+    requests.length = 0;
+    const configured = await Promise.all([DriveBackend.ensurePickerConfigured(), DriveBackend.ensurePickerConfigured()]);
+    assert.deepEqual(configured, [true, true]);
+    assert.deepEqual(requests, ['./drive-config.json', '/opx/drive-config.json']);
+    assert.equal(DriveBackend.getPickerConfig().clientId, shared.clientId);
+  }
+
+  DriveBackend.clearPickerConfig();
+  requests.length = 0;
+  localResponse = () => Response.json({ clientId: '456-local', apiKey: 'local-test-key' });
+  assert.equal(await DriveBackend.ensurePickerConfigured(), true);
+  assert.equal(DriveBackend.getPickerConfig().clientId, '456-local');
+  assert.deepEqual(requests, ['./drive-config.json']);
+});
+
+test('unrelated deployments stay isolated and a failed config load can be retried', async t => {
+  const original = window.location;
+  t.after(() => { window.location = original; });
+  const requests = [];
+  let ready = false;
+  withEnv(t, {fetch: async url => {
+    requests.push(url);
+    return ready ? Response.json({clientId: '123-test', apiKey: 'test-key'}) : new Response('', {status: 404});
+  }});
+  for (const [hostname, pathname] of [
+    ['openpedigreex.org', '/heredograma/'],
+    ['fabianoposwar.com', '/opx/'],
+    ['fabianoposwar.com', '/dev/'],
+    ['fabianoposwar.com', '/pedigree-other/']
+  ]) {
+    window.location = {hostname, pathname};
+    requests.length = 0;
+    assert.equal(await DriveBackend.ensurePickerConfigured(), false);
+    assert.deepEqual(requests, ['./drive-config.json']);
+  }
+  ready = true;
+  assert.equal(await DriveBackend.ensurePickerConfigured(), true);
+  assert.deepEqual(requests, ['./drive-config.json', './drive-config.json']);
+});
+
+test('Drive actions stay hidden until configured, including localhost, file builds and the legacy demo URL', async t => {
+  withEnv(t, { fetch: async () => new Response('not found', { status: 404 }) });
+  const location = window.location;
+  t.after(() => { window.location = location; });
+  for (const url of ['file:///tmp/index.html', 'http://localhost:9090/', 'https://example.org/dev/',
+    'https://example.org/?drive=1', 'https://example.org/?drive-config=10']) {
+    window.location = new URL(url);
+    assert.equal(DriveBackend.menuMode(), 'hidden');
+    assert.equal(await DriveBackend.ensurePickerConfigured(), false);
+    assert.equal(DriveBackend.menuMode(), 'hidden');
+  }
+  window.location = new URL('http://localhost:9090/?drive-config=1');
+  assert.equal(DriveBackend.menuMode(), 'setup');
+  DriveBackend.setPickerConfig({ clientId: '123-test', apiKey: 'test-key' });
+  assert.equal(DriveBackend.menuMode(), 'picker');
+  DriveBackend.clearPickerConfig();
+  assert.equal(DriveBackend.menuMode(), 'setup');
+});
+
+test('Drive menu waits for runtime configuration and Apps Script keeps its own XML actions', async t => {
+  let respond;
+  withEnv(t, { fetch: () => new Promise(resolve => { respond = resolve; }) });
+  const location = window.location;
+  t.after(() => { window.location = location; });
+  window.location = new URL('https://example.org/');
+  const loading = DriveBackend.ensurePickerConfigured();
+  assert.equal(DriveBackend.menuMode(), 'hidden');
+  respond(Response.json({ clientId: '123-test', apiKey: 'test-key' }));
+  assert.equal(await loading, true);
+  assert.equal(DriveBackend.menuMode(), 'picker');
+  globalThis.google = { script: { run: {} } };
+  assert.equal(DriveBackend.menuMode(), 'apps-script');
+  DriveBackend.clearPickerConfig();
+  assert.equal(DriveBackend.menuMode(), 'apps-script');
+});

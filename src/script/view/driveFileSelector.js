@@ -155,18 +155,9 @@ var DriveFileSelector = Class.create({
     }
   },
 
-  /**
-   * In Apps Script (or ?drive=1 without Picker config), opens the legacy
-   * file-list modal. In browser mode, checks localStorage / runtime
-   * `./drive-config.json` and launches Google Picker directly.
-   */
+  // Only Apps Script provides the server-side XML list.
   show: function () {
-    var hasDriveQueryParam = (typeof window !== 'undefined' &&
-                              window.location &&
-                              window.location.search &&
-                              window.location.search.indexOf('drive=1') !== -1);
-
-    if (DriveBackend.isAppScriptEnvironment() || (hasDriveQueryParam && !DriveBackend.isPickerConfigured())) {
+    if (DriveBackend.isAppScriptEnvironment()) {
       this._showLegacyListDialog();
       return;
     }
@@ -972,6 +963,7 @@ var DriveFileSelector = Class.create({
         return;
       }
       DriveBackend.setPickerConfig({ clientId: clientId, apiKey: apiKey, appId: appId });
+      document.fire('pedigree:drive:config');
       refreshStatus();
       showFeedback(translate('Settings saved locally in this browser.'));
     });
@@ -979,6 +971,7 @@ var DriveFileSelector = Class.create({
     clearBtn.observe('click', function (ev) {
       if (ev) { try { ev.stop(); } catch (e) {} }
       DriveBackend.clearPickerConfig();
+      document.fire('pedigree:drive:config');
       clientIdInput.value = '';
       apiKeyInput.value = '';
       appIdInput.value = '';

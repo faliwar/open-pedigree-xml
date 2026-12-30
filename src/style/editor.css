@@ -152,8 +152,14 @@ body,
 }
 
 /* Wrapper of all action groups: transparent on desktop, dropdown sheet on mobile */
-#editor-menu .menu-actions {
+#editor-menu .menu-actions,
+#editor-menu .menu-groups {
   display: inline;
+}
+
+#editor-menu .action-group.drive-actions[hidden],
+#editor-menu .drive-actions.setup-only .menu-dropdown-panel > :not(.drive-config) {
+  display: none;
 }
 
 #editor-menu .mobile-bar-actions,
@@ -171,7 +177,7 @@ body,
   white-space: nowrap;
 }
 
-/* "Tools" dropdown */
+/* Toolbar dropdowns */
 #editor-menu .menu-dropdown {
   position: relative;
   display: inline-block;
@@ -245,18 +251,29 @@ body,
   background: #E2E8F0;
 }
 
-/* Mobile menu sheet: no dropdown, the tools are a normal section of the sheet */
+/* On mobile the same buttons expand their sections inside the sheet. */
 @media (max-width: 768px) {
-
   #editor-menu .menu-dropdown,
-  #editor-menu .menu-dropdown-panel,
   #editor-menu .menu-dropdown.is-open .menu-dropdown-panel {
     display: contents;
   }
 
-  #editor-menu .menu-dropdown-toggle,
-  #editor-menu .menu-dropdown-separator {
-    display: none !important;
+  #editor-menu .menu-dropdown-toggle {
+    grid-column: 1 / -1;
+  }
+
+  #editor-menu .menu-dropdown-caret {
+    margin-left: auto;
+  }
+
+  #editor-menu .menu-dropdown.is-open .menu-dropdown-caret {
+    transform: rotate(180deg);
+  }
+
+  #editor-menu .menu-dropdown-separator,
+  #editor-menu.has-quick-undo #action-undo,
+  #editor-menu.has-quick-redo #action-redo {
+    display: none;
   }
 
   #editor-menu .menu-item.icon-only .menu-item-label {
@@ -620,47 +637,83 @@ body,
     width: 100%;
     max-width: 400px;
     max-height: calc(100vh - 54px);
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    max-height: calc(100dvh - 54px);
+    overflow: hidden;
     background: #ffffff;
     border: 1px solid #cbd5e1;
     border-top: none;
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
-    padding: 12px 14px 18px;
+    padding: 0 0 env(safe-area-inset-bottom, 0px);
     z-index: 100030;
     border-radius: 0 0 14px 14px;
     animation: mobileSheetSlideDown 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     box-sizing: border-box;
   }
 
-  #editor-menu .action-group {
+  /* Only the actions scroll. Keep the shared credit links in view. */
+  #editor-menu .menu-groups {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 12px;
+  }
+
+  #editor-menu .menu-actions > .menu-credits {
+    flex: none;
+    margin: 0 12px;
+    padding: 9px 0 11px;
+    font-size: 12px;
+  }
+
+  #editor-menu .menu-credits .policy-links {
+    display: block;
+  }
+
+  #editor-menu .menu-credits .policy-separator {
+    display: none;
+  }
+
+  #editor-menu .menu-groups .action-group {
     display: grid;
-    /* minmax(0, 1fr): columns may shrink below the label width, so long (e.g. Portuguese)
-       labels wrap instead of pushing the second column off narrow screens */
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    margin: 0 0 10px 0;
-    padding: 0 0 8px 0;
-    border-right: none !important;
-    border-bottom: 1px solid #f1f5f9;
+    margin: 0;
+    padding: 0;
+    border: none;
   }
 
-  #editor-menu .action-group:last-of-type {
-    border-bottom: none;
-    margin-bottom: 4px;
-    padding-bottom: 0;
+  #editor-menu .action-group + .action-group {
+    margin-top: 8px;
   }
 
-  #editor-menu .action-group::before {
+  #editor-menu .drive-actions[hidden] + .action-group {
+    margin-top: 0;
+  }
+
+  #editor-menu .edit-actions .search,
+  #editor-menu .action-group > .menu-item:only-child,
+  #editor-menu .menu-dropdown-panel > .clear,
+  #editor-menu .menu-dropdown-panel > .drive-config {
+    grid-column: 1 / -1;
+  }
+
+  /* The Apps Script XML actions have no dropdown button to name their group. */
+  #editor-menu .drive-actions:not(.has-dropdown)::before {
     content: attr(data-title);
     grid-column: 1 / -1;
-    display: block;
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.06em;
     color: #64748b;
-    margin: 2px 2px 2px 4px;
+  }
+
+  #editor-menu .menu-dropdown.is-open .menu-dropdown-toggle {
+    box-shadow: none;
+    background: #f0f9ff;
+    color: #0369a1;
+    border-color: #bae6fd;
   }
 
   #editor-menu .menu-item {
@@ -686,7 +739,8 @@ body,
     transition: background 0.15s, border-color 0.15s, color 0.15s;
   }
 
-  #editor-menu .menu-item .fa {
+  #editor-menu .menu-item > .svg-inline--fa:first-child,
+  #editor-menu .menu-item > .fa:first-child {
     flex: 0 0 auto;
     font-size: 14px;
     width: 16px;
@@ -714,7 +768,8 @@ body,
     border-color: #fecaca;
   }
 
-  #editor-menu .menu-item.clear .fa {
+  #editor-menu .menu-item.clear > .svg-inline--fa:first-child,
+  #editor-menu .menu-item.clear > .fa:first-child {
     color: #ef4444;
   }
 
@@ -5331,6 +5386,9 @@ div.suggestItems .hide-button-wrapper {
 @media (hover: none) and (pointer: coarse) {
   #action-shortcuts {
     display: none !important;
+  }
+  #action-whats-new {
+    grid-column: 1 / -1;
   }
 }
 
