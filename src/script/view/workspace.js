@@ -3,6 +3,27 @@ import Raphael from 'pedigree/raphael';
 import DriveBackend from '../DriveBackend';
 import { translate } from '../i18n';
 
+function createMenuCredits() {
+  var link = function(label, href) {
+    return new Element('a', {href: href, target: '_blank', rel: 'noopener noreferrer'}).update(label);
+  };
+  return new Element('footer', {'class': 'menu-credits'})
+    .insert(new Element('strong').update(translate('Maintained by Fabiano Poswar')))
+    .insert(new Element('span')
+      .insert(translate('Based on '))
+      .insert(link('Open Pedigree', 'https://github.com/phenotips/open-pedigree'))
+      .insert(translate(' by PhenoTips')))
+    .insert(new Element('span')
+      .insert(translate('Free and open-source') + ' · ')
+      .insert(link('LGPL-2.1', 'https://github.com/faliwar/open-pedigree-xml/blob/master/LICENSE')));
+}
+
+/*!
+ * Open Pedigree X, based on Open Pedigree by PhenoTips
+ * Copyright (c) 2019-2022 Gene42 Inc. o/a PhenoTips
+ * Copyright (c) 2026 Fabiano Poswar
+ * Licensed under LGPL-2.1. See LICENSE.
+ */
 /**
  * Workspace contains the Raphael canvas, the zoom/pan controls and the menu bar
  * on the top. The class includes functions for managing the Raphael paper object and coordinate transformation methods
@@ -38,9 +59,6 @@ var Workspace = Class.create({
 
     this.background = this.getPaper().rect(0,0, this.width, this.height).attr({fill: 'blue', stroke: 'none', opacity: 0}).toBack();
     this.background.node.setAttribute('class', 'panning-background');
-
-    this.workArea.insert(new Element('div', {'id': 'attribution'})
-      .insert('&copy; 2019–2022 Gene42 Inc. · &copy; 2026 Fabiano Poswar'));
 
     this.adjustSizeToScreen = this.adjustSizeToScreen.bind(this);
     Event.observe (window, 'resize', me.adjustSizeToScreen);
@@ -512,9 +530,19 @@ var Workspace = Class.create({
       wrapper.insert(toggle).insert(panel);
       submenu.insert(wrapper);
 
+      // The toolbar can wrap or move Tools near the right edge when Drive is enabled.
+      var fitPanel = function() {
+        if (!wrapper.hasClassName('is-open') || !toggle.offsetWidth) return;
+        panel.style.left = '';
+        var rect = panel.getBoundingClientRect();
+        panel.style.left = Math.min(0, window.innerWidth - rect.right - 8) + 'px';
+        panel.style.maxHeight = Math.max(0, window.innerHeight - rect.top - 8) + 'px';
+      };
+      Event.observe(window, 'resize', fitPanel);
       var setOpen = function(open) {
         wrapper[open ? 'addClassName' : 'removeClassName']('is-open');
         toggle.writeAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) fitPanel();
       };
       openDropdowns.push(setOpen);
       toggle.observe('click', function(e) {
@@ -548,18 +576,6 @@ var Workspace = Class.create({
       }
     });
     submenus.each(_createSubmenu);
-
-    // credit to the original project (LGPL-2.1); worded so it does not suggest an endorsement
-    var originLink = function() {
-      return new Element('a', {'href': 'https://github.com/phenotips/open-pedigree', 'target': '_blank', 'rel': 'noopener noreferrer'}).update('Open Pedigree');
-    };
-    actions.insert(new Element('div', {'class': 'powered-by'})
-      .insert(new Element('span', {'class': 'powered-by-desktop'})
-        .insert('Based on ').insert(originLink()).insert(' by PhenoTips'))
-      .insert(new Element('span', {'class': 'powered-by-mobile'})
-        .insert(new Element('span', {'class': 'powered-by-current'}).update('Maintained by Fabiano Poswar'))
-        .insert(new Element('span', {'class': 'powered-by-origin'})
-          .insert('Based on ').insert(originLink()).insert(' by PhenoTips'))));
 
     this._setupMobileMenu(menu, mobileBar, actions);
   },
@@ -638,12 +654,19 @@ var Workspace = Class.create({
         setOpen(false);
       }
     });
-    Event.observe(window, 'resize', function() {
-      // e.g. orientation change or switching to the desktop layout
-      if (menu.hasClassName('mobile-open') && toggle.offsetParent === null) {
-        setOpen(false);
-      }
-    });
+    // Keep one footer at the end of the desktop Tools panel or the whole mobile sheet.
+    var credits = createMenuCredits();
+    var toolsPanel = actions.down('.tools-actions .menu-dropdown-panel');
+    var syncMenuLayout = function() {
+      var mobile = toggle.offsetParent !== null;
+      if (!mobile && menu.hasClassName('mobile-open')) setOpen(false);
+      var target = mobile ? actions : toolsPanel;
+      if (credits.parentNode === target) return;
+      if (target) target.insert(credits);
+      else credits.remove(); // Read-only desktop mode has no Tools menu.
+    };
+    syncMenuLayout();
+    Event.observe(window, 'resize', syncMenuLayout);
   },
 
   /**

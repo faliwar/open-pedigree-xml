@@ -520,7 +520,7 @@ const translations = {
   'Based on ': 'Baseado no ', ' by PhenoTips': ' da PhenoTips',
   'Pan': 'Mover', 'Zoom': 'Zoom', 'Drag to zoom': 'Arraste para ajustar o zoom',
   'Maintained by Fabiano Poswar': 'Mantido por Fabiano Poswar',
-  'Based on PhenoTips (2019–22)': 'Baseado no editor da PhenoTips (2019–22)',
+  'Free and open-source': 'Software livre e de código aberto',
   'Zoom in': 'Aumentar zoom', 'Zoom out': 'Diminuir zoom',
   'Drop pedigree file here to import': 'Solte aqui o arquivo de heredograma para importar',
   'Select an XML file from Google Drive:': 'Selecione um arquivo XML do Google Drive:',

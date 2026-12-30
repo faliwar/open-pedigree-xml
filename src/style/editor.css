@@ -123,23 +123,32 @@ body,
   font-weight: bold;
 }
 
-#editor-menu .powered-by {
-  float: right;
-  padding: .35em;
-  margin: 0 .7em 0 0;
-}
-
-#editor-menu .powered-by sup {
-  font-size: 0.6em;
-}
-
-#editor-menu .powered-by-desktop {
+#editor-menu .menu-credits {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 5px 4px 0;
+  padding: 10px 0 4px;
+  border-top: 1px solid #e2e8f0;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.45;
   color: #64748b;
-  font-size: 12px;
 }
 
-#editor-menu .powered-by-mobile {
-  display: none;
+#editor-menu .menu-credits strong {
+  color: #334155;
+  font-weight: 600;
+}
+
+#editor-menu .menu-credits a {
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
+#editor-menu .menu-credits a:hover,
+#editor-menu .menu-credits a:focus-visible {
+  text-decoration: underline;
 }
 
 /* Wrapper of all action groups: transparent on desktop, dropdown sheet on mobile */
@@ -180,7 +189,10 @@ body,
   top: calc(100% + 6px);
   left: 0;
   z-index: 100040;
-  min-width: 220px;
+  box-sizing: border-box;
+  min-width: 234px;
+  width: max-content;
+  overflow-y: auto;
   padding: 6px;
   background: #FFF;
   border: 1px solid #CBD5E1;
@@ -727,49 +739,6 @@ body,
     border-radius: 8px;
     box-sizing: border-box;
     cursor: not-allowed;
-  }
-
-  #editor-menu .powered-by {
-    display: block;
-    float: none;
-    text-align: center;
-    font-size: 11px;
-    color: #94a3b8;
-    padding: 10px 0 2px;
-    margin: 2px 0 0;
-    border-top: 1px solid #f1f5f9;
-  }
-
-  #editor-menu .powered-by-desktop {
-    display: none;
-  }
-
-  #editor-menu .powered-by-mobile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-  }
-
-  #editor-menu .powered-by-current {
-    color: #64748b;
-    font-size: 11px;
-    font-weight: 600;
-  }
-
-  #editor-menu .powered-by-origin {
-    color: #94a3b8;
-    font-size: 10px;
-  }
-
-  #editor-menu .powered-by a {
-    color: #64748b;
-    text-decoration: none;
-    font-weight: 600;
-  }
-
-  #attribution {
-    display: none;
   }
 
   /* Node property panel: fit the screen, scroll inside */
@@ -2687,13 +2656,6 @@ a.ontology-term-link:any-link:focus-visible {
 .suggestItem .xTooltip {
   left: 4px;
   margin: 1.4em 0 0;
-}
-
-#attribution {
-  position: fixed;
-  bottom: 10px;
-  right: 10px;
-  pointer-events: none;
 }
 
 /* =========================================
