@@ -43,6 +43,26 @@ jobs:
             fi
           done
 
+      - name: Generate production Drive config for Hostinger
+        if: steps.check.outputs.configured == 'true'
+        env:
+          OPX_DRIVE_CLIENT_ID: ${{ vars.OPX_DRIVE_CLIENT_ID }}
+          OPX_DRIVE_API_KEY: ${{ vars.OPX_DRIVE_API_KEY }}
+          OPX_DRIVE_APP_ID: ${{ vars.OPX_DRIVE_APP_ID }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const clientId = (process.env.OPX_DRIVE_CLIENT_ID || '').trim();
+          const apiKey = (process.env.OPX_DRIVE_API_KEY || '').trim();
+          const appId = (process.env.OPX_DRIVE_APP_ID || '').trim();
+          if (!clientId || !apiKey) {
+            console.warn('::warning::Google Drive disabled on Hostinger. Set OPX_DRIVE_CLIENT_ID and OPX_DRIVE_API_KEY in repository variables.');
+          } else {
+            fs.writeFileSync('_deploy/drive-config.json', JSON.stringify({ clientId, apiKey, appId }) + '\n');
+            console.log('Generated _deploy/drive-config.json');
+          }
+          NODE
+
       - name: Sync files to Hostinger via FTPS
         if: steps.check.outputs.configured == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
