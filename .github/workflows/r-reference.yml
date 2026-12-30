@@ -32,6 +32,6 @@ jobs:
           r-version: release
           use-public-rspm: true
       - name: Install reference R packages
-        run: Rscript --vanilla tests/r-reference/install.R
+        run: Rscript tests/r-reference/install.R
       - name: Compare independently computed probabilities
         run: npm run test:r-reference
