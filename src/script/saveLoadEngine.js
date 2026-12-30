@@ -173,7 +173,7 @@ var SaveLoadEngine = Class.create( {
     return editor.getGraph().toJSON();
   },
 
-  createGraphFromSerializedData: function(JSONString, noUndo, centerAround0) {
+  createGraphFromSerializedData: function(JSONString, noUndo, centerAround0, backup) {
     console.log('---- load: parsing data ----', JSONString);
     document.fire('pedigree:load:start');
 
@@ -186,9 +186,11 @@ var SaveLoadEngine = Class.create( {
     } catch(err) {
       console.log('ERROR loading the graph: ', err);
       alert('Error loading the graph');
-      document.fire('pedigree:graph:clear');
+      // Loading external JSON can fail after changing part of the graph.
+      if (backup) this.createGraphFromSerializedData(backup, true);
+      else document.fire('pedigree:graph:clear');
       document.fire('pedigree:load:finish');
-      return;
+      return false;
     }
 
     this._applyLoadedGraph(changeSet);
@@ -210,6 +212,7 @@ var SaveLoadEngine = Class.create( {
     }
 
     document.fire('pedigree:load:finish');
+    return true;
   },
 
   _applyLoadedGraph: function(changeSet) {

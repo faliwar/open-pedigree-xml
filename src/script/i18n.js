@@ -1036,6 +1036,8 @@ const translations = {
   , 'Your Google Drive session has expired. Click Save to Google Drive to sign in again.': 'Sua sessão do Google Drive expirou. Clique em Salvar no Google Drive para autenticar novamente.'
   , 'The Google sign-in popup was blocked by the browser. Allow popups for this site and try again.': 'O pop-up de login do Google foi bloqueado pelo navegador. Permita pop-ups para este site e tente novamente.'
   , 'PDF imported from Drive. Use "Save as new in Drive" to save changes as XML.': 'PDF importado do Drive. Use "Salvar como novo no Drive" para salvar alterações como XML.'
+  , 'Invalid pedigree JSON file.': 'Arquivo JSON de heredograma inválido.'
+  , 'Error loading the graph': 'Erro ao carregar o heredograma'
   , 'JSON imported from Drive. Use "Save as new in Drive" to save changes as XML.': 'JSON importado do Drive. Use "Salvar como novo no Drive" para salvar alterações como XML.'
   , 'Select a pedigree file from Google Drive': 'Selecione um arquivo de heredograma no Google Drive'
   , 'Select a destination folder in Google Drive': 'Selecione uma pasta de destino no Google Drive'

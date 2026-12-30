@@ -140,8 +140,9 @@ test('undo across the Drive import boundary disconnects the file', async t => {
   assert.equal(f.writes.length,0);
 });
 
-test('edits during creation use the new Drive ID and a stale callback cannot reattach it', async t => {
+test('Apps Script edits during creation use the new Drive ID and a stale callback cannot reattach it', async t => {
   const f = fixture(t);
+  t.mock.method(Drive, 'isAppScriptEnvironment', () => true);
   f.drive.saveCurrentPedigree();
   await f.change('newer');
   f.writes[0].ok({id:'created',name:'new.xml'});
@@ -183,4 +184,110 @@ test('Drive distinguishes an explicit negative acknowledgement from a legacy voi
   } finally {
     delete globalThis.google;
   }
+});
+
+test('cancelled Save As cannot attach its copy to a different family or mark that family saved', async t => {
+  const f = fixture(t);
+  f.open('A', 'first family');
+  f.drive._createNewAndAttach('copy.xml', '', assert.fail, assert.fail);
+  assert.ok(f.leaving());
+  f.drive.hide();
+  assert.equal(f.leaving(), false);
+  f.open('B', 'second family');
+  f.writes[0].ok({ id: 'copy' });
+  assert.equal(f.drive.getCurrentFileId(), 'B');
+  assert.deepEqual(f.exports, []);
+  assert.deepEqual(f.alerts, []);
+  await f.change('second family edited');
+  assert.equal(f.writes[1].id, 'B');
+  assert.equal(f.writes[1].xml, 'second family edited');
+});
+
+test('only the current Save As can report success or failure, even with out-of-order replies', t => {
+  const f = fixture(t);
+  f.drive._createNewAndAttach('first.xml', '', assert.fail, assert.fail);
+  f.drive._createNewAndAttach('second.xml', '', assert.fail, assert.fail);
+  f.drive._createNewAndAttach('third.xml', '');
+  f.writes[1].fail('stale error');
+  assert.ok(f.leaving());
+  f.writes[2].ok({ id: 'third' });
+  f.writes[0].ok({ id: 'first' });
+  assert.equal(f.drive.getCurrentFileId(), 'third');
+  assert.equal(f.exports.length, 1);
+  assert.equal(f.alerts.length, 1);
+  assert.equal(f.leaving(), false);
+});
+
+test('editing during Save As invalidates the old snapshot', async t => {
+  const f = fixture(t);
+  f.drive._createNewAndAttach('old.xml', '');
+  await f.change('new contents');
+  f.writes[0].ok({ id: 'old' });
+  assert.equal(f.drive.getCurrentFileId(), null);
+  assert.equal(f.exports.length, 0);
+});
+
+test('Open with ignores metadata after cancellation, another selection or a graph change', async t => {
+  const f = fixture(t);
+  const metadata = [];
+  t.mock.method(Drive, 'getFileMetadata', (id, ok, fail) => metadata.push({ok, fail}));
+  f.drive._openDriveFileById('A', assert.fail);
+  f.drive.hide();
+  metadata[0].ok({id: 'A', name: 'A.xml'});
+  assert.equal(f.loads.length, 0);
+  f.drive._openDriveFileById('A', assert.fail);
+  await f.change('updated');
+  metadata[1].fail('cancelled');
+  f.drive._openDriveFileById('A');
+  f.drive._openDriveFileById('B');
+  metadata[2].ok({id: 'A', name: 'A.json'});
+  metadata[3].ok({id: 'B', name: 'B.xml'});
+  assert.deepEqual(f.loads.map(load => load.id), ['B']);
+  f.loads[0].ok('second family');
+  assert.equal(f.drive.getCurrentFileId(), 'B');
+  assert.deepEqual(f.alerts, []);
+});
+
+test('first Save from Drive New checks runtime configuration on DEV and keeps the launch folder', async t => {
+  const f = fixture(t);
+  t.mock.method(Drive, 'shouldShowConfigUi', () => true);
+  t.mock.method(Drive, 'isPickerConfigured', () => false);
+  const config = t.mock.method(Drive, 'ensurePickerConfigured', async () => false);
+  const unconfigured = t.mock.method(f.drive, 'showConfigDialog', () => {});
+  f.drive.handleDriveStateLaunch({action: 'create', folderId: 'target'});
+  f.drive.saveCurrentPedigree();
+  await Promise.resolve();
+  assert.equal(config.mock.callCount(), 1);
+  assert.equal(unconfigured.mock.callCount(), 1);
+  assert.equal(f.drive._defaultFolder.id, 'target');
+  assert.equal(f.writes.length, 0);
+  assert.equal(f.exports.length, 0);
+});
+
+test('failed Drive JSON imports never report success or overwrite the current graph', t => {
+  const f = fixture(t);
+  const graph = editor.getGraph();
+  let current = '{"GG":[{"id":0}]}';
+  const original = current;
+  f.open('existing', 'current family');
+  graph.toJSON = () => current;
+  graph.fromJSON = data => {
+    current = data;
+    if (data !== original) throw Error('Invalid graph');
+    return {};
+  };
+  for (const content of ['', '[{"id":0}]', '{"GG":[{}]}']) {
+    f.drive._openJsonFromDrive('bad', 'bad.json');
+    f.loads.at(-1).ok(content);
+    assert.equal(current, original);
+    assert.equal(f.drive.getCurrentFileId(), 'existing');
+    assert.equal(f.drive._suggestedSaveName, null);
+  }
+  assert.equal(f.alerts.length, 3);
+  assert.ok(f.alerts.every(message => !message.includes('JSON imported')));
+  f.drive._openJsonFromDrive('good', 'good.json');
+  f.loads.at(-1).ok(original);
+  assert.match(f.alerts.at(-1), /JSON imported/);
+  assert.equal(f.drive._suggestedSaveName, 'good.xml');
+  assert.equal(f.drive.getCurrentFileId(), null);
 });

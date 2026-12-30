@@ -46,15 +46,17 @@ var DriveFileSelector = Class.create({
     this._file = null;
     this._suggestedSaveName = null;
     this._defaultFolder = null;
-    this._pendingDriveOpenId = null;
-    this._loadRequest = null;
+    // Only the latest open or Save As request may bind a file to this pedigree.
+    // Dismissing the dialog, changing the graph or switching files invalidates it.
+    this._fileRequest = null;
     this._dialog = null;
     this._fileListContainer = null;
     var _this = this;
     // The history event covers edits such as notes and title changes, too.
     // Undo/redo emit it just before applying the change. Read the graph afterwards.
     document.observe('pedigree:changed', function () {
-      _this._loadRequest = null;
+      if (_this._fileRequest && _this._dialog) _this.hide();
+      _this._fileRequest = null;
       var file = _this._file;
       if (!file || file.scheduled) return;
       file.scheduled = true;
@@ -82,7 +84,8 @@ var DriveFileSelector = Class.create({
 
   _hasUnsavedChanges: function () {
     var file = this._file;
-    return file && (file.scheduled || file.saving || file.failed);
+    return (this._fileRequest && this._fileRequest.creating) ||
+      (file && (file.scheduled || file.saving || file.failed));
   },
 
   _syncDriveIndicator: function () {
@@ -128,14 +131,14 @@ var DriveFileSelector = Class.create({
   },
 
   setCurrentFile: function (fileId, fileName) {
-    this._loadRequest = null;
+    this._fileRequest = null;
     this._suggestedSaveName = null;
     this._file = { id: fileId, name: fileName };
     this._syncDriveIndicator();
   },
 
   clearCurrentFile: function () {
-    this._loadRequest = null;
+    this._fileRequest = null;
     this._file = null;
     this._syncDriveIndicator();
   },
@@ -230,11 +233,11 @@ var DriveFileSelector = Class.create({
   _openPdfFromDrive: function (fileId, fileName) {
     var _this = this;
     var request = {};
-    this._loadRequest = request;
+    this._fileRequest = request;
     DriveBackend.loadFile(fileId, function (buffer) {
-      if (_this._loadRequest !== request) return;
+      if (_this._fileRequest !== request) return;
       extractPedigreeXmlFromPdf(buffer).then(function (xml) {
-        if (_this._loadRequest !== request) return;
+        if (_this._fileRequest !== request) return;
         if (!xml || !xml.trim()) {
           alert(translate('This PDF does not contain embedded Pedigree data.'));
           return;
@@ -256,7 +259,7 @@ var DriveFileSelector = Class.create({
         alert('Error importing XML file: ' + err);
       });
     }, function (errMsg) {
-      if (_this._loadRequest !== request) return;
+      if (_this._fileRequest !== request) return;
       alert('Error loading file from Drive: ' + errMsg);
     }, { asArrayBuffer: true, interactive: true });
   },
@@ -264,27 +267,30 @@ var DriveFileSelector = Class.create({
   _openJsonFromDrive: function (fileId, fileName) {
     var _this = this;
     var request = {};
-    this._loadRequest = request;
+    this._fileRequest = request;
     DriveBackend.loadFile(fileId, function (content) {
-      if (_this._loadRequest !== request) return;
-      if (typeof content !== 'string' || !content.trim()) {
-        alert('Drive returned no XML. Check the file version history in Google Drive. The file was not opened.');
-        return;
-      }
-      _this.clearCurrentFile();
+      if (_this._fileRequest !== request) return;
+      _this._fileRequest = null;
       try {
-        var imported = false;
-        var parsed = null;
-        try {
-          parsed = JSON.parse(content);
-        } catch (e) {
-          parsed = null;
+        var parsed = JSON.parse(content);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          alert(translate('Invalid pedigree JSON file.'));
+          return;
         }
-        if (parsed && (parsed.GG || (Array.isArray(parsed) && parsed.length > 0 && parsed[0].id !== undefined))) {
-          editor.getSaveLoadEngine().createGraphFromSerializedData(content, false, true);
-          imported = true;
+        var engine = editor.getSaveLoadEngine();
+        var imported;
+        var previousFile = _this._file;
+        var backup = parsed.GG ? engine.serialize() : null;
+        _this.clearCurrentFile();
+        if (parsed.GG) {
+          imported = engine.createGraphFromSerializedData(content, false, true, backup);
+          // Keep the old autosave target only after verifying an exact rollback.
+          if (!imported && previousFile && engine.serialize() === backup) {
+            _this._file = previousFile;
+            _this._syncDriveIndicator();
+          }
         } else {
-          imported = editor.getSaveLoadEngine().createGraphFromImportData(
+          imported = engine.createGraphFromImportData(
             content, 'GA4GH', { markEvaluated: false, externalIdMark: true, acceptUnknownPhenotypes: true },
             false, true
           );
@@ -294,10 +300,10 @@ var DriveFileSelector = Class.create({
           alert(translate('JSON imported from Drive. Use "Save as new in Drive" to save changes as XML.'));
         }
       } catch (err) {
-        alert('Error importing XML file: ' + err);
+        alert(translate('Invalid pedigree JSON file.'));
       }
     }, function (errMsg) {
-      if (_this._loadRequest !== request) return;
+      if (_this._fileRequest !== request) return;
       alert('Error loading file from Drive: ' + errMsg);
     }, { interactive: true });
   },
@@ -385,7 +391,7 @@ var DriveFileSelector = Class.create({
    * Hides/closes the current Drive dialog.
    */
   hide: function () {
-    this._loadRequest = null;
+    this._fileRequest = null;
     if (this._dialog) {
       var d = this._dialog;
       this._dialog = null;
@@ -439,9 +445,12 @@ var DriveFileSelector = Class.create({
     if (state.action === 'open' && state.fileId) {
       var _this = this;
       if (!DriveBackend.isPickerConfigured()) {
+        var request = {};
+        this._fileRequest = request;
         DriveBackend.ensurePickerConfigured().then(function (ok) {
+          if (_this._fileRequest !== request) return;
+          _this._fileRequest = null;
           if (!ok) {
-            _this._pendingDriveOpenId = state.fileId;
             _this._handleUnconfiguredDrive();
             return;
           }
@@ -527,7 +536,10 @@ var DriveFileSelector = Class.create({
 
   _openDriveFileById: function (fileId, onError) {
     var _this = this;
+    var request = {};
+    this._fileRequest = request;
     DriveBackend.getFileMetadata(fileId, function (meta) {
+      if (_this._fileRequest !== request) return;
       _this._stripDriveStateFromUrl();
       _this.hide();
       var lowerName = String(meta.name || '').toLowerCase();
@@ -542,6 +554,8 @@ var DriveFileSelector = Class.create({
         _this.openFile(meta.id, meta.name);
       }
     }, function (errMsg, errCode) {
+      if (_this._fileRequest !== request) return;
+      _this._fileRequest = null;
       if (errCode !== 'AUTH_CANCELLED') {
         alert('Error loading file from Drive: ' + (errMsg || 'Unknown error'));
       }
@@ -569,7 +583,11 @@ var DriveFileSelector = Class.create({
 
     if (!DriveBackend.isPickerConfigured()) {
       var _self = this;
+      var request = {};
+      this._fileRequest = request;
       DriveBackend.ensurePickerConfigured().then(function (ok) {
+        if (_self._fileRequest !== request) return;
+        _self._fileRequest = null;
         if (!ok) {
           _self._handleUnconfiguredDrive();
           return;
@@ -738,7 +756,11 @@ var DriveFileSelector = Class.create({
       return;
     }
 
+    var request = { creating: true };
+    this._fileRequest = request;
     DriveBackend.createFile(fileName, xml, function (info) {
+      if (_this._fileRequest !== request) return;
+      _this._fileRequest = null;
       if (!info || !info.id) {
         alert('Drive could not confirm the save. Keep this tab open, export a separate XML copy and retry saving.');
         if (onError) onError();
@@ -751,6 +773,8 @@ var DriveFileSelector = Class.create({
       alert('File "' + _this._file.name + '" saved successfully!');
       if (onDone) onDone(info);
     }, function (errMsg, errCode) {
+      if (_this._fileRequest !== request) return;
+      _this._fileRequest = null;
       if (errCode === 'AUTH_CANCELLED') {
         if (onError) onError();
         return;
@@ -1093,7 +1117,7 @@ var DriveFileSelector = Class.create({
     if (!this._canLeaveCurrentFile()) return;
     var _this = this;
     var request = {};
-    this._loadRequest = request;
+    this._fileRequest = request;
     if (this._fileListContainer) {
       this._fileListContainer.update(
         '<div class="drive-selector-loading"><span class="fa fa-spinner fa-spin"></span> Loading ' + escapeHtml(fileName) + '...</div>'
@@ -1101,7 +1125,7 @@ var DriveFileSelector = Class.create({
     }
 
     DriveBackend.loadFile(fileId, function (xmlContent) {
-      if (_this._loadRequest !== request) return;
+      if (_this._fileRequest !== request) return;
       _this.hide();
       if (typeof xmlContent !== 'string' || !xmlContent.trim()) {
         alert('Drive returned no XML. Check the file version history in Google Drive. The file was not opened.');
@@ -1122,7 +1146,7 @@ var DriveFileSelector = Class.create({
         alert('Error importing XML file: ' + err);
       }
     }, function (errMsg) {
-      if (_this._loadRequest !== request) return;
+      if (_this._fileRequest !== request) return;
       _this.hide();
       alert('Error loading file from Drive: ' + errMsg);
     }, { interactive: true });
@@ -1184,19 +1208,9 @@ var DriveFileSelector = Class.create({
     var file = this._file;
     if (!file) {
       if (silent) return;
-      if (DriveBackend.isPickerMode()) {
+      // The browser Save As flow loads runtime credentials and honors the launch folder.
+      if (!DriveBackend.isAppScriptEnvironment()) {
         this.saveAsNewPedigree();
-        return;
-      }
-      if (!DriveBackend.isAppScriptEnvironment() && !DriveBackend.isPickerConfigured() && !DriveBackend.shouldShowConfigUi()) {
-        var _self = this;
-        DriveBackend.ensurePickerConfigured().then(function (ok) {
-          if (ok) {
-            _self.saveAsNewPedigree();
-          } else {
-            _self._handleUnconfiguredDrive();
-          }
-        });
         return;
       }
       var name = prompt('No file loaded from Drive.\nEnter a name for the new file:',
@@ -1208,7 +1222,7 @@ var DriveFileSelector = Class.create({
       return;
     }
 
-    this._loadRequest = null;
+    this._fileRequest = null;
     var xml;
     try {
       xml = this._exportValidatedXml();
