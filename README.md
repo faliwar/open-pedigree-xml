@@ -107,6 +107,19 @@ modules should keep their legacy inputs and outputs compatible and use small
 interfaces at JavaScript boundaries rather than typing the entire editor.
 The graph engine, interface and file formats are outside this migration phase.
 
+### Optional Google Drive menu
+
+The browser editor hides Google Drive until it finds a configuration. To enable it
+for a local build, open the editor with `?drive-config=1` and choose **Google Drive →
+Configure Google Drive**. Saving the settings enables the file actions in that browser.
+With no settings, only the configuration action appears at that URL.
+
+For a hosted installation, publish `drive-config.json` beside `index.html` with
+`clientId` and `apiKey` strings and an optional `appId` (Google Cloud project number).
+These values are public. Restrict the browser key to the intended websites and APIs
+and keep client secrets out of the file. Google Apps Script uses its own XML
+commands and skips this configuration.
+
 ### Google Apps Script Deployment
 
 1. Follow the local production build steps above to generate `dist/pedigree-js.html`.

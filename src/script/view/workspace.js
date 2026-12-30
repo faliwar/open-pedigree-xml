@@ -18,10 +18,11 @@ function createMenuCredits() {
     .insert(new Element('span')
       .insert(translate('Free and open-source') + ' · ')
       .insert(link('LGPL-2.1', 'https://github.com/faliwar/open-pedigree-xml/blob/master/LICENSE'))
-      .insert(' · ')
-      .insert(link(translate('Privacy'), 'privacy.html'))
-      .insert(' · ')
-      .insert(link(translate('Terms'), 'terms.html')));
+      .insert(new Element('span', {'class': 'policy-separator'}).update(' · '))
+      .insert(new Element('span', {'class': 'policy-links'})
+        .insert(link(translate('Privacy'), 'privacy.html'))
+        .insert(' · ')
+        .insert(link(translate('Terms'), 'terms.html'))));
 }
 
 /*!
@@ -409,6 +410,8 @@ var Workspace = Class.create({
 
     // Container for all action groups: inline on desktop, dropdown sheet on mobile
     var actions = new Element('div', {'class': 'menu-actions', 'id': 'editor-menu-actions'});
+    var groups = new Element('div', {'class': 'menu-groups'});
+    actions.insert(groups);
     menu.insert(actions);
 
     this.getWorkArea().insert({before : menu});
@@ -425,8 +428,7 @@ var Workspace = Class.create({
     } else {
       submenus = [];
       
-      var hasDriveQueryParam = (typeof window !== 'undefined' && window.location && window.location.search && window.location.search.indexOf('drive=1') !== -1);
-      if (DriveBackend.isAppScriptEnvironment() || (hasDriveQueryParam && !DriveBackend.isPickerConfigured())) {
+      if (DriveBackend.menuMode() === 'apps-script') {
         submenus.push({
           name : 'drive',
           title: 'Google Drive',
@@ -471,8 +473,6 @@ var Workspace = Class.create({
           { key : 'search', label : translate('Find people'), icon : 'search', iconOnly : true}
         ]
       }, {
-        // Less frequent actions live in one dropdown on desktop; on mobile they are listed
-        // as a normal section of the menu sheet.
         name : 'tools',
         title: translate('Tools'),
         dropdown: { key : 'tools-menu', label : translate('Tools'), icon : 'tools' },
@@ -505,9 +505,10 @@ var Workspace = Class.create({
 
     var _createSubmenu = function(data) {
       var submenu = new Element('div', {'class' : data.name + '-actions action-group', 'data-title' : data.title || ''});
-      actions.insert(submenu);
+      groups.insert(submenu);
       var container = submenu;
       if (data.dropdown) {
+        submenu.addClassName('has-dropdown');
         container = _createDropdown(submenu, data.dropdown);
       }
       data.items.each(function (item) {
@@ -533,7 +534,7 @@ var Workspace = Class.create({
       }
       return mi;
     };
-    // A toolbar button that opens a panel of menu items (desktop only; see editor.css)
+    // Dropdown on desktop, expandable section in the mobile sheet.
     var openDropdowns = [];
     var _createDropdown = function(submenu, data) {
       var wrapper = new Element('div', {'class' : 'menu-dropdown'});
@@ -549,8 +550,9 @@ var Workspace = Class.create({
 
       // The toolbar can wrap or move Tools near the right edge when Drive is enabled.
       var fitPanel = function() {
-        if (!wrapper.hasClassName('is-open') || !toggle.offsetWidth) return;
         panel.style.left = '';
+        panel.style.maxHeight = '';
+        if (mobileBar.offsetWidth || !wrapper.hasClassName('is-open') || !toggle.offsetWidth) return;
         var rect = panel.getBoundingClientRect();
         panel.style.left = Math.min(0, window.innerWidth - rect.right - 8) + 'px';
         panel.style.maxHeight = Math.max(0, window.innerHeight - rect.top - 8) + 'px';
@@ -594,7 +596,26 @@ var Workspace = Class.create({
     });
     submenus.each(_createSubmenu);
 
-    this._setupMobileMenu(menu, mobileBar, actions);
+    var drive = groups.down('.drive-actions.has-dropdown');
+    if (drive) {
+      var workspace = this;
+      var updateDrive = function () {
+        var mode = DriveBackend.menuMode();
+        var height = menu.offsetHeight;
+        drive.hidden = mode === 'hidden';
+        drive.toggleClassName('setup-only', mode === 'setup');
+        if (workspace._paper && menu.offsetHeight !== height) workspace.adjustSizeToScreen();
+      };
+      var refreshDrive = function () {
+        updateDrive();
+        if (!DriveBackend.isPickerConfigured() && window.location.protocol !== 'file:') {
+          DriveBackend.ensurePickerConfigured().then(updateDrive);
+        }
+      };
+      document.observe('pedigree:drive:config', refreshDrive);
+      refreshDrive();
+    }
+    this._setupMobileMenu(menu, mobileBar, actions, openDropdowns);
   },
 
   /**
@@ -604,7 +625,7 @@ var Workspace = Class.create({
    *
    * @method _setupMobileMenu
    */
-  _setupMobileMenu: function(menu, mobileBar, actions) {
+  _setupMobileMenu: function(menu, mobileBar, actions, openDropdowns) {
     var _createBarButton = function(cls, icon, title) {
       var btn = new Element('button', {'type': 'button', 'class': 'mobile-bar-button ' + cls, 'title': translate(title), 'aria-label': translate(title)});
       btn.insert(new Element('span', {'class': 'fa fa-fw fa-' + icon}));
@@ -642,7 +663,9 @@ var Workspace = Class.create({
 
     var setOpen = function(open) {
       if (open) {
+        openDropdowns.each(function(close) { close(false); });
         menu.addClassName('mobile-open');
+        actions.down('.menu-groups').scrollTop = 0;
       } else {
         menu.removeClassName('mobile-open');
       }
@@ -679,6 +702,7 @@ var Workspace = Class.create({
       if (!mobile && menu.hasClassName('mobile-open')) setOpen(false);
       var target = mobile ? actions : toolsPanel;
       if (credits.parentNode === target) return;
+      openDropdowns.each(function(close) { close(false); });
       if (target) target.insert(credits);
       else credits.remove(); // Read-only desktop mode has no Tools menu.
     };
