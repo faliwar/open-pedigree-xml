@@ -3,7 +3,7 @@
 This is a development/CI check, not an application dependency or a clinical certification.
 Install R >= 4.2, then run:
 
-    Rscript tests/r-reference/install.R
+    Rscript --vanilla tests/r-reference/install.R
     npm run test:r-reference
 
 The executable R reference uses published CRAN packages [pedprobr](https://cran.r-project.org/package=pedprobr) (Elston–Stewart likelihood and conditional genotype distributions), [pedtools](https://cran.r-project.org/package=pedtools), [ribd](https://cran.r-project.org/package=ribd) and [kinship2](https://cran.r-project.org/package=kinship2). No OPX code is used by the R calculations. Genotype-specific assay/phenotype likelihoods are applied to the package's independent distribution, with explicitly stated assumptions. The JS comparison imports the actual cascade-dialog evidence builder and engine; the R script is run on every invocation, not replaced by stored numbers. A missing package or numerical discrepancy fails the check.
@@ -148,4 +148,6 @@ optional and not tracked in a normal test run. On Windows PowerShell set
 See [VALIDATION.md](VALIDATION.md) for the measured results of this run and
 limitations. The number of numerical comparisons is **not** the number of
 independent families; multiple matrix entries and algorithm runs come from
-the same pedigree. All package versions are pinned by `install.R`.
+the same pedigree. The six pedigree package versions are pinned by `install.R`. The installer checks
+that each package loads and retries failed installations up to three attempts.
+The numerical comparisons run once, with no retries or skipped checks.
