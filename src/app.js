@@ -47,5 +47,11 @@ document.observe('dom:loaded',function() {
     var urlParams = new URLSearchParams(window.location.search);
     var patientDataUrl = urlParams.get('patientDataUrl') || urlParams.get('f');
     initializeEditor(patientDataUrl);
+    if (!patientDataUrl) {
+      var driveState = DriveBackend.parseDriveStateParam(window.location.search);
+      if (driveState && editor && editor.getDriveFileSelector) {
+        editor.getDriveFileSelector().handleDriveStateLaunch(driveState);
+      }
+    }
   }
 });

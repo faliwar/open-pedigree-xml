@@ -8,14 +8,20 @@ function createMenuCredits() {
     return new Element('a', {href: href, target: '_blank', rel: 'noopener noreferrer'}).update(label);
   };
   return new Element('footer', {'class': 'menu-credits'})
-    .insert(new Element('strong').update(translate('Maintained by Fabiano Poswar')))
+    .insert(new Element('strong')
+      .insert(translate('Maintained by '))
+      .insert(link('Fabiano Poswar', 'https://fabianoposwar.com')))
     .insert(new Element('span')
       .insert(translate('Based on '))
       .insert(link('Open Pedigree', 'https://github.com/phenotips/open-pedigree'))
       .insert(translate(' by PhenoTips')))
     .insert(new Element('span')
       .insert(translate('Free and open-source') + ' · ')
-      .insert(link('LGPL-2.1', 'https://github.com/faliwar/open-pedigree-xml/blob/master/LICENSE')));
+      .insert(link('LGPL-2.1', 'https://github.com/faliwar/open-pedigree-xml/blob/master/LICENSE'))
+      .insert(' · ')
+      .insert(link(translate('Privacy'), 'privacy.html'))
+      .insert(' · ')
+      .insert(link(translate('Terms'), 'terms.html')));
 }
 
 /*!
@@ -419,7 +425,8 @@ var Workspace = Class.create({
     } else {
       submenus = [];
       
-      if (DriveBackend.isAppScriptEnvironment() || (typeof window !== 'undefined' && window.location && window.location.search && window.location.search.indexOf('drive=1') !== -1)) {
+      var hasDriveQueryParam = (typeof window !== 'undefined' && window.location && window.location.search && window.location.search.indexOf('drive=1') !== -1);
+      if (DriveBackend.isAppScriptEnvironment() || (hasDriveQueryParam && !DriveBackend.isPickerConfigured())) {
         submenus.push({
           name : 'drive',
           title: 'Google Drive',
@@ -428,6 +435,23 @@ var Workspace = Class.create({
             { key : 'save-drive', label : translate('Save XML'), icon : 'save'},
             { key : 'rename-drive', label : translate('Rename XML'), icon : 'edit'}
           ]
+        });
+      } else {
+        var driveItems = [
+          { key : 'open-drive',    label : translate('Open from Google Drive'), icon : 'folder-open'},
+          { key : 'save-drive',    label : translate('Save to Google Drive'),   icon : 'save'},
+          { key : 'save-as-drive', label : translate('Save as new in Drive'),   icon : 'copy'},
+          { key : 'rename-drive',  label : translate('Rename in Drive'),        icon : 'edit'}
+        ];
+        if (DriveBackend.shouldShowConfigUi()) {
+          driveItems.push({ separator : true });
+          driveItems.push({ key : 'drive-config', label : translate('Configure Google Drive'), icon : 'cog' });
+        }
+        submenus.push({
+          name : 'drive',
+          title: 'Google Drive',
+          dropdown: { key : 'drive-menu', label : 'Google Drive', icon : 'cloud' },
+          items: driveItems
         });
       }
 

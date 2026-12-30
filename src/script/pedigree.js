@@ -131,7 +131,9 @@ var PedigreeEditor = Class.create({
     this._keyboardShortcuts = this.isReadOnlyMode() ? null : new KeyboardShortcuts();
 
     // welcome / restore the draft / what's new, once the startup pedigree is on screen
-    if (standalone) {
+    var hasDriveState = !DriveBackend.isAppScriptEnvironment() &&
+      Boolean(DriveBackend.parseDriveStateParam(typeof window !== 'undefined' && window.location ? window.location.search : ''));
+    if (standalone && !hasDriveState) {
       var startScreen = this._startScreen;
       setTimeout(function () { startScreen.start(); }, 300);
     }
@@ -273,6 +275,14 @@ var PedigreeEditor = Class.create({
     var renameDriveButton = $('action-rename-drive');
     renameDriveButton && renameDriveButton.on('click', function (event) {
       editor.getDriveFileSelector().renameCurrentPedigree();
+    });
+    var saveAsDriveButton = $('action-save-as-drive');
+    saveAsDriveButton && saveAsDriveButton.on('click', function (event) {
+      editor.getDriveFileSelector().saveAsNewPedigree();
+    });
+    var driveConfigButton = $('action-drive-config');
+    driveConfigButton && driveConfigButton.on('click', function (event) {
+      editor.getDriveFileSelector().showConfigDialog();
     });
 
     var closeButton = $('action-close');
