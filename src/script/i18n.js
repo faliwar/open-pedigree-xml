@@ -514,6 +514,7 @@ const translations = {
   'change': 'alteração', 'undo': 'desfazer', 'redo': 'refazer', 'restore': 'restauração',
   'Info': 'Informações', 'Output': 'Saída', 'Load': 'Carregar', 'Edit': 'Editar', 'Reset': 'Redefinir',
   'Unsuported browser mode': 'Modo de navegador não compatível', 'Export': 'Exportar', 'Close': 'Fechar',
+  'Could not confirm that the latest changes were saved. Please try again before closing.': 'Não foi possível confirmar o salvamento das últimas alterações. Tente novamente antes de fechar.',
   'Open XML': 'Abrir XML', 'Save XML': 'Salvar XML', 'Rename XML': 'Renomear XML', 'Templates': 'Modelos',
   'Import': 'Importar', 'Undo': 'Desfazer', 'Redo': 'Refazer', 'Re-layout': 'Reorganizar',
   'Labels': 'Rótulos', 'Clear all': 'Limpar tudo', 'Menu': 'Menu', 'Google Drive': 'Google Drive',

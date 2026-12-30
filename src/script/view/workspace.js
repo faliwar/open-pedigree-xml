@@ -35,7 +35,7 @@ function createMenuCredits() {
 
 var Workspace = Class.create({
 
-  initialize: function() {
+  initialize: function(showClose) {
     var me = this;
     this.canvas = new Element('div', {'id' : 'canvas'});
     this.workArea = new Element('div', {'id' : 'work-area'}).update(this.canvas);
@@ -43,7 +43,7 @@ var Workspace = Class.create({
     this.canvas.setStyle({touchAction: 'none'});
     this.workArea.setStyle({touchAction: 'none'});
     var screenDimensions = document.viewport ? document.viewport.getDimensions() : null;
-    this.generateTopMenu();
+    this.generateTopMenu(showClose);
     var topOffset = (this.canvas && this.canvas.cumulativeOffset) ? this.canvas.cumulativeOffset().top : 62;
     var viewportWidth = (window.innerWidth && window.innerWidth > 0) ? window.innerWidth : ((screenDimensions && screenDimensions.width > 0) ? screenDimensions.width : 800);
     var viewportHeight = (window.innerHeight && window.innerHeight > 0) ? window.innerHeight : ((screenDimensions && screenDimensions.height > 0) ? screenDimensions.height : 600);
@@ -391,7 +391,7 @@ var Workspace = Class.create({
      *
      * @method generateTopMenu
      */
-  generateTopMenu: function() {
+  generateTopMenu: function(showClose) {
     var menu = new Element('div', {'id' : 'editor-menu'});
 
     menu.insert(new Element('a', {'class': 'title', 'href': 'https://github.com/faliwar/open-pedigree-xml'})
@@ -414,13 +414,6 @@ var Workspace = Class.create({
         title: translate('Info'),
         items: [
           { key : 'readonlymessage', label : translate('Unsuported browser mode'), icon : 'exclamation-triangle'}
-        ]
-      }, {
-        name : 'output',
-        title: translate('Output'),
-        items: [
-          { key : 'export',    label : translate('Export'), icon : 'file-export'},
-          { key : 'close',     label : translate('Close'), icon : 'times'}
         ]
       }];
     } else {
@@ -477,15 +470,15 @@ var Workspace = Class.create({
           { separator : true },
           { key : 'clear',     label : translate('Clear all'), icon : 'times-circle'}
         ]
-      }, {
-        name : 'output',
-        title: translate('Output'),
-        items: [
-          { key : 'export',    label : translate('Export'), icon : 'file-export'},
-          { key : 'close',     label : translate('Close'), icon : 'times'}
-        ]
       }]);
     }
+
+    var outputItems = [{ key : 'export', label : translate('Export'), icon : 'file-export' }];
+    if (showClose) {
+      outputItems.push({ key : 'close', label : translate('Close'), icon : 'times' });
+    }
+    submenus.push({ name : 'output', title: translate('Output'), items: outputItems });
+
     var _createSubmenu = function(data) {
       var submenu = new Element('div', {'class' : data.name + '-actions action-group', 'data-title' : data.title || ''});
       actions.insert(submenu);

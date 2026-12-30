@@ -52,8 +52,16 @@ var PedigreeEditor = Class.create({
   initialize: function (options) {
     options = options || {};
 
-    // front end configurations
-    var returnUrl = options.returnUrl || 'https://github.com/faliwar/open-pedigree-xml';
+    // Only the embedding application can opt in to a return destination.
+    var returnUrl = null;
+    if (typeof options.returnUrl === 'string' && options.returnUrl.trim()) {
+      try {
+        const url = new URL(options.returnUrl, window.location.href);
+        if (url.protocol === 'https:' || url.protocol === 'http:') returnUrl = url.href;
+      } catch {
+        // Leave Close out of the menu for an invalid destination.
+      }
+    }
 
     // URL to load patient data from and save data to
     var patientDataUrl = options.patientDataUrl || '';
@@ -76,7 +84,7 @@ var PedigreeEditor = Class.create({
     this._graphModel = DynamicPositionedGraph.makeEmpty(PedigreeEditorParameters.attributes.layoutRelativePersonWidth, PedigreeEditorParameters.attributes.layoutRelativeOtherWidth);
 
     //initialize the elements of the app
-    this._workspace = new Workspace();
+    this._workspace = new Workspace(!!returnUrl);
     this._nodeMenu = this.generateNodeMenu();
     this._nodeGroupMenu = this.generateNodeGroupMenu();
     this._partnershipMenu = this.generatePartnershipMenu();
@@ -268,12 +276,18 @@ var PedigreeEditor = Class.create({
     });
 
     var closeButton = $('action-close');
-    closeButton && closeButton.on('click', function (event) {
-      if (enableAutosave) {
-        editor.getSaveLoadEngine().save(patientDataUrl);
-      }
-      if (returnUrl) {
-        window.location = returnUrl;
+    var closing = false;
+    closeButton && closeButton.on('click', async function () {
+      if (closing || !returnUrl) return;
+      closing = true;
+      try {
+        if (await editor.getSaveLoadEngine().canClose(patientDataUrl, enableAutosave)) {
+          window.location.assign(returnUrl);
+        } else {
+          alert(translate('Could not confirm that the latest changes were saved. Please try again before closing.'));
+        }
+      } finally {
+        closing = false;
       }
     });
 

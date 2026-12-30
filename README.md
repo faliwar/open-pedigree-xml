@@ -84,6 +84,12 @@ npm run build
 
 `npm ci` replaces existing dependencies with the versions in `package-lock.json`, including Webpack 5. Run it again when the lockfile changes or the build reports a different Webpack version. The build updates `pedigree.min.js`, its license file, the asset files, and `version.json` in the repository root.
 
+### Returning to a host application
+
+The **Close** action appears on desktop and mobile only when the host passes a trusted HTTP(S) or relative `returnUrl` to `PedigreeEditor`. OPX ignores `returnUrl` in the page's query string.
+
+With `autosave: true`, Close waits for the current pedigree to be saved before navigating. The built-in backend requires a successful HTTP response from `patientDataUrl`. A custom `backend.save(args)` must call `args.onSuccess()` or `args.onFailure()`, or return a promise that resolves to `true` on success and rejects or resolves to `false` on failure.
+
 ### Incremental TypeScript migration
 
 JavaScript and TypeScript coexist in `src/script/model/`. The typed modules cover
