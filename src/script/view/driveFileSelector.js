@@ -796,7 +796,7 @@ var DriveFileSelector = Class.create({
     // Privacy notice
     var privacyDiv = new Element('div', { 'class': 'drive-config-privacy' }).update(
       '<span class="fa fa-check-circle"></span> ' +
-      escapeHtml(translate('Stored only in this browser (localStorage). No client_secret is used, and only the non-sensitive drive.file scope is requested. All traffic goes directly between your browser and Google APIs.'))
+      escapeHtml(translate('Settings stay in this browser. OPX requests drive.file for files you select or create and drive.install for the Open with menu. Your browser connects directly to Google without a client secret.'))
     );
     mainDiv.insert(privacyDiv);
 

@@ -7,7 +7,7 @@
  * When running in a standalone browser with local GIS + Google Picker config
  * stored in localStorage, it talks directly to Google Identity Services,
  * Google Picker, and Google Drive REST API v3 using only the non-sensitive
- * `drive.file` scope (no backend, no client_secret, no hardcoded credentials).
+ * `drive.file` and `drive.install` scopes (no client_secret or hardcoded credentials).
  *
  * When running locally without configuration, it provides fallback behavior
  * using the browser's File API for loading and download-based saving.
@@ -36,6 +36,8 @@ DriveBackend.DRIVE_FOLDER_ID = 'YOUR_FOLDER_ID_HERE';
 
 /** Non-sensitive OAuth scope granting access only to files opened/created by this app. */
 DriveBackend.DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+/** Lets Drive offer OPX in its menus without granting additional file access. */
+DriveBackend.DRIVE_INSTALL_SCOPE = 'https://www.googleapis.com/auth/drive.install';
 
 /** Browser localStorage key for local GIS / Picker configuration (never committed). */
 DriveBackend.PICKER_CONFIG_STORAGE_KEY = 'opx.googleDrivePickerConfig';
@@ -136,6 +138,21 @@ DriveBackend.isAppScriptEnvironment = function () {
 //  LOCAL BROWSER CONFIGURATION (GIS + PICKER)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Production and /dev/ share an origin but can use different Google Cloud projects.
+// Ignore old origin-wide overrides on official hosts. Keep existing local builds intact.
+DriveBackend._pickerStorageKey = function () {
+  var key = DriveBackend.PICKER_CONFIG_STORAGE_KEY;
+  var loc = typeof window !== 'undefined' && window.location;
+  if (!loc) return key;
+  var path = loc.pathname || '/';
+  if (/^(www\.)?openpedigreex\.org$/.test(loc.hostname) ||
+      (loc.hostname === 'faliwar.github.io' && /^\/open-pedigree-xml(?:\/|$)/.test(path)) ||
+      (/^(www\.)?fabianoposwar\.com$/.test(loc.hostname) && /^\/(opx|heredograma|pedigree)(?:\/|$)/.test(path))) {
+    return key + ':' + path.replace(/\/index\.html$/, '/').replace(/\/?$/, '/');
+  }
+  return key;
+};
+
 /**
  * Returns local Google Drive Picker configuration from localStorage (when set),
  * falling back to runtime `./drive-config.json` loaded in production/dev.
@@ -148,7 +165,7 @@ DriveBackend.getPickerConfig = function () {
   var storage = DriveBackend._getStorage();
   if (storage) {
     try {
-      var raw = storage.getItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY);
+      var raw = storage.getItem(DriveBackend._pickerStorageKey());
       if (raw) {
         var parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
@@ -324,9 +341,9 @@ DriveBackend.setPickerConfig = function (config) {
   if (storage) {
     try {
       if (!normalized.clientId && !normalized.apiKey) {
-        storage.removeItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY);
+        storage.removeItem(DriveBackend._pickerStorageKey());
       } else {
-        storage.setItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
+        storage.setItem(DriveBackend._pickerStorageKey(), JSON.stringify(normalized));
       }
     } catch (e) {
       // Ignore storage quota or privacy-mode errors.
@@ -345,7 +362,7 @@ DriveBackend.clearPickerConfig = function () {
   var storage = DriveBackend._getStorage();
   if (storage) {
     try {
-      storage.removeItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY);
+      storage.removeItem(DriveBackend._pickerStorageKey());
     } catch (e) {
       // Ignore storage errors.
     }
@@ -574,7 +591,7 @@ DriveBackend._ensureGisLoaded = function () {
 
 /**
  * Obtains a valid OAuth access token using Google Identity Services.
- * Requests ONLY the non-sensitive `drive.file` scope.
+ * Requests file access and Drive menu integration. Only file access is required.
  *
  * @param {{ interactive?: boolean, forceRefresh?: boolean, prompt?: string, loginHint?: string }} [options]
  * @returns {Promise<string>}
@@ -633,7 +650,7 @@ DriveBackend.requestAccessToken = function (options) {
       try {
         var clientConfig = {
           client_id: cfg.clientId,
-          scope: DriveBackend.DRIVE_FILE_SCOPE,
+          scope: DriveBackend.DRIVE_FILE_SCOPE + ' ' + DriveBackend.DRIVE_INSTALL_SCOPE,
           callback: function (response) {
             if (settled) return;
             if (response && response.error) {
@@ -648,6 +665,15 @@ DriveBackend.requestAccessToken = function (options) {
               finishErr(DriveBackend._buildError(
                 'Google authorization did not return an access token.',
                 'AUTH_ERROR'
+              ));
+              return;
+            }
+            // Google can grant only a subset of the requested scopes.
+            if (typeof response.scope === 'string' &&
+                response.scope.split(/\s+/).indexOf(DriveBackend.DRIVE_FILE_SCOPE) === -1) {
+              finishErr(DriveBackend._buildError(
+                'To open or save files, allow OPX to access the Google Drive files you select.',
+                'DRIVE_FILE_PERMISSION_REQUIRED'
               ));
               return;
             }

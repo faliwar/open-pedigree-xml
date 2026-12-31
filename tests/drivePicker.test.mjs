@@ -55,8 +55,38 @@ function withEnv(t, overrides = {}) {
   return { storage };
 }
 
-test('DriveBackend uses only the non-sensitive drive.file scope', () => {
-  assert.equal(DriveBackend.DRIVE_FILE_SCOPE, 'https://www.googleapis.com/auth/drive.file');
+const requestedScopes = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.install';
+
+test('Drive requests only file and menu access and accepts file access alone', async t => {
+  let grant = DriveBackend.DRIVE_INSTALL_SCOPE;
+  const requests = [];
+  withEnv(t, {
+    google: { accounts: { oauth2: {
+      initTokenClient(cfg) {
+        assert.equal(cfg.scope, requestedScopes);
+        return { requestAccessToken() {
+          cfg.callback({ scope: grant, access_token: 'test-token', expires_in: 3600 });
+        } };
+      }
+    } } },
+    fetch: async (url, init) => {
+      requests.push(init.headers.Authorization);
+      return Response.json({ id: 'A', name: 'A.xml' });
+    }
+  });
+  DriveBackend.setPickerConfig({ clientId: '123-test', apiKey: 'test' });
+  const metadata = () => new Promise((resolve, reject) =>
+    DriveBackend.getFileMetadata('A', resolve, (message, code) => reject({ message, code }))
+  );
+  await assert.rejects(metadata(), { code: 'DRIVE_FILE_PERMISSION_REQUIRED' });
+  assert.equal(DriveBackend.hasValidAccessToken(), false);
+  assert.deepEqual(requests, []);
+  grant = DriveBackend.DRIVE_FILE_SCOPE;
+  assert.equal((await metadata()).id, 'A');
+  DriveBackend.clearAccessToken(false);
+  grant = requestedScopes;
+  assert.equal((await metadata()).id, 'A');
+  assert.deepEqual(requests, ['Bearer test-token', 'Bearer test-token']);
 });
 
 test('localStorage picker configuration normalizes fields, strips client_secret, and derives appId', t => {
@@ -188,7 +218,7 @@ test('interactive 401 refreshes token once and retries; non-interactive expired 
     accounts: {
       oauth2: {
         initTokenClient(cfg) {
-          assert.equal(cfg.scope, DriveBackend.DRIVE_FILE_SCOPE);
+          assert.equal(cfg.scope, requestedScopes);
           return {
             requestAccessToken() {
               tokenRequests++;
@@ -233,7 +263,7 @@ test('Open with uses the Drive account for metadata, download and 401 renewal, t
   const { storage } = withEnv(t, {
     google: { accounts: { oauth2: {
       initTokenClient(cfg) {
-        assert.equal(cfg.scope, DriveBackend.DRIVE_FILE_SCOPE);
+        assert.equal(cfg.scope, requestedScopes);
         return { requestAccessToken() {
           hints.push(cfg.login_hint);
           cfg.callback({ access_token: 'token-' + hints.length, expires_in: 3600 });
@@ -642,6 +672,31 @@ test('loadRuntimeConfig loads ./drive-config.json, strips client_secret, and let
   globalThis.fetch = async () => { throw new Error('offline'); };
   assert.equal(await DriveBackend.loadRuntimeConfig(true), null);
   assert.equal(DriveBackend.isPickerConfigured(), false);
+});
+
+test('official deployments isolate local Picker settings and ignore legacy origin-wide keys', async t => {
+  const original = window.location;
+  t.after(() => { window.location = original; });
+  const hosted = { clientId: '123-prod', apiKey: 'published' };
+  const { storage } = withEnv(t, { fetch: async () => Response.json(hosted) });
+  const legacy = { clientId: '456-old', apiKey: 'old' };
+  storage.setItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY, JSON.stringify(legacy));
+  window.location = new URL('https://openpedigreex.org/dev/?drive-config=1');
+  assert.equal(DriveBackend.isPickerConfigured(), false);
+  DriveBackend.setPickerConfig({ clientId: '789-dev', apiKey: 'dev' });
+  window.location = new URL('https://openpedigreex.org/dev/index.html');
+  assert.equal(DriveBackend.getPickerConfig().apiKey, 'dev');
+
+  window.location = new URL('https://openpedigreex.org/');
+  assert.equal(await DriveBackend.ensurePickerConfigured(), true);
+  assert.equal(DriveBackend.getPickerConfig().apiKey, 'published');
+  DriveBackend.setPickerConfig({ clientId: '321-override', apiKey: 'prod' });
+  window.location = new URL('https://openpedigreex.org/index.html');
+  assert.equal(DriveBackend.getPickerConfig().apiKey, 'prod');
+  DriveBackend.clearPickerConfig();
+  window.location = new URL('https://openpedigreex.org/dev/');
+  assert.equal(DriveBackend.getPickerConfig().apiKey, 'dev');
+  assert.equal(storage.getItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY), JSON.stringify(legacy));
 });
 
 test('shouldShowConfigUi hides technical credential UI in production and Apps Script', t => {

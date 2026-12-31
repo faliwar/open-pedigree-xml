@@ -120,6 +120,29 @@ These values are public. Restrict the browser key to the intended websites and A
 and keep client secrets out of the file. Google Apps Script uses its own XML
 commands and skips this configuration.
 
+For a standalone deployment, enable the Google Drive API and Google Picker API
+in the same Google Cloud project as the web OAuth client and browser API key.
+Allow the editor origin on the OAuth client and the corresponding HTTPS website
+on the key. Use the project number for `appId`, or omit it to derive it from the
+client ID. In **Google Auth Platform → Data Access**, declare both scopes.
+
+- `https://www.googleapis.com/auth/drive.file` allows OPX to open and save files
+  the user selects, opens or creates with OPX.
+- `https://www.googleapis.com/auth/drive.install` lets Drive include OPX in its
+  menus. Users can grant file access alone. Configure the Open URL and XML file
+  types under **Drive API → Drive UI integration**.
+
+While the OAuth app is in **Testing**, add each test account under **Audience**.
+Public OAuth access and Marketplace listing are separate publishing steps.
+
+On official OPX sites, manual settings are specific to each editor directory.
+Old site-wide overrides are ignored. To use a custom configuration, save it again
+with `?drive-config=1` on the intended path. Use **Clear credentials** there and
+reload to restore the deployed settings. GitHub Pages reads `OPX_DRIVE_*` for
+production and `OPX_DRIVE_DEV_*` for `/dev/`. If Picker rejects the API key in
+a fresh profile, check the corresponding deployment variables, key restrictions
+and enabled APIs. Avoid sharing key values, tokens or Drive links in logs.
+
 ### Google Apps Script Deployment
 
 1. Follow the local production build steps above to generate `dist/pedigree-js.html`.
