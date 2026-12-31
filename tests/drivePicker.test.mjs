@@ -227,6 +227,59 @@ test('interactive 401 refreshes token once and retries; non-interactive expired 
   assert.equal(tokenRequests, 1); // no popup attempted
 });
 
+test('Open with uses the Drive account for metadata, download and 401 renewal, then forgets it on sign-out', async t => {
+  const hints = [], headers = [];
+  const userId = '123456789012345678901';
+  const { storage } = withEnv(t, {
+    google: { accounts: { oauth2: {
+      initTokenClient(cfg) {
+        assert.equal(cfg.scope, DriveBackend.DRIVE_FILE_SCOPE);
+        return { requestAccessToken() {
+          hints.push(cfg.login_hint);
+          cfg.callback({ access_token: 'token-' + hints.length, expires_in: 3600 });
+        } };
+      }
+    } } },
+    fetch: async (url, init) => {
+      headers.push(init.headers.Authorization);
+      if (!url.includes('alt=media')) return Response.json({ id: 'file-1', name: 'family.xml' });
+      if (headers.length === 2) return new Response('', { status: 401 });
+      return new Response('<tree/>');
+    }
+  });
+  DriveBackend.setPickerConfig({ clientId: '123-test', apiKey: 'test' });
+  DriveBackend.setAccessToken('unidentified', 3600);
+  await new Promise((resolve, reject) =>
+    DriveBackend.getFileMetadata('file-1', resolve, reject, { loginHint: userId })
+  );
+  const xml = await new Promise((resolve, reject) =>
+    DriveBackend.loadFile('file-1', resolve, reject)
+  );
+  assert.equal(xml, '<tree/>');
+  assert.deepEqual(headers, ['Bearer token-1', 'Bearer token-1', 'Bearer token-2']);
+  assert.equal(await DriveBackend.requestAccessToken({ loginHint: userId }), 'token-2');
+  assert.equal(await DriveBackend.requestAccessToken({ loginHint: '456' }), 'token-3');
+  DriveBackend.clearAccessToken(true);
+  assert.equal(await DriveBackend.requestAccessToken(), 'token-4');
+  assert.deepEqual(hints, [userId, userId, '456', undefined]);
+  assert.ok(!JSON.stringify([...storage._raw]).includes(userId));
+});
+
+test('a cancelled Google popup cannot supply a token to a later account request', async t => {
+  const popups = [];
+  withEnv(t, { google: { accounts: { oauth2: {
+    initTokenClient(cfg) { return { requestAccessToken() { popups.push(cfg); } }; }
+  } } } });
+  DriveBackend.setPickerConfig({ clientId: '123-test', apiKey: 'test' });
+  const first = DriveBackend.requestAccessToken({ loginHint: '111' });
+  const second = DriveBackend.requestAccessToken({ loginHint: '222' });
+  await assert.rejects(first, { code: 'AUTH_CANCELLED' });
+  popups[0].callback({ access_token: 'stale', expires_in: 3600 });
+  assert.equal(DriveBackend.hasValidAccessToken(), false);
+  popups[1].callback({ access_token: 'current', expires_in: 3600 });
+  assert.equal(await second, 'current');
+});
+
 test('pickXmlFile and pickFolder configure Shared Drives and handle PICKED and CANCEL', async t => {
   const views = [];
   const builderCalls = [];
