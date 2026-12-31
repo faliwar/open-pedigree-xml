@@ -227,6 +227,29 @@ test('editing during Save As invalidates the old snapshot', async t => {
   assert.equal(f.exports.length, 0);
 });
 
+test('Open with keeps the launch account through runtime configuration and checks the cached token', async t => {
+  const { drive } = fixture(t);
+  const state = Drive.parseDriveStateParam(JSON.stringify({ action: 'open', ids: ['A'], userId: '222' }));
+  t.after(() => Drive.clearAccessToken(false));
+  Drive.setAccessToken('other-account', 3600, '111');
+  let configured = false;
+  t.mock.method(Drive, 'isPickerConfigured', () => configured);
+  t.mock.method(Drive, 'ensurePickerConfigured', async () => { configured = true; return true; });
+  const dialog = t.mock.method(drive, '_showDriveStateOpenDialog', () => {});
+  const metadata = t.mock.method(Drive, 'getFileMetadata', () => {});
+  drive.handleDriveStateLaunch(state);
+  await Promise.resolve();
+  assert.deepEqual(dialog.mock.calls[0].arguments, ['A', '222']);
+  assert.equal(metadata.mock.callCount(), 0);
+
+  Drive.setAccessToken('same-account', 3600, '222');
+  drive.handleDriveStateLaunch(state);
+  assert.equal(metadata.mock.calls[0].arguments[3].loginHint, '222');
+  drive.handleDriveStateLaunch({ action: 'open', fileId: 'B' });
+  assert.equal(metadata.mock.callCount(), 2);
+  assert.equal(dialog.mock.callCount(), 1);
+});
+
 test('Open with ignores metadata after cancellation, another selection or a graph change', async t => {
   const f = fixture(t);
   const metadata = [];

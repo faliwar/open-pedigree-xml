@@ -7,7 +7,7 @@
  * When running in a standalone browser with local GIS + Google Picker config
  * stored in localStorage, it talks directly to Google Identity Services,
  * Google Picker, and Google Drive REST API v3 using only the non-sensitive
- * `drive.file` scope (no backend, no client_secret, no hardcoded credentials).
+ * `drive.file` and `drive.install` scopes (no client_secret or hardcoded credentials).
  *
  * When running locally without configuration, it provides fallback behavior
  * using the browser's File API for loading and download-based saving.
@@ -36,6 +36,8 @@ DriveBackend.DRIVE_FOLDER_ID = 'YOUR_FOLDER_ID_HERE';
 
 /** Non-sensitive OAuth scope granting access only to files opened/created by this app. */
 DriveBackend.DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+/** Lets Drive offer OPX in its menus without granting additional file access. */
+DriveBackend.DRIVE_INSTALL_SCOPE = 'https://www.googleapis.com/auth/drive.install';
 
 /** Browser localStorage key for local GIS / Picker configuration (never committed). */
 DriveBackend.PICKER_CONFIG_STORAGE_KEY = 'opx.googleDrivePickerConfig';
@@ -56,8 +58,7 @@ DriveBackend._runtimeConfig = null;
 DriveBackend._runtimeConfigPromise = null;
 DriveBackend._accessToken = null;
 DriveBackend._tokenExpiresAt = 0;
-DriveBackend._tokenClient = null;
-DriveBackend._tokenClientId = null;
+DriveBackend._tokenLoginHint = '';
 DriveBackend._pendingTokenRequest = null;
 DriveBackend._scriptPromises = {};
 DriveBackend._pickerLoadedPromise = null;
@@ -137,6 +138,21 @@ DriveBackend.isAppScriptEnvironment = function () {
 //  LOCAL BROWSER CONFIGURATION (GIS + PICKER)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Production and /dev/ share an origin but can use different Google Cloud projects.
+// Ignore old origin-wide overrides on official hosts. Keep existing local builds intact.
+DriveBackend._pickerStorageKey = function () {
+  var key = DriveBackend.PICKER_CONFIG_STORAGE_KEY;
+  var loc = typeof window !== 'undefined' && window.location;
+  if (!loc) return key;
+  var path = loc.pathname || '/';
+  if (/^(www\.)?openpedigreex\.org$/.test(loc.hostname) ||
+      (loc.hostname === 'faliwar.github.io' && /^\/open-pedigree-xml(?:\/|$)/.test(path)) ||
+      (/^(www\.)?fabianoposwar\.com$/.test(loc.hostname) && /^\/(opx|heredograma|pedigree)(?:\/|$)/.test(path))) {
+    return key + ':' + path.replace(/\/index\.html$/, '/').replace(/\/?$/, '/');
+  }
+  return key;
+};
+
 /**
  * Returns local Google Drive Picker configuration from localStorage (when set),
  * falling back to runtime `./drive-config.json` loaded in production/dev.
@@ -149,7 +165,7 @@ DriveBackend.getPickerConfig = function () {
   var storage = DriveBackend._getStorage();
   if (storage) {
     try {
-      var raw = storage.getItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY);
+      var raw = storage.getItem(DriveBackend._pickerStorageKey());
       if (raw) {
         var parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
@@ -325,9 +341,9 @@ DriveBackend.setPickerConfig = function (config) {
   if (storage) {
     try {
       if (!normalized.clientId && !normalized.apiKey) {
-        storage.removeItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY);
+        storage.removeItem(DriveBackend._pickerStorageKey());
       } else {
-        storage.setItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY, JSON.stringify(normalized));
+        storage.setItem(DriveBackend._pickerStorageKey(), JSON.stringify(normalized));
       }
     } catch (e) {
       // Ignore storage quota or privacy-mode errors.
@@ -335,8 +351,6 @@ DriveBackend.setPickerConfig = function (config) {
   }
   if (previous.clientId !== normalized.clientId) {
     DriveBackend.clearAccessToken(false);
-    DriveBackend._tokenClient = null;
-    DriveBackend._tokenClientId = null;
   }
   return normalized;
 };
@@ -348,7 +362,7 @@ DriveBackend.clearPickerConfig = function () {
   var storage = DriveBackend._getStorage();
   if (storage) {
     try {
-      storage.removeItem(DriveBackend.PICKER_CONFIG_STORAGE_KEY);
+      storage.removeItem(DriveBackend._pickerStorageKey());
     } catch (e) {
       // Ignore storage errors.
     }
@@ -356,8 +370,6 @@ DriveBackend.clearPickerConfig = function () {
   DriveBackend._runtimeConfig = null;
   DriveBackend._runtimeConfigPromise = null;
   DriveBackend.clearAccessToken(false);
-  DriveBackend._tokenClient = null;
-  DriveBackend._tokenClientId = null;
 };
 
 /**
@@ -391,15 +403,20 @@ DriveBackend.hasValidAccessToken = function (nowMs) {
   return Boolean(DriveBackend._accessToken && now < DriveBackend._tokenExpiresAt);
 };
 
+// Tokens acquired without a hint cannot be assumed to belong to a Drive launch account.
+DriveBackend.hasAccessTokenFor = function (loginHint) {
+  return DriveBackend.hasValidAccessToken() && (!loginHint || loginHint === DriveBackend._tokenLoginHint);
+};
+
 /**
  * Stores an OAuth access token in memory only, with a 60s safety margin.
  * @param {string} token
  * @param {Number} [expiresInSeconds=3600]
+ * @param {string} [loginHint] Account requested from GIS, not a verified identity.
  */
-DriveBackend.setAccessToken = function (token, expiresInSeconds) {
+DriveBackend.setAccessToken = function (token, expiresInSeconds, loginHint) {
   if (!token) {
-    DriveBackend._accessToken = null;
-    DriveBackend._tokenExpiresAt = 0;
+    DriveBackend.clearAccessToken(false);
     return;
   }
   var ttl = Number(expiresInSeconds);
@@ -407,6 +424,7 @@ DriveBackend.setAccessToken = function (token, expiresInSeconds) {
     ttl = 3600;
   }
   DriveBackend._accessToken = String(token);
+  DriveBackend._tokenLoginHint = loginHint || '';
   DriveBackend._tokenExpiresAt = DriveBackend._nowMs() + Math.max(0, ttl - 60) * 1000;
 };
 
@@ -418,6 +436,7 @@ DriveBackend.clearAccessToken = function (revoke) {
   var oldToken = DriveBackend._accessToken;
   DriveBackend._accessToken = null;
   DriveBackend._tokenExpiresAt = 0;
+  DriveBackend._tokenLoginHint = '';
   if (revoke && oldToken) {
     try {
       if (typeof google !== 'undefined' &&
@@ -572,15 +591,16 @@ DriveBackend._ensureGisLoaded = function () {
 
 /**
  * Obtains a valid OAuth access token using Google Identity Services.
- * Requests ONLY the non-sensitive `drive.file` scope.
+ * Requests file access and Drive menu integration. Only file access is required.
  *
- * @param {{ interactive?: boolean, forceRefresh?: boolean, prompt?: string }} [options]
+ * @param {{ interactive?: boolean, forceRefresh?: boolean, prompt?: string, loginHint?: string }} [options]
  * @returns {Promise<string>}
  */
 DriveBackend.requestAccessToken = function (options) {
   var opts = options || {};
   var interactive = opts.interactive !== false;
   var forceRefresh = Boolean(opts.forceRefresh);
+  var loginHint = opts.loginHint || DriveBackend._tokenLoginHint;
   var prompt = typeof opts.prompt === 'string' ? opts.prompt : '';
 
   if (!DriveBackend.isPickerConfigured()) {
@@ -590,7 +610,7 @@ DriveBackend.requestAccessToken = function (options) {
     ));
   }
 
-  if (!forceRefresh && DriveBackend.hasValidAccessToken()) {
+  if (!forceRefresh && DriveBackend.hasAccessTokenFor(loginHint)) {
     return Promise.resolve(DriveBackend._accessToken);
   }
 
@@ -624,57 +644,62 @@ DriveBackend.requestAccessToken = function (options) {
           DriveBackend._buildError('Google sign-in was cancelled.', 'AUTH_CANCELLED')
         );
       }
-      DriveBackend._pendingTokenRequest = { resolve: finishOk, reject: finishErr };
+      DriveBackend._pendingTokenRequest = { reject: finishErr };
 
-      if (!DriveBackend._tokenClient || DriveBackend._tokenClientId !== cfg.clientId) {
-        DriveBackend._tokenClientId = cfg.clientId;
-        DriveBackend._tokenClient = google.accounts.oauth2.initTokenClient({
+      // Bind callbacks to this authorization so a late popup cannot supply another account's token.
+      try {
+        var clientConfig = {
           client_id: cfg.clientId,
-          scope: DriveBackend.DRIVE_FILE_SCOPE,
+          scope: DriveBackend.DRIVE_FILE_SCOPE + ' ' + DriveBackend.DRIVE_INSTALL_SCOPE,
           callback: function (response) {
-            var pending = DriveBackend._pendingTokenRequest;
-            if (!pending) return;
+            if (settled) return;
             if (response && response.error) {
               var code = response.error === 'access_denied' ? 'AUTH_CANCELLED' : 'AUTH_ERROR';
-              pending.reject(DriveBackend._buildError(
+              finishErr(DriveBackend._buildError(
                 response.error_description || response.error || 'Google authorization failed.',
                 code
               ));
               return;
             }
             if (!response || !response.access_token) {
-              pending.reject(DriveBackend._buildError(
+              finishErr(DriveBackend._buildError(
                 'Google authorization did not return an access token.',
                 'AUTH_ERROR'
               ));
               return;
             }
-            DriveBackend.setAccessToken(response.access_token, response.expires_in);
-            pending.resolve(DriveBackend._accessToken);
+            // Google can grant only a subset of the requested scopes.
+            if (typeof response.scope === 'string' &&
+                response.scope.split(/\s+/).indexOf(DriveBackend.DRIVE_FILE_SCOPE) === -1) {
+              finishErr(DriveBackend._buildError(
+                'To open or save files, allow OPX to access the Google Drive files you select.',
+                'DRIVE_FILE_PERMISSION_REQUIRED'
+              ));
+              return;
+            }
+            DriveBackend.setAccessToken(response.access_token, response.expires_in, loginHint);
+            finishOk(DriveBackend._accessToken);
           },
           error_callback: function (err) {
-            var pending = DriveBackend._pendingTokenRequest;
-            if (!pending) return;
+            if (settled) return;
             var type = err && err.type;
             if (type === 'popup_closed') {
-              pending.reject(DriveBackend._buildError('Google sign-in was cancelled.', 'AUTH_CANCELLED'));
+              finishErr(DriveBackend._buildError('Google sign-in was cancelled.', 'AUTH_CANCELLED'));
             } else if (type === 'popup_failed_to_open') {
-              pending.reject(DriveBackend._buildError(
+              finishErr(DriveBackend._buildError(
                 'The Google sign-in popup was blocked by the browser. Allow popups for this site and try again.',
                 'POPUP_BLOCKED'
               ));
             } else {
-              pending.reject(DriveBackend._buildError(
+              finishErr(DriveBackend._buildError(
                 (err && err.message) || 'Google sign-in failed.',
                 'AUTH_ERROR'
               ));
             }
           }
-        });
-      }
-
-      try {
-        DriveBackend._tokenClient.requestAccessToken({ prompt: prompt });
+        };
+        if (loginHint) clientConfig.login_hint = loginHint;
+        google.accounts.oauth2.initTokenClient(clientConfig).requestAccessToken({ prompt: prompt });
       } catch (err) {
         finishErr(DriveBackend._buildError(err.message || String(err), 'AUTH_ERROR'));
       }
@@ -996,6 +1021,7 @@ DriveBackend._authorizedFetch = function (url, fetchInit, options) {
   var opts = options || {};
   var interactive = opts.interactive !== false;
   var init = fetchInit || {};
+  var requestedToken;
 
   var runWithToken = function (token) {
     var headers = Object.assign({}, init.headers || {}, {
@@ -1004,11 +1030,14 @@ DriveBackend._authorizedFetch = function (url, fetchInit, options) {
     return fetch(url, Object.assign({}, init, { headers: headers }));
   };
 
-  return DriveBackend.requestAccessToken({ interactive: interactive }).then(function (token) {
+  return DriveBackend.requestAccessToken({ interactive: interactive, loginHint: opts.loginHint }).then(function (token) {
+    requestedToken = token;
     return runWithToken(token);
   }).then(function (response) {
-    if (response.status === 401) {
-      DriveBackend.clearAccessToken(false);
+    if (response.status === 401 && requestedToken === DriveBackend._accessToken) {
+      // Expire this token but retain its account hint for the next interactive sign-in.
+      DriveBackend._accessToken = null;
+      DriveBackend._tokenExpiresAt = 0;
       if (!interactive) {
         throw DriveBackend._buildError(
           'Your Google Drive session has expired. Click Save to Google Drive to sign in again.',
@@ -1016,7 +1045,7 @@ DriveBackend._authorizedFetch = function (url, fetchInit, options) {
           401
         );
       }
-      return DriveBackend.requestAccessToken({ interactive: true, forceRefresh: true })
+      return DriveBackend.requestAccessToken({ interactive: true, forceRefresh: true, loginHint: opts.loginHint })
         .catch(function () {
           throw DriveBackend._buildError(
             'Your Google Drive session has expired. Click Save to Google Drive to sign in again.',
@@ -1379,7 +1408,7 @@ DriveBackend.parseDriveStateParam = function (searchOrState) {
     if (!raw) return null;
     var parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
-    var userId = typeof parsed.userId === 'string' ? parsed.userId : '';
+    var userId = typeof parsed.userId === 'string' ? parsed.userId.trim() : '';
 
     if (parsed.action === 'open') {
       var candidates = Array.isArray(parsed.ids)
@@ -1417,7 +1446,7 @@ DriveBackend.buildFileMetadataRequest = function (fileId) {
  * @param {String}   fileId
  * @param {Function} onSuccess  callback({ id, name, mimeType })
  * @param {Function} onFailure  callback(errorMessage, errorCode)
- * @param {{ interactive?: boolean }} [options]
+ * @param {{ interactive?: boolean, loginHint?: string }} [options]
  */
 DriveBackend.getFileMetadata = function (fileId, onSuccess, onFailure, options) {
   if (DriveBackend.isPickerConfigured()) {

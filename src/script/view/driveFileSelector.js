@@ -418,7 +418,7 @@ var DriveFileSelector = Class.create({
    * Shows a one-click confirmation modal before opening GIS OAuth if there is
    * no active token yet so browsers do not block the sign-in popup.
    *
-   * @param {{ action: 'open'|'create', fileId?: string, folderId?: string }} state
+   * @param {{ action: 'open'|'create', fileId?: string, folderId?: string, userId?: string }} state
    */
   handleDriveStateLaunch: function (state) {
     if (!state || typeof state !== 'object') return;
@@ -435,33 +435,29 @@ var DriveFileSelector = Class.create({
 
     if (state.action === 'open' && state.fileId) {
       var _this = this;
-      if (!DriveBackend.isPickerConfigured()) {
-        var request = {};
-        this._fileRequest = request;
-        DriveBackend.ensurePickerConfigured().then(function (ok) {
-          if (_this._fileRequest !== request) return;
-          _this._fileRequest = null;
-          if (!ok) {
-            _this._handleUnconfiguredDrive();
-            return;
-          }
-          if (DriveBackend.hasValidAccessToken()) {
-            _this._openDriveFileById(state.fileId);
-          } else {
-            _this._showDriveStateOpenDialog(state.fileId);
-          }
-        });
+      var open = function () {
+        if (DriveBackend.hasAccessTokenFor(state.userId)) {
+          _this._openDriveFileById(state.fileId, null, state.userId);
+        } else {
+          _this._showDriveStateOpenDialog(state.fileId, state.userId);
+        }
+      };
+      if (DriveBackend.isPickerConfigured()) {
+        open();
         return;
       }
-      if (DriveBackend.hasValidAccessToken()) {
-        this._openDriveFileById(state.fileId);
-      } else {
-        this._showDriveStateOpenDialog(state.fileId);
-      }
+      var request = {};
+      this._fileRequest = request;
+      DriveBackend.ensurePickerConfigured().then(function (ok) {
+        if (_this._fileRequest !== request) return;
+        _this._fileRequest = null;
+        if (ok) open();
+        else _this._handleUnconfiguredDrive();
+      });
     }
   },
 
-  _showDriveStateOpenDialog: function (fileId) {
+  _showDriveStateOpenDialog: function (fileId, userId) {
     this.hide();
     var _this = this;
     var mainDiv = new Element('div', { 'class': 'drive-file-selector drive-config-form' });
@@ -499,7 +495,7 @@ var DriveFileSelector = Class.create({
       _this._openDriveFileById(fileId, function () {
         openBtn.disabled = false;
         statusDiv.hide();
-      });
+      }, userId);
     });
 
     cancelBtn.observe('click', function (ev) {
@@ -525,7 +521,7 @@ var DriveFileSelector = Class.create({
     this._dialog.show();
   },
 
-  _openDriveFileById: function (fileId, onError) {
+  _openDriveFileById: function (fileId, onError, userId) {
     var _this = this;
     var request = {};
     this._fileRequest = request;
@@ -551,7 +547,7 @@ var DriveFileSelector = Class.create({
         alert('Error loading file from Drive: ' + (errMsg || 'Unknown error'));
       }
       if (onError) onError(errMsg, errCode);
-    }, { interactive: true });
+    }, { interactive: true, loginHint: userId });
   },
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -800,7 +796,7 @@ var DriveFileSelector = Class.create({
     // Privacy notice
     var privacyDiv = new Element('div', { 'class': 'drive-config-privacy' }).update(
       '<span class="fa fa-check-circle"></span> ' +
-      escapeHtml(translate('Stored only in this browser (localStorage). No client_secret is used, and only the non-sensitive drive.file scope is requested. All traffic goes directly between your browser and Google APIs.'))
+      escapeHtml(translate('Settings stay in this browser. OPX requests drive.file for files you select or create and drive.install for the Open with menu. Your browser connects directly to Google without a client secret.'))
     );
     mainDiv.insert(privacyDiv);
 
