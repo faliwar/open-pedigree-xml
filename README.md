@@ -86,7 +86,9 @@ npm run build
 
 ### Interface translations and clinical data
 
-The page's `<html lang="en">` or `<html lang="pt-BR">` selects the interface language.
+Use `?lang=pt-BR` or `?lang=en` to share a link in a specific language.
+This applies only to that URL. A missing or unsupported value keeps the host
+page's default (`<html lang="en">` or `<html lang="pt-BR">`).
 Webpack bundles [the Portuguese dictionary](src/script/locales/pt-BR.json) for
 offline use and Apps Script. Keep English keys, punctuation and spaces intact.
 The legacy fragment matcher processes keys in file order.

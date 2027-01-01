@@ -6,7 +6,13 @@ const fragments = Object.keys(translations).filter(key =>
   key.length > 8 && !translations[key].includes(key)
 );
 
-export function getLanguage() {
+// At startup only, a supported URL override takes precedence over the host page.
+export function getLanguage(requestedLanguage) {
+  if (typeof requestedLanguage === 'string') {
+    const lang = requestedLanguage.toLowerCase();
+    if (lang === 'pt-br') return 'pt-BR';
+    if (lang === 'en') return 'en';
+  }
   var pageLanguage = document.documentElement.getAttribute('lang') || 'en';
   return pageLanguage.toLowerCase().indexOf('pt') === 0 ? 'pt-BR' : 'en';
 }

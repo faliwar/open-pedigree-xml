@@ -2,7 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import catalogue from '../src/script/locales/pt-BR.json' with { type: 'json' };
-import { toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
+import { getLanguage, toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
+
+test('only supported language parameters override the host page language', t => {
+  const original = globalThis.document;
+  t.after(() => { globalThis.document = original; });
+  for (const host of ['en', 'pt-BR']) {
+    globalThis.document = { documentElement: { getAttribute: () => host } };
+    assert.equal(getLanguage('pt-BR'), 'pt-BR');
+    assert.equal(getLanguage('pt-br'), 'pt-BR');
+    assert.equal(getLanguage('en'), 'en');
+    for (const value of [undefined, null, '', 'fr', 'pt-invalid', 'en-US', '__proto__']) {
+      assert.equal(getLanguage(value), host);
+    }
+  }
+});
 
 test('Portuguese lookup messages remain unchanged when the DOM observer translates them again', () => {
   globalThis.document = { documentElement: { getAttribute: () => 'pt-BR' } };

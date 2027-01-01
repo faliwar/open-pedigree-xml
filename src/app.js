@@ -16,13 +16,13 @@ import './style/editor.css';
 
 var editor;
 
-// Keep assistive technology and browser-provided controls in sync with the UI locale.
-document.documentElement.setAttribute('lang', getLanguage());
-installNativeDialogTranslations();
-
 document.observe('dom:loaded',function() {
-  observeTranslations(document.body);
-  function initializeEditor(patientDataUrl) {
+  function initializeEditor(patientDataUrl, requestedLanguage) {
+    // Resolve the language before translating dialogs or rendering the editor.
+    document.documentElement.setAttribute('lang', getLanguage(requestedLanguage));
+    installNativeDialogTranslations();
+    observeTranslations(document.body);
+
     var driveIdMatch = patientDataUrl ? patientDataUrl.match(/[-\w]{25,}/) : null;
 
     if (driveIdMatch && DriveBackend.isAppScriptEnvironment()) {
@@ -37,16 +37,13 @@ document.observe('dom:loaded',function() {
 
   if (DriveBackend.isAppScriptEnvironment() && typeof google.script.url !== 'undefined') {
     google.script.url.getLocation(function(location) {
-      var patientDataUrl = null;
-      if (location && location.parameter) {
-        patientDataUrl = location.parameter.patientDataUrl || location.parameter.f;
-      }
-      initializeEditor(patientDataUrl);
+      var params = (location && location.parameter) || {};
+      initializeEditor(params.patientDataUrl || params.f, params.lang);
     });
   } else {
     var urlParams = new URLSearchParams(window.location.search);
     var patientDataUrl = urlParams.get('patientDataUrl') || urlParams.get('f');
-    initializeEditor(patientDataUrl);
+    initializeEditor(patientDataUrl, urlParams.get('lang'));
     if (!patientDataUrl) {
       var driveState = DriveBackend.parseDriveStateParam(window.location.search);
       if (driveState && editor && editor.getDriveFileSelector) {

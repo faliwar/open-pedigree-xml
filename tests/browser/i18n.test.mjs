@@ -7,29 +7,84 @@ import { chromium } from 'playwright-core';
 const root = new URL('../../', import.meta.url);
 const origin = 'http://opx.test';
 
-async function openTrio(browser, lang) {
+async function openEditor(browser, query, { hostLanguage = 'en', appsScriptLanguage } = {}) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
+  if (appsScriptLanguage) {
+    await page.addInitScript(lang => {
+      window.google = { script: {
+        run: {},
+        url: { getLocation: callback => setTimeout(() => callback({ parameter: { lang } }), 0) }
+      } };
+    }, appsScriptLanguage);
+  }
   // Serve the built editor locally and block all external lookups.
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/') {
       const html = await readFile(new URL('index.html', root), 'utf8');
-      return route.fulfill({ contentType: 'text/html', body: html.replace('<html lang="en">', '<html lang="' + lang + '">') });
+      return route.fulfill({ contentType: 'text/html', body: html.replace('<html lang="en">', '<html lang="' + hostLanguage + '">') });
     }
     if (!/^\/(public\/|assets\/|pedigree\.min\.js$|version\.json$)/.test(url.pathname)) {
       return route.fulfill({ status: 404 });
     }
     return route.fulfill({ path: fileURLToPath(new URL('.' + url.pathname, root)) });
   });
-  await page.goto(origin);
+  await page.goto(origin + '/' + query);
+  await page.waitForFunction(() => Boolean(window.editor && window.editor.getDriveFileSelector()));
+  return { page, errors };
+}
+
+async function openTrio(browser, lang) {
+  const { page, errors } = await openEditor(browser, '?lang=' + lang);
+  assert.equal(await page.locator('html').getAttribute('lang'), lang);
   const start = lang === 'en' ? 'Start with a blank trio' : 'Começar com um trio em branco';
   await page.getByText(start, { exact: true }).click({ timeout: 10000 });
   return { page, errors };
 }
+
+test('language links respect the host default without a supported override', async t => {
+  const browser = await launch(t);
+  for (const [query, host, expected] of [
+    ['', 'en', 'en'],
+    ['?lang=invalid', 'pt-BR', 'pt-BR'],
+    ['?lang=en', 'pt-BR', 'en']
+  ]) {
+    const { page, errors } = await openEditor(browser, query, { hostLanguage: host });
+    const start = expected === 'en' ? 'Start with a blank trio' : 'Começar com um trio em branco';
+    await page.getByText(start, { exact: true }).waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'), expected);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test('Apps Script uses the parent URL language before installing native dialogs', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openEditor(browser, '', { appsScriptLanguage: 'pt-BR' });
+  assert.equal(await page.locator('html').getAttribute('lang'), 'pt-BR');
+  const dialog = page.waitForEvent('dialog');
+  const alert = page.evaluate(() => window.alert('Save'));
+  const prompt = await dialog;
+  await prompt.dismiss();
+  await alert;
+  assert.equal(prompt.message(), 'Salvar');
+  assert.deepEqual(errors, []);
+});
+
+test('Drive consumes its launch state while preserving the language and fragment', async t => {
+  const browser = await launch(t);
+  const state = encodeURIComponent(JSON.stringify({ action: 'create', folderId: 'test-folder' }));
+  const { page, errors } = await openEditor(browser, '?state=' + state + '&lang=pt-BR#section');
+  assert.equal(page.url(), origin + '/?lang=pt-BR#section');
+  assert.deepEqual(await page.evaluate(() => editor.getDriveFileSelector()._defaultFolder), {
+    id: 'test-folder', name: 'Pasta do Google Drive selecionada para salvar'
+  });
+  assert.deepEqual(errors, []);
+});
 
 test('legacy translation observes UI changes without modifying form data or nested clinical content', async t => {
   const browser = await launch(t);
