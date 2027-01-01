@@ -63,7 +63,7 @@ var attachGeneSearch = function(input, onPick) {
   var wrap = new Element('div', { 'class': 'gene-search' });
   input.parentNode.insertBefore(wrap, input);
   wrap.appendChild(input);
-  var list = new Element('ul', { 'class': 'gene-search-list', 'role': 'listbox' });
+  var list = new Element('ul', { 'class': 'gene-search-list', 'data-no-translate': '1', 'role': 'listbox' });
   list.hide();
   wrap.insert(list);
   input.writeAttribute({ 'autocomplete': 'off', 'role': 'combobox', 'aria-autocomplete': 'list' });

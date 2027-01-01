@@ -5,8 +5,8 @@ import { mondoId } from 'pedigree/model/conditionIds';
 import { fetchHpoSuggestions, localHpoSuggestionId } from 'pedigree/model/hpoSuggestions';
 import { fetchMondoSuggestions, matchesMondoSuggestion, rankMondoSuggestions } from 'pedigree/model/mondoSuggestions';
 import AgeCalc from 'pedigree/view/ageCalc';
-import { translate } from 'pedigree/i18n';
-import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
+import { translate, translateChoice } from 'pedigree/i18n';
+import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS, suggestedFields } from 'pedigree/model/clinicalData';
 import { showVariantInfoCard, closeVariantInfoCard, canShowTestInfoCard } from 'pedigree/view/variantInfoCard';
 import { checkChromosomalSexDiscordance, formatSexDiscordanceWarning } from 'pedigree/model/iscnLookup';
 import { suggestAncestryFromAncestors, formatAncestrySuggestionHint } from 'pedigree/model/ancestryInheritance';
@@ -392,6 +392,8 @@ var NodeMenu = Class.create({
             'listInsertionPosition' : 'after',
             'acceptFreeText' : true
           });
+          // These labels supply the original MONDO/HPO names when the selection changes.
+          item._suggestPicker.list.setAttribute('data-no-translate', '1');
           var termLink = item.hasClassName('suggest-hpo') ? createHpoLink :
             (item.hasClassName('suggest-omim') ? createMondoLink : null);
           if (termLink) {
@@ -427,6 +429,7 @@ var NodeMenu = Class.create({
         });
         document.observe('ms:suggest:containerCreated', function(event) {
           if (event.memo && event.memo.suggest === item._suggest) {
+            item._suggest.container.setAttribute('data-no-translate', '1');
             item._suggest.container.setStyle({
               'overflow': 'auto',
               'maxHeight': document.viewport.getHeight() - item._suggest.container.cumulativeOffset().top + 'px'
@@ -879,7 +882,7 @@ var NodeMenu = Class.create({
         var container = this.up('.field-box');
         if (container) {
           container.select('input[type=hidden][name=' + data.name + ']').each(function(item){
-            results.push(item.next('.value') && item.next('.value').firstChild.nodeValue || item.value);
+            results.push(item.value);
           });
         }
         return [results];
@@ -931,7 +934,7 @@ var NodeMenu = Class.create({
     'ancestry-picker' : function (data) {
       var result = this._generateEmptyField(data);
       var _this = this;
-      var chips = new Element('div', {'class' : 'ancestry-chips'});
+      var chips = new Element('div', {'class' : 'ancestry-chips', 'data-no-translate' : '1'});
       var select = new Element('select', {'class' : 'ancestry-add'});
       var other = new Element('input', {'type' : 'text', 'class' : 'ancestry-other', 'placeholder' : translate('Type and press Enter')});
       other.hide();
@@ -977,7 +980,7 @@ var NodeMenu = Class.create({
       chips._onRemove = function(value) {
         commit(current().filter(function(a) { return a !== value; }));
       };
-      var suggestions = new Element('div', {'class' : 'ancestry-suggestions'});
+      var suggestions = new Element('div', {'class' : 'ancestry-suggestions', 'data-no-translate' : '1'});
       suggestions.hide();
       suggestions._onAdd = function(list) {
         if (list && list.length) {
@@ -998,7 +1001,7 @@ var NodeMenu = Class.create({
     'clinical-summary' : function (data) {
       var result = this._generateEmptyField(data);
       var _this = this;
-      var summary = new Element('div', {'class' : 'clinical-summary'});
+      var summary = new Element('div', {'class' : 'clinical-summary', 'data-no-translate' : '1'});
       var edit = new Element('button', {'type' : 'button', 'class' : 'clinical-summary-edit'}).update(translate('Edit…'));
       edit.observe('click', function(e) {
         e.stop();
@@ -1333,7 +1336,7 @@ var NodeMenu = Class.create({
       values = values || [];
       chips.update('');
       values.forEach(function(v) {
-        var chip = new Element('span', {'class' : 'ancestry-chip'}).insert(new Element('span').update(translate(v).escapeHTML()));
+        var chip = new Element('span', {'class' : 'ancestry-chip'}).insert(new Element('span').update(translateChoice(v, ANCESTRY_OPTIONS).escapeHTML()));
         var x = new Element('button', {'type' : 'button', 'class' : 'ancestry-chip-remove', 'title' : translate('Remove'), 'aria-label' : translate('Remove')}).update('&times;');
         x.observe('click', function(e) {
           e.stop();
@@ -1388,7 +1391,7 @@ var NodeMenu = Class.create({
                 'type' : 'button',
                 'class' : 'ancestry-suggestion-chip',
                 'title' : hint
-              }).update('+ ' + translate(item.ancestry).escapeHTML());
+              }).update('+ ' + translateChoice(item.ancestry, ANCESTRY_OPTIONS).escapeHTML());
               btn.observe('click', function(e) {
                 e.stop();
                 suggestionsBox._onAdd && suggestionsBox._onAdd([item.ancestry]);
@@ -1511,13 +1514,17 @@ var NodeMenu = Class.create({
       }
       Object.keys(details).forEach(function(name) {
         var d = details[name];
+        var fields = suggestedFields(d.ontologyLabel || name);
         var bits = [];
         if (d.atdiag) bits.push('dx ' + compactAge(d.atdiag));
         (d.fields || []).forEach(function(f) {
           if (!f.value) return;
           // laterality and histology read fine on their own; receptors, grade etc. need their name
           var bare = /^(breast|laterality|histology)$/i.test(f.name);
-          bits.push(bare ? translate(f.value) : translate(f.name) + ': ' + translate(f.value));
+          var field = fields.find(function(s) { return s.name === f.name; });
+          var label = field ? translate(f.name) : f.name;
+          var valueLabel = translateChoice(f.value, field && field.options);
+          bits.push(bare ? valueLabel : label + ': ' + valueLabel);
         });
         if (bits.length) lines.push(name + ': ' + bits.join(', '));
       });

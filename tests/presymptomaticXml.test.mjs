@@ -542,3 +542,33 @@ test('GA4GH FHIR JSON writes transcript as LOINC 51958-7 and method as Observati
   assert.equal(legacy.method, undefined);
   assert.equal(legacy.zygosity, 'het');
 });
+
+test('English and Portuguese preserve the same XML and JSON when clinical data match UI strings', t => {
+  // Only the clock and the per-export GUID vary between saves of the same graph.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 1, 1) });
+  t.mock.method(InvitaeConverter, '_generateGUID', () => '00000000-0000-4000-8000-000000000001');
+  const original = document.documentElement;
+  t.after(() => { document.documentElement = original; });
+  const graph = roundTripFamily();
+  const base = graph.DG.GG;
+  const proband = base.properties[people(base).get('P')];
+  proband.fName = 'Consultand';
+  proband.comments = 'Positive test';
+  proband.disorderDetails[MONDO].note = 'Left';
+  Object.assign(proband.geneticTests[0], {
+    gene: 'GBA1', transcript: 'NM_000157.4', variant: 'c.[1448T>C;1483G>C;1497G>C]', protein: 'RecNciI', method: 'Gene panel'
+  });
+  const snapshot = lang => {
+    document.documentElement = { getAttribute: () => lang };
+    const xml = withResolvedHpo(() => exportDGToXML(graph));
+    const loaded = importXMLToDG(xml).DG.GG;
+    const person = loaded.properties[people(loaded).get('P')];
+    assert.equal(person.fName, 'Consultand');
+    assert.equal(person.disorderDetails[MONDO].note, 'Left');
+    assert.equal(person.geneticTests[0].variant, proband.geneticTests[0].variant);
+    assert.equal(person.geneticTests[0].protein, 'RecNciI');
+    assert.equal(person.geneticTests[0].method, 'Gene panel');
+    return { xml, json: graph.toJSON() };
+  };
+  assert.deepEqual(snapshot('en'), snapshot('pt-BR'));
+});

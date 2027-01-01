@@ -64,6 +64,7 @@ export function showPhenotypeChecklist(ed, personId) {
   if (currentDialog) return;
   var data = records(ed);
   var content = element('div', 'opx-hpo-checklist');
+  content.setAttribute('data-no-translate', '1');
   var intro = element('p', 'opx-hpo-checklist-note', translate('Review findings for a diagnosis without assigning it to this person. The list does not confirm or rule out a diagnosis.'));
   content.appendChild(intro);
   var controls = element('div', 'opx-hpo-checklist-controls');

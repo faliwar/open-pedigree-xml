@@ -115,3 +115,19 @@ test('an unscoped targeted negative never becomes a whole-gene screen through ca
     assert.equal(molecularEvidence([{...test,variant:A.variant}], scope, model).used, true);
   }
 });
+
+test('English and Portuguese produce identical molecular evidence and posterior probabilities', t => {
+  const previous = document.documentElement;
+  t.after(() => { document.documentElement = previous; });
+  function evaluate(lang) {
+    document.documentElement = { getAttribute: () => lang };
+    const allele = rec('GBA1', 'c.[1448T>C;1483G>C;1497G>C]', 'P', { protein: 'RecNciI' });
+    const other = rec('GBA1', 'c.1226A>G');
+    const { d, run } = dialog(sibPed, 3, { 3: [allele, other], 4: [negative(allele)] },
+      { mode: 'AR', genotype: 'biallelic', model: { usePhenotypes: true, unrecordedUnaffected: true } });
+    const result = run();
+    close(assert, carrier(result, 4), 0.5);
+    return { probs: result.probs, logLikelihood: result.logEvidenceLikelihood, counts: d._evidenceCounts };
+  }
+  assert.deepEqual(evaluate('en'), evaluate('pt-BR'));
+});

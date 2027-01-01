@@ -9,8 +9,8 @@ import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { sector, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { formatPersonTestEntriesForChart, compactAge } from 'pedigree/model/clinicalData';
-import { getLanguage, translate } from 'pedigree/i18n';
+import { formatPersonTestEntriesForChart, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
+import { getLanguage, translate, translateChoice } from 'pedigree/i18n';
 
 function cancelLabelYAnim(label) {
   if (label && label._shiftAnimId && typeof cancelAnimationFrame === 'function') {
@@ -972,9 +972,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       var disorder = legend && legend.getDisorder(dId);
       var name = (disorder && disorder.getName && disorder.getName() !== 'loading...') ? disorder.getName() : Disorder.desanitizeID(dId);
       if (legend && legend.getDisplayName) name = legend.getDisplayName(dId);
-      if (name === 'affected') {
-        name = 'Affected';
-      }
+      else if (dId === 'affected') name = translate('Affected');
       if (name && seenDisorders.indexOf(dId) === -1) {
         seenDisorders.push(dId);
         items.push({ id: dId, name: name });
@@ -1103,7 +1101,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       this.drawLabels();
       return;
     }
-    var text = this._wrapText(translate('Ancestry:') + ' ' + list.map(function (a) { return translate(a); }).join(', '), 24);
+    var text = this._wrapText(translate('Ancestry:') + ' ' + list.map(function (a) { return translateChoice(a, ANCESTRY_OPTIONS); }).join(', '), 24);
     this._ancestryLabel = editor.getPaper().text(this.getX(), this.getY(), text)
       .attr(PedigreeEditorParameters.attributes.commentLabel || PedigreeEditorParameters.attributes.label);
     this._ancestryLabel.alignTop = true;

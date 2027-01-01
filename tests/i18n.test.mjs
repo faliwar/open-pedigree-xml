@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { translate } from '../src/script/i18n.js';
+import catalogue from '../src/script/locales/pt-BR.json' with { type: 'json' };
+import { toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
 
 test('Portuguese lookup messages remain unchanged when the DOM observer translates them again', () => {
   globalThis.document = { documentElement: { getAttribute: () => 'pt-BR' } };
@@ -28,4 +29,30 @@ test('Portuguese lookup messages remain unchanged when the DOM observer translat
   } finally {
     delete globalThis.document;
   }
+});
+
+test('translations are stable after a second pass and English preserves every key', t => {
+  let lang = 'en';
+  const original = globalThis.document;
+  t.after(() => { globalThis.document = original; });
+  globalThis.document = { documentElement: { getAttribute: () => lang } };
+  for (const [key, value] of Object.entries(catalogue)) {
+    assert.equal(typeof value, 'string', key);
+    assert.ok(value.trim(), key);
+    assert.equal(translate(key), key);
+    assert.equal(toPortuguese(key), value);
+  }
+
+  lang = 'pt-BR';
+  for (const [key, value] of Object.entries(catalogue)) {
+    assert.equal(translate(key), value, key);
+    assert.equal(translate(value), value, key);
+  }
+  for (const literal of ['constructor', 'toString', '__proto__', 'RecNciI', 'HP:0001250']) {
+    assert.equal(translate(literal), literal);
+    assert.equal(toPortuguese(literal), literal);
+  }
+  assert.equal(translateChoice('Left', ['Left', 'Right']), 'Esquerda');
+  assert.equal(translateChoice('Left', ['Positive test', 'Negative test']), 'Left');
+  assert.equal(translateChoice('Consultand'), 'Consultand');
 });

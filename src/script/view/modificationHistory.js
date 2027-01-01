@@ -1,5 +1,6 @@
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { getLanguage, translate } from 'pedigree/i18n';
+import { ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
+import { getLanguage, translate, translateChoice } from 'pedigree/i18n';
 
 var TEMPLATES = {
   en: {
@@ -158,7 +159,7 @@ var ModificationHistory = Class.create({
     return '#' + id;
   },
 
-  _formatValue: function(value) {
+  _formatValue: function(value, setter) {
     var t = this._t.bind(this);
     if (value === true) return t('yes');
     if (value === false) return t('no');
@@ -167,8 +168,8 @@ var ModificationHistory = Class.create({
     if (Array.isArray(value)) {
       if (!value.length) return t('cleared');
       return value.map(function(v) {
-        // plain values (e.g. ancestry groups) are stored in English: show them translated
-        return (v && typeof v === 'object') ? (v.name || v.gene || v.id || '') : translate(String(v));
+        if (v && typeof v === 'object') return v.name || v.gene || v.id || '';
+        return setter === 'setAncestry' ? translateChoice(String(v), ANCESTRY_OPTIONS) : String(v);
       }).filter(Boolean).join(', ');
     }
     if (typeof value === 'object') return '';
@@ -193,7 +194,7 @@ var ModificationHistory = Class.create({
         var parts = Object.keys(memo.properties || {}).map(function(fn) {
           var field = FIELDS[fn] ? FIELDS[fn][langIdx] : fn.replace(/^set/, '');
           var text = _this._t('set', { f: field, p: p });
-          var value = HIDE_VALUE[fn] ? '' : _this._formatValue(memo.properties[fn]);
+          var value = HIDE_VALUE[fn] ? '' : _this._formatValue(memo.properties[fn], fn);
           return value ? text + ': ' + value : text;
         });
         return parts.join('; ') || this._t('modify', { p: p });
@@ -321,7 +322,7 @@ var ModificationHistory = Class.create({
     authorRow.insert(authorInput);
     content.insert(authorRow);
 
-    this._list = new Element('ol', { 'class': 'history-list' });
+    this._list = new Element('ol', { 'class': 'history-list', 'data-no-translate': '1' });
     content.insert(this._list);
     this._renderList();
 

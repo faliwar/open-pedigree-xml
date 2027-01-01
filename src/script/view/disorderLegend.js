@@ -693,6 +693,7 @@ var DisorgerLegend = Class.create(Legend, {
 
   /** Display text only. getDisorder() still supplies the original clinical concept. */
   getDisplayName: function (disorderID) {
+    if (disorderID === 'affected') return translate('Affected');
     var info = editor.getPedigreeInfo && editor.getPedigreeInfo();
     var label = info && info.getConditionLabel && info.getConditionLabel(disorderID);
     if (label) return label;

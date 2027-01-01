@@ -738,7 +738,7 @@ var PedigreeOverlay = Class.create({
     legend.insert(new Element('span', { 'class': 'cascade-chart-legend-swatch focus-chart-legend-swatch' }).setStyle({ borderColor: '#0D9488' }));
     legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(translate('Focus:')));
 
-    var select = new Element('select', { 'class': 'focus-person-select', 'aria-label': translate('Focused person') });
+    var select = new Element('select', { 'class': 'focus-person-select', 'data-no-translate': '1', 'aria-label': translate('Focused person') });
     personIds.forEach(function(pid) {
       var props = graph.getProperties(pid) || {};
       var fullName = [props.fName || '', props.lName || ''].join(' ').trim();

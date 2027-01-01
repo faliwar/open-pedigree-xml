@@ -245,7 +245,7 @@ var SearchPanel = Class.create({
 
   _build: function() {
     var _this = this;
-    var panel = new Element('section', { 'class': 'search-panel', 'role': 'dialog', 'aria-label': translate('Find people') });
+    var panel = new Element('section', { 'class': 'search-panel', 'data-no-translate': '1', 'role': 'dialog', 'aria-label': translate('Find people') });
     panel.hide();
 
     var header = new Element('div', { 'class': 'search-panel-header' });

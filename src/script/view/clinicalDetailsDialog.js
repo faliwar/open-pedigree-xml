@@ -1,5 +1,5 @@
 import Disorder from 'pedigree/disorder';
-import { translate, getLanguage } from 'pedigree/i18n';
+import { translate, translateChoice, getLanguage } from 'pedigree/i18n';
 import { attachGeneSearch } from 'pedigree/view/geneSearch';
 import {
   CLASSIFICATIONS, ZYGOSITIES,
@@ -44,7 +44,7 @@ var ClinicalDetailsDialog = Class.create({
     this._details = node.getDisorderDetails();
     this._disorders = (node.getDisorders() || []).filter(function(d) { return d !== 'affected'; });
 
-    var content = new Element('div', { 'class': 'clinical-dialog-content' });
+    var content = new Element('div', { 'class': 'clinical-dialog-content', 'data-no-translate': '1' });
     var who = node.getName ? node.getName() : '';
     if (who) {
       content.insert(new Element('p', { 'class': 'clinical-who' }).update(who.escapeHTML()));
@@ -445,10 +445,11 @@ var ClinicalDetailsDialog = Class.create({
         var sel = new Element('select', { 'class': 'clinical-input' });
         var opts = options.slice(0);
         if (test[key] && !opts.some(function(o) { return o.code === test[key]; })) {
-          opts.unshift({ code: test[key], label: test[key] });
+          opts.unshift({ code: test[key], label: test[key], custom: true });
         }
         opts.forEach(function(o) {
-          var opt = new Element('option', { 'value': o.code }).update(o.label === '—' ? '—' : translate(o.label));
+          var opt = new Element('option', { 'value': o.code });
+          opt.textContent = o.custom ? o.label : translate(o.label);
           if ((test[key] || '') === o.code) opt.selected = true;
           sel.insert(opt);
         });
@@ -460,7 +461,10 @@ var ClinicalDetailsDialog = Class.create({
         return sel;
       };
 
-      // Datalists for presets
+      // A datalist commits its value to the record. Only the label is localized.
+      var suggestion = function(value) {
+        return new Element('option', { 'value': value, 'label': translate(value) });
+      };
       if (tt === 'cytogenetics') {
         var iscnList = new Element('datalist', { 'id': 'clinical-iscn-' + seqId });
         ['46,XX', '46,XY', '45,X', '47,XX,+21', '47,XY,+21', '47,XXY',
@@ -473,13 +477,13 @@ var ClinicalDetailsDialog = Class.create({
           resList.insert(new Element('option', { 'value': b }));
         });
         var stateList = new Element('datalist', { 'id': 'clinical-cyto-state-' + seqId });
-        CYTOGENETICS_STATE_SUGGESTIONS.forEach(function(c) { stateList.insert(new Element('option', { 'value': translate(c) })); });
+        CYTOGENETICS_STATE_SUGGESTIONS.forEach(function(c) { stateList.insert(suggestion(c)); });
         row.insert(iscnList).insert(resList).insert(stateList);
       }
       var hetList = new Element('datalist', { 'id': 'clinical-het-' + seqId });
-      HETEROPLASMY_SUGGESTIONS.forEach(function(h) { hetList.insert(new Element('option', { 'value': translate(h) })); });
+      HETEROPLASMY_SUGGESTIONS.forEach(function(h) { hetList.insert(suggestion(h)); });
       var methodList = new Element('datalist', { 'id': 'clinical-method-' + seqId });
-      METHOD_SUGGESTIONS.forEach(function(m) { methodList.insert(new Element('option', { 'value': translate(m) })); });
+      METHOD_SUGGESTIONS.forEach(function(m) { methodList.insert(suggestion(m)); });
       row.insert(hetList).insert(methodList);
 
       // 1. Test type selector (3 options: Molecular/Sequencing, Targeted, Cytogenetics/Microarray)
@@ -757,7 +761,8 @@ var ClinicalDetailsDialog = Class.create({
         var opts = options.slice(0);
         if (f.value && opts.indexOf(f.value) === -1) opts.push(f.value);
         opts.forEach(function(o) {
-          var opt = new Element('option', { 'value': o }).update(o ? translate(o).escapeHTML() : '—');
+          var opt = new Element('option', { 'value': o });
+          opt.textContent = o ? translateChoice(o, options) : '—';
           if (o === f.value) opt.selected = true;
           el.insert(opt);
         });
@@ -766,8 +771,12 @@ var ClinicalDetailsDialog = Class.create({
         el = new Element('input', { 'type': 'text', 'class': 'clinical-input', 'value': f.value });
         el.observe('input', function() { f.value = el.value; });
       }
-      var label = fname === 'Breast' ? translate('Breast (laterality)') :
-        (fname === CONTRALATERAL_FIELD ? translate('Age at contralateral diagnosis') : translate(fname));
+      var label = fname;
+      if (!removable) {
+        if (fname === 'Breast') label = translate('Breast (laterality)');
+        else if (fname === CONTRALATERAL_FIELD) label = translate('Age at contralateral diagnosis');
+        else label = translate(fname);
+      }
       var wrap = new Element('label', { 'class': 'clinical-field clinical-w-field' })
         .insert(new Element('span', { 'class': 'clinical-label' }).update(label.escapeHTML()))
         .insert(el);

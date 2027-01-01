@@ -1098,7 +1098,7 @@ var CascadeTestingDialog = Class.create({
     }
     this._computeRows();
 
-    var content = new Element('div', { 'class': 'cascade-dialog-content' });
+    var content = new Element('div', { 'class': 'cascade-dialog-content', 'data-no-translate': '1' });
 
     // Explanations live behind (?) buttons; one bubble is shared by all of them
     var bubble = new Element('div', { 'class': 'cascade-help-bubble', 'role': 'tooltip' });

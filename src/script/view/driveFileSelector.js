@@ -1043,7 +1043,7 @@ var DriveFileSelector = Class.create({
     var row = new Element('tr', { 'class': 'drive-file-row' });
 
     // File name
-    var nameCell = new Element('td', { 'class': 'drive-file-name' });
+    var nameCell = new Element('td', { 'class': 'drive-file-name', 'data-no-translate': '1' });
     nameCell.insert(new Element('span', { 'class': 'fa fa-file-code drive-file-icon' }));
     nameCell.appendChild(document.createTextNode(' ' + file.name));
     row.insert(nameCell);

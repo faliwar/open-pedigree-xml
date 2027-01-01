@@ -45,3 +45,6 @@ jobs:
         run: |
           npm run build
           node --check pedigree.min.js
+      - name: Check English and Portuguese in Chrome
+        if: runner.os == 'Linux'
+        run: npm run test:i18n

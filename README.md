@@ -84,6 +84,24 @@ npm run build
 
 `npm ci` replaces existing dependencies with the versions in `package-lock.json`, including Webpack 5. Run it again when the lockfile changes or the build reports a different Webpack version. The build updates `pedigree.min.js`, its license file, the asset files, and `version.json` in the repository root.
 
+### Interface translations and clinical data
+
+The page's `<html lang="en">` or `<html lang="pt-BR">` selects the interface language.
+Webpack bundles [the Portuguese dictionary](src/script/locales/pt-BR.json) for
+offline use and Apps Script. Keep English keys, punctuation and spaces intact.
+The legacy fragment matcher processes keys in file order.
+
+Use `translate()` for interface labels. Use `translateChoice(value, choices)` to
+display a translated preset while preserving free text. Keep identifiers, option
+values, gene symbols, variant notation and patient data unchanged. For components
+that mix data and labels, translate their labels explicitly and set
+`data-no-translate="1"` on the container to exclude it from the legacy DOM observer.
+
+Run `npm test` for dictionary, export and risk checks. After `npm run build`,
+run `npm run test:i18n` to compare the two interfaces in headless Chrome.
+Set `CHROME_BIN` to the executable path to use a local Chromium installation.
+The browser tests use synthetic records and block external requests.
+
 ### Returning to a host application
 
 The **Close** action appears on desktop and mobile only when the host passes a trusted HTTP(S) or relative `returnUrl` to `PedigreeEditor`. OPX ignores `returnUrl` in the page's query string.

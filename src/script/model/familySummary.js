@@ -1,8 +1,8 @@
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { findBloodRelatives, relationshipName, isRealPerson, getBiologicalParents, inbreedingOf, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
-import { classificationInfo, compactAge, normalizeAncestry, isMitochondrialTest } from 'pedigree/model/clinicalData';
+import { classificationInfo, compactAge, normalizeAncestry, ANCESTRY_OPTIONS, isMitochondrialTest } from 'pedigree/model/clinicalData';
 import getAge from 'pedigree/view/ageCalc';
-import { toPortuguese } from 'pedigree/i18n';
+import { toPortuguese, translateChoice } from 'pedigree/i18n';
 
 /**
  * Family history as a list for the medical record, one line per relative (or per group of
@@ -260,7 +260,7 @@ var personLine = function(label, node, w, options, emptyText, skipAncestry) {
   // ancestry of this person (the parents' goes in the first line instead)
   if (!skipAncestry) {
     var anc = normalizeAncestry(node.getAncestry ? node.getAncestry() : []);
-    if (anc.length) parts.push(anc.map(function(a) { return w === W['pt-BR'] ? toPortuguese(a) : a; }).join(', '));
+    if (anc.length) parts.push(anc.map(function(a) { return w === W['pt-BR'] ? translateChoice(a, ANCESTRY_OPTIONS, toPortuguese) : a; }).join(', '));
   }
   var age = ageOf(node, w).text;
   if (age) parts.push(age);
@@ -373,7 +373,7 @@ var buildFamilySummary = function(options) {
     [[father, w.fatherLc], [mother, w.motherLc]].forEach(function(pair) {
       var node = pair[0] !== undefined ? editor.getNode(pair[0]) : null;
       var list = normalizeAncestry(node && node.getAncestry ? node.getAncestry() : []);
-      if (list.length) anc.push(pair[1] + ' ' + list.map(function(a) { return lang === 'pt-BR' ? toPortuguese(a) : a; }).join(', '));
+      if (list.length) anc.push(pair[1] + ' ' + list.map(function(a) { return lang === 'pt-BR' ? translateChoice(a, ANCESTRY_OPTIONS, toPortuguese) : a; }).join(', '));
     });
     if (anc.length) first += (first ? ' ' : '') + w.ancestry + ': ' + anc.join('; ') + '.';
     if (first) lines.push(first);

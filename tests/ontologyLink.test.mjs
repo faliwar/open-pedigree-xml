@@ -16,6 +16,7 @@ test('coded phenotypes get a safe, localized link to their canonical HPO entry',
     for (const id of ['HP:0001250', 'HP_C_0001250', 'hp__0001250']) {
       const link = createHpoLink(id, 'Convulsão');
       assert.equal(link.tag, 'a');
+      assert.equal(link.attrs['data-no-translate'], '1');
       assert.equal(link.href, 'https://monarchinitiative.org/HP%3A0001250');
       assert.equal(link.target, '_blank');
       assert.equal(link.rel, 'noopener noreferrer');
@@ -36,11 +37,12 @@ test('a MONDO link keeps the display name and uses only a canonical ontology ID 
   const original = globalThis.document;
   globalThis.document = {
     documentElement: { getAttribute: () => 'en' },
-    createElement: tag => ({ tag })
+    createElement: tag => ({ tag, setAttribute(k, v) { this[k] = v; } })
   };
   try {
     const link = createMondoLink('MONDO__0005277', 'Enxaqueca');
     assert.equal(link.textContent, 'Enxaqueca');
+    assert.equal(link['data-no-translate'], '1');
     assert.equal(link.href, 'https://monarchinitiative.org/MONDO%3A0005277');
     assert.equal(link.target, '_blank');
     assert.equal(link.rel, 'noopener noreferrer');

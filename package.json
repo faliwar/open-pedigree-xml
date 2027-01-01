@@ -10,6 +10,7 @@
   "scripts": {
     "start": "webpack serve --mode=development --open",
     "test": "node --experimental-strip-types --import ./tests/setup.mjs --test \"tests/*.test.mjs\"",
+    "test:i18n": "node --test tests/browser/i18n.test.mjs",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.cjs",
     "version": "npm run build && git add pedigree.min.js pedigree.min.js.LICENSE.txt version.json src/script/llmInstructionsContent.js assets",
@@ -25,6 +26,7 @@
     "@fortawesome/fontawesome-free": "^5.15.4",
     "babel-loader": "^10.0.0",
     "css-loader": "^7.1.5",
+    "playwright-core": "1.62.1",
     "raphael": "^2.3.0",
     "sass": "^1.50.0",
     "sass-loader": "^16.0.0",

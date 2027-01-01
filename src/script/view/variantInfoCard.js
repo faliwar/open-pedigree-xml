@@ -164,7 +164,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
   }
 
   var card = new Element('div', {
-    'class': 'variant-info-card',
+    'class': 'variant-info-card', 'data-no-translate': '1',
     'role': 'dialog',
     'aria-label': titleMain
   });
