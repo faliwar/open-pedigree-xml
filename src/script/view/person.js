@@ -8,7 +8,7 @@ import HPOTerm from 'pedigree/hpoTerm';
 import { hpoId } from 'pedigree/model/conditionIds';
 import Disorder from 'pedigree/disorder';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 import { clone, normalizeTests, normalizeDetails, testResult, normalizeAncestry, hasAshkenaziAncestry } from 'pedigree/model/clinicalData';
 
 /**
@@ -1386,7 +1386,7 @@ var Person = Class.create(AbstractPerson, {
       var props = graph.getProperties(sib) || {};
       var name = [props.fName, props.lName].filter(function (s) { return s; }).join(' ');
       var std = numbering.byId[sib] ? numbering.byId[sib].label : '';
-      var kin = translate(props.gender === 'F' ? 'Sister' : props.gender === 'M' ? 'Brother' : 'Sibling');
+      var kin = props.gender === 'F' ? ui('person.sister') : props.gender === 'M' ? ui('person.brother') : ui('person.sibling');
       var label = std ? std + ' · ' + (name || kin.toLowerCase()) : (name || kin);
       result.options.push({ id: String(sib), label: label });
     });

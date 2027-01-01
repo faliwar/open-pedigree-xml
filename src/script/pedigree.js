@@ -1,6 +1,6 @@
 import LabelOptionsSelector from 'pedigree/view/labelOptionsSelector';
 import Controller from 'pedigree/controller';
-import { translate } from 'pedigree/i18n';
+import { t as ui, translate } from 'pedigree/i18n';
 import SaveLoadEngine from 'pedigree/saveLoadEngine';
 import View from 'pedigree/view';
 import DynamicPositionedGraph from 'pedigree/model/dynamicGraph';
@@ -942,76 +942,76 @@ var PedigreeEditor = Class.create({
       },
       {
         'name': 'gender',
-        'label': 'Sex',
+        'label': ui('person.sex'),
         'type': 'radio',
         'tab': 'Personal',
         'columns': 3,
         'values': [
-          { 'actual': 'M', 'displayed': 'Male' },
-          { 'actual': 'F', 'displayed': 'Female' },
-          { 'actual': 'U', 'displayed': 'Unknown' }
+          { 'actual': 'M', 'displayed': ui('person.male') },
+          { 'actual': 'F', 'displayed': ui('person.female') },
+          { 'actual': 'U', 'displayed': ui('person.unknown') }
         ],
         'default': 'U',
         'function': 'setGender'
       },
       {
         'name': 'sex_at_birth',
-        'label': 'Sex assigned at birth',
+        'label': ui('person.sexAtBirth'),
         'type': 'select',
         'tab': 'Personal',
         'values': [
-          { 'actual': '', 'displayed': 'Not stated' },
-          { 'actual': 'AMAB', 'displayed': 'AMAB (assigned male)' },
-          { 'actual': 'AFAB', 'displayed': 'AFAB (assigned female)' },
-          { 'actual': 'UAAB', 'displayed': 'UAAB (unassigned)' }
+          { 'actual': '', 'displayed': ui('person.notStated') },
+          { 'actual': 'AMAB', 'displayed': ui('person.assignedMale') },
+          { 'actual': 'AFAB', 'displayed': ui('person.assignedFemale') },
+          { 'actual': 'UAAB', 'displayed': ui('person.unassigned') }
         ],
         'default': '',
         'function': 'setSexAtBirth'
       },
       {
         'name': 'name',
-        'label': 'Name',
+        'label': ui('person.name'),
         'type': 'text',
         'tab': 'Personal',
         'function': 'setName'
       },
       {
         'name': 'external_id',
-        'label': 'Identifier',
+        'label': ui('person.identifier'),
         'type': 'text',
         'tab': 'Personal',
         'function': 'setExternalID'
       },
       {
         'name': 'carrier',
-        'label': 'Carrier status',
+        'label': ui('person.carrierStatus'),
         'type': 'radio',
         'tab': 'Clinical',
         'values': [
-          { 'actual': '', 'displayed': 'Not affected' },
-          { 'actual': 'carrier', 'displayed': 'Carrier' },
-          { 'actual': 'affected', 'displayed': 'Affected' },
-          { 'actual': 'presymptomatic', 'displayed': 'Pre-symptomatic' }
+          { 'actual': '', 'displayed': ui('person.unaffected') },
+          { 'actual': 'carrier', 'displayed': ui('person.carrier') },
+          { 'actual': 'affected', 'displayed': ui('person.affected') },
+          { 'actual': 'presymptomatic', 'displayed': ui('person.presymptomatic') }
         ],
         'default': '',
         'function': 'setCarrierStatus'
       },
       {
         'name': 'evaluated',
-        'label': 'Documented evaluation',
+        'label': ui('person.evaluation'),
         'type': 'select',
         'values': [
-          { 'actual': '', 'displayed': 'None' },
-          { 'actual': '*', 'displayed': 'Documented (*)' },
-          { 'actual': '+', 'displayed': 'Positive +' },
-          { 'actual': '-', 'displayed': 'Negative -' }
+          { 'actual': '', 'displayed': ui('common.none') },
+          { 'actual': '*', 'displayed': ui('person.documented') },
+          { 'actual': '+', 'displayed': ui('person.positive') },
+          { 'actual': '-', 'displayed': ui('person.negative') }
         ],
         'tab': 'Clinical',
         'function': 'setEvaluated'
       },
       {
         'name': 'disorders',
-        'label': 'Disorders',
+        'label': ui('person.disorders'),
         'type': 'disease-picker',
         'tab': 'Clinical',
         'function': 'setDisorders'
@@ -1021,7 +1021,7 @@ var PedigreeEditor = Class.create({
       // saved, coloured and shown there, and can be converted into test results.
       {
         'name': 'hpo_positive',
-        'label': 'Phenotypic features',
+        'label': ui('person.phenotypes'),
         'type': 'hpo-picker',
         'tab': 'Clinical',
         'function': 'setHPO'
@@ -1029,22 +1029,22 @@ var PedigreeEditor = Class.create({
       {
         // phenotypes looked for and not found ("no seizures"), as HPO terms or free text
         'name': 'hpo_negative',
-        'label': 'Phenotypes absent (ruled out)',
+        'label': ui('person.absentPhenotypes'),
         'type': 'hpo-picker',
-        'placeholder': 'Add an absent phenotype…',
+        'placeholder': ui('person.addAbsent'),
         'tab': 'Clinical',
         'function': 'setHPOAbsent'
       },
       {
         'name': 'clinical_details',
-        'label': 'Genetic tests and diagnosis details',
+        'label': ui('clinical.title'),
         'type': 'clinical-summary',
         'tab': 'Clinical',
         'function': 'setGeneticTests'
       },
       {
         'name': 'date_of_birth',
-        'label': 'Date of birth',
+        'label': ui('person.birthDate'),
         'type': 'date-picker',
         'tab': 'Personal',
         'format': 'dd/MM/yyyy',
@@ -1052,7 +1052,7 @@ var PedigreeEditor = Class.create({
       },
       {
         'name': 'date_of_death',
-        'label': 'Date of death',
+        'label': ui('person.deathDate'),
         'type': 'date-picker',
         'tab': 'Personal',
         'format': 'dd/MM/yyyy',
@@ -1060,50 +1060,50 @@ var PedigreeEditor = Class.create({
       },
       {
         'name': 'age_input',
-        'label': 'Age',
+        'label': ui('person.age'),
         'type': 'text',
         'tab': 'Personal',
-        'tip': 'e.g. 44, 4 mo, 3 wk',
+        'tip': ui('person.ageExample'),
         'function': 'setAgeInput'
       },
       {
         'name': 'age_at_death',
-        'label': 'Age at death',
+        'label': ui('person.ageAtDeath'),
         'type': 'text',
         'tab': 'Personal',
-        'tip': 'e.g. 72',
+        'tip': ui('person.deathAgeExample'),
         'function': 'setAgeAtDeath'
       },
       {
         'name': 'state',
-        'label': 'Individual is',
+        'label': ui('person.lifeStatus'),
         'type': 'radio',
         'tab': 'Personal',
         'columns': 3,
         'values': [
-          { 'actual': 'alive', 'displayed': 'Alive' },
-          { 'actual': 'stillborn', 'displayed': 'Stillborn' },
-          { 'actual': 'deceased', 'displayed': 'Deceased' },
-          { 'actual': 'miscarriage', 'displayed': 'Miscarriage' },
-          { 'actual': 'unborn', 'displayed': 'Unborn' },
-          { 'actual': 'aborted', 'displayed': 'Aborted' }
+          { 'actual': 'alive', 'displayed': ui('person.alive') },
+          { 'actual': 'stillborn', 'displayed': ui('person.stillborn') },
+          { 'actual': 'deceased', 'displayed': ui('person.deceased') },
+          { 'actual': 'miscarriage', 'displayed': ui('person.miscarriage') },
+          { 'actual': 'unborn', 'displayed': ui('person.unborn') },
+          { 'actual': 'aborted', 'displayed': ui('person.aborted') }
         ],
         'default': 'alive',
         'function': 'setLifeStatus'
       },
       {
         'name': 'gestation_age',
-        'label': 'Gestation age',
+        'label': ui('person.gestationAge'),
         'type': 'select',
         'tab': 'Personal',
-        'range': { 'start': 0, 'end': 50, 'item': ['week', 'weeks'] },
+        'range': { 'start': 0, 'end': 50, 'format': count => ui('person.weeks', { count }) },
         'nullValue': true,
         'function': 'setGestationAge'
       },
       {
-        'label': 'Heredity options',
+        'label': ui('person.reproduction'),
         'name': 'childlessSelect',
-        'values': [{ 'actual': 'none', displayed: 'None' }, { 'actual': 'childless', displayed: 'Childless' }, { 'actual': 'infertile', displayed: 'Infertile' }],
+        'values': [{ 'actual': 'none', displayed: ui('common.none') }, { 'actual': 'childless', displayed: ui('person.childless') }, { 'actual': 'infertile', displayed: ui('person.infertile') }],
         'default': 'none',
         'type': 'select',
         'tab': 'Personal',
@@ -1111,104 +1111,104 @@ var PedigreeEditor = Class.create({
       },
       {
         'name': 'adoption',
-        'label': 'Adoption',
+        'label': ui('person.adoption'),
         'type': 'select',
         'tab': 'Personal',
         'values': [
-          { 'actual': '', 'displayed': 'Not adopted' },
-          { 'actual': 'in', 'displayed': 'Adopted in' },
-          { 'actual': 'out', 'displayed': 'Placed for adoption' }
+          { 'actual': '', 'displayed': ui('person.notAdopted') },
+          { 'actual': 'in', 'displayed': ui('person.adoptedIn') },
+          { 'actual': 'out', 'displayed': ui('person.adoptedOut') }
         ],
         'default': '',
         'function': 'setAdoptionStatus'
       },
       {
         'name': 'childless_reason',
-        'label': 'Reason, if known',
+        'label': ui('person.reason'),
         'type': 'text',
         'tab': 'Personal',
-        'tip': 'e.g. vasectomy, azoospermia',
+        'tip': ui('person.reasonExample'),
         'function': 'setChildlessReason'
       },
       {
         'name': 'ancestry',
-        'label': 'Ancestry',
+        'label': ui('person.ancestry'),
         'type': 'ancestry-picker',
         'tab': 'Personal',
         'function': 'setAncestry'
       },
       {
         'name': 'art_role',
-        'label': 'Assisted reproduction',
+        'label': ui('person.assistedReproduction'),
         'type': 'select',
         'tab': 'Personal',
         'values': [
-          { 'actual': '', 'displayed': 'None' },
-          { 'actual': 'donor', 'displayed': 'Gamete donor (D)' },
-          { 'actual': 'surrogate', 'displayed': 'Surrogate (S)' }
+          { 'actual': '', 'displayed': ui('common.none') },
+          { 'actual': 'donor', 'displayed': ui('person.donor') },
+          { 'actual': 'surrogate', 'displayed': ui('person.surrogate') }
         ],
         'default': '',
         'function': 'setArtRole'
       },
       {
         'name': 'monozygotic',
-        'label': 'Monozygotic twin',
+        'label': ui('person.identicalTwin'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'setMonozygotic'
       },
       {
         'name': 'zygosity_unknown',
-        'label': 'Twin zygosity unknown (?)',
+        'label': ui('person.unknownZygosity'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'setZygosityUnknown'
       },
       {
         'name': 'nocontact',
-        'label': 'Not in contact with proband',
+        'label': ui('person.lostContact'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'setLostContact'
       },
       {
         'name': 'history_unknown',
-        'label': 'Family history not available (?)',
+        'label': ui('person.unknownHistory'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'setHistoryUnknown'
       },
       {
         'name': 'collapsed',
-        'label': 'Hide this person\'s branch on the chart',
+        'label': ui('person.collapse'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'setCollapsed'
       },
       {
         'name': 'proband',
-        'label': 'Proband (P)',
+        'label': ui('person.proband'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'setProband'
       },
       {
         'name': 'consultand',
-        'label': 'Consultand (seeking counselling)',
+        'label': ui('person.consultand'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'setConsultand'
       },
       {
         'name': 'placeholder',
-        'label': 'Placeholder node',
+        'label': ui('person.placeholder'),
         'type': 'checkbox',
         'tab': 'Personal',
         'function': 'makePlaceholder'
       },
       {
         'name': 'comments',
-        'label': 'Comments',
+        'label': ui('person.comments'),
         'type': 'textarea',
         'tab': 'Clinical',
         'rows': 2,
@@ -1244,20 +1244,20 @@ var PedigreeEditor = Class.create({
       },
       {
         'name': 'gender',
-        'label': 'Gender',
+        'label': ui('person.gender'),
         'type': 'radio',
         'columns': 3,
         'values': [
-          { 'actual': 'M', 'displayed': 'Male' },
-          { 'actual': 'F', 'displayed': 'Female' },
-          { 'actual': 'U', 'displayed': 'Unknown' }
+          { 'actual': 'M', 'displayed': ui('person.male') },
+          { 'actual': 'F', 'displayed': ui('person.female') },
+          { 'actual': 'U', 'displayed': ui('person.unknown') }
         ],
         'default': 'U',
         'function': 'setGender'
       },
       {
         'name': 'numInGroup',
-        'label': 'Number of persons in this group',
+        'label': ui('group.size'),
         'type': 'select',
         'values': [{ 'actual': 1, displayed: 'N' }, { 'actual': 2, displayed: '2' }, { 'actual': 3, displayed: '3' },
         { 'actual': 4, displayed: '4' }, { 'actual': 5, displayed: '5' }, { 'actual': 6, displayed: '6' },
@@ -1266,51 +1266,51 @@ var PedigreeEditor = Class.create({
       },
       {
         'name': 'external_ids',
-        'label': 'Identifier(s)',
+        'label': ui('group.identifiers'),
         'type': 'text',
         'function': 'setExternalID'
       },
       {
         'name': 'disorders',
-        'label': 'Known disorders<br>(common to all individuals in the group)',
+        'label': ui('group.disorders') + '<br>' + ui('group.shared'),
         'type': 'disease-picker',
         'function': 'setDisorders'
       },
       {
         'name': 'comments',
-        'label': 'Comments',
+        'label': ui('person.comments'),
         'type': 'textarea',
         'rows': 2,
         'function': 'setComments'
       },
       {
         'name': 'state',
-        'label': 'All individuals in the group are',
+        'label': ui('group.lifeStatus'),
         'type': 'radio',
         'values': [
-          { 'actual': 'alive', 'displayed': 'Alive' },
-          { 'actual': 'aborted', 'displayed': 'Aborted' },
-          { 'actual': 'deceased', 'displayed': 'Deceased' },
-          { 'actual': 'miscarriage', 'displayed': 'Miscarriage' }
+          { 'actual': 'alive', 'displayed': ui('person.alive') },
+          { 'actual': 'aborted', 'displayed': ui('person.aborted') },
+          { 'actual': 'deceased', 'displayed': ui('person.deceased') },
+          { 'actual': 'miscarriage', 'displayed': ui('person.miscarriage') }
         ],
         'default': 'alive',
         'function': 'setLifeStatus'
       },
       {
         'name': 'evaluatedGrp',
-        'label': 'Documented evaluation',
+        'label': ui('person.evaluation'),
         'type': 'select',
         'values': [
-          { 'actual': '', 'displayed': 'None' },
-          { 'actual': '*', 'displayed': 'Documented (*)' },
-          { 'actual': '+', 'displayed': 'Positive +' },
-          { 'actual': '-', 'displayed': 'Negative -' }
+          { 'actual': '', 'displayed': ui('common.none') },
+          { 'actual': '*', 'displayed': ui('person.documented') },
+          { 'actual': '+', 'displayed': ui('person.positive') },
+          { 'actual': '-', 'displayed': ui('person.negative') }
         ],
         'function': 'setEvaluated'
       },
       {
         'name': 'adopted',
-        'label': 'Adopted',
+        'label': ui('person.adopted'),
         'type': 'checkbox',
         'function': 'setAdopted'
       }
@@ -1338,47 +1338,47 @@ var PedigreeEditor = Class.create({
     var _this = this;
     return new NodeMenu([
       {
-        'label': 'Heredity options',
+        'label': ui('person.reproduction'),
         'name': 'childlessSelect',
-        'values': [{ 'actual': 'none', displayed: 'None' }, { 'actual': 'childless', displayed: 'Childless' }, { 'actual': 'infertile', displayed: 'Infertile' }],
+        'values': [{ 'actual': 'none', displayed: ui('common.none') }, { 'actual': 'childless', displayed: ui('person.childless') }, { 'actual': 'infertile', displayed: ui('person.infertile') }],
         'default': 'none',
         'type': 'select',
         'function': 'setChildlessStatus'
       },
       {
         'name': 'childless_reason',
-        'label': 'Reason, if known',
+        'label': ui('person.reason'),
         'type': 'text',
-        'tip': 'e.g. vasectomy, azoospermia',
+        'tip': ui('person.reasonExample'),
         'function': 'setChildlessReason'
       },
       {
         'name': 'consangr',
-        'label': 'Consanguinity of this relationship',
+        'label': ui('relationship.consanguinity'),
         'type': 'radio',
         'values': [
-          { 'actual': 'A', 'displayed': 'Automatic' },
-          { 'actual': 'Y', 'displayed': 'Yes' },
-          { 'actual': 'N', 'displayed': 'No' }
+          { 'actual': 'A', 'displayed': ui('relationship.automatic') },
+          { 'actual': 'Y', 'displayed': ui('common.yes') },
+          { 'actual': 'N', 'displayed': ui('common.no') }
         ],
         'default': 'A',
         'function': 'setConsanguinity'
       },
       {
         'name': 'relation_degree',
-        'label': 'Degree of relationship, if not obvious',
+        'label': ui('relationship.degree'),
         'type': 'text',
-        'tip': 'e.g. third cousins',
+        'tip': ui('relationship.example'),
         'function': 'setRelationDegree'
       },
       {
         'name': 'inbreeding',
-        'label': "Inbreeding coefficient of the children (Wright's F)",
+        'label': ui('relationship.inbreeding'),
         'type': 'info-text'
       },
       {
         'name': 'broken',
-        'label': 'Separated',
+        'label': ui('relationship.separated'),
         'type': 'checkbox',
         'function': 'setBrokenStatus'
       }

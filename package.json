@@ -38,6 +38,7 @@
     "webpack-dev-server": "^6.2.0"
   },
   "dependencies": {
+    "i18next": "27.2.17",
     "pdfkit": "0.21.0"
   }
 }

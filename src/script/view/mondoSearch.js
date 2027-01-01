@@ -1,4 +1,5 @@
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
+import { conditionError } from 'pedigree/view/clinicalLabels';
 import { mondoId } from 'pedigree/model/conditionIds';
 import { fetchMondoSuggestions, rankMondoSuggestions } from 'pedigree/model/mondoSuggestions';
 
@@ -12,17 +13,17 @@ export function addMondoSearch(picker, { name, isUsed, link, close }) {
     return node;
   }
   const heading = element('div', 'condition-mondo-heading');
-  const label = element('label', 'condition-color-title', translate('Link to MONDO'));
-  const reuse = element('button', 'condition-mondo-reuse', translate('Search current name'));
+  const label = element('label', 'condition-color-title', ui('mondo.title'));
+  const reuse = element('button', 'condition-mondo-reuse', ui('mondo.reuse'));
   reuse.type = 'button';
-  reuse.title = translate('Search for this diagnosis in EMBL-EBI OLS');
+  reuse.title = ui('mondo.searchTitle');
   heading.append(label, reuse);
   const input = element('input', 'condition-name-input');
   input.id = label.htmlFor = 'condition-mondo-code';
   input.type = 'text';
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.placeholder = translate('Name, synonym or code');
+  input.placeholder = ui('mondo.placeholder');
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   const list = element('div', 'condition-mondo-results');
@@ -34,12 +35,12 @@ export function addMondoSearch(picker, { name, isUsed, link, close }) {
   input.setAttribute('aria-controls', list.id);
   const status = element('div', 'condition-mondo-status');
   status.setAttribute('role', 'status');
-  const button = element('button', 'condition-rename', translate('Link MONDO'));
+  const button = element('button', 'condition-rename', ui('mondo.link'));
   button.type = 'button';
   const row = element('div', 'condition-name-row condition-mondo-row');
   row.append(input, button);
   const note = element('div', 'condition-label-note',
-    translate('Search terms go to EMBL-EBI OLS. The code applies to everyone with this diagnosis.'));
+    ui('mondo.privacy'));
   picker.append(heading, row, list, status, note);
 
   let timer, request, selected, results, active;
@@ -87,7 +88,7 @@ export function addMondoSearch(picker, { name, isUsed, link, close }) {
     });
     list.hidden = !items.length;
     input.setAttribute('aria-expanded', String(!!items.length));
-    message(items.length ? '' : translate('No available MONDO matches.'));
+    message(items.length ? '' : ui('mondo.noMatches'));
   }
   async function search(query) {
     const controller = new AbortController();
@@ -101,7 +102,7 @@ export function addMondoSearch(picker, { name, isUsed, link, close }) {
       if (request !== controller) return;
       show(rankMondoSuggestions([], remote.filter(item => !isUsed(item.id)), query, 5));
     } catch (error) {
-      if (request === controller) message(translate('MONDO search unavailable. Try again or paste a code.'), true);
+      if (request === controller) message(ui('mondo.unavailable'), true);
     } finally {
       if (request === controller) request = null;
     }
@@ -116,7 +117,7 @@ export function addMondoSearch(picker, { name, isUsed, link, close }) {
       message('');
       return;
     }
-    message(translate('Searching MONDO…'));
+    message(ui('mondo.searching'));
     timer = setTimeout(() => {
       timer = null;
       search(query);
@@ -126,7 +127,7 @@ export function addMondoSearch(picker, { name, isUsed, link, close }) {
     const code = selected ? selected.id : mondoId(input.value);
     if (!code) return;
     const error = link(code, selected && selected.value);
-    if (error) message(translate(error), true);
+    if (error) message(conditionError(error), true);
   }
   input.addEventListener('input', update);
   reuse.addEventListener('click', () => {

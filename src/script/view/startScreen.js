@@ -1,4 +1,4 @@
-import { translate } from 'pedigree/i18n';
+import { t } from 'pedigree/i18n';
 import { showPhenotypeChecklist } from 'pedigree/view/phenotypeChecklistDialog';
 
 /* global __APP_VERSION__ */
@@ -17,26 +17,28 @@ var store = {
 };
 
 // What's new in this version: [title, description, action]. Update it for each minor release.
-var NEWS = [
-  ['MONDO search in the legend', 'Select a diagnosis, search by name or synonym and choose a suggested MONDO term.', null],
-  ['HPO checklist', 'Hover over a relative and press V to review findings for a MONDO diagnosis. Mark each as present, absent or not assessed.', function() { showPhenotypeChecklist(editor); }],
-  ['Recessive inheritance and consanguinity', 'Recessive risk calculations now count both copies when related parents pass on the same variant. Wright’s F appears as a percentage.', null],
-  ['Cascade testing settings', 'Linking a diagnosis to MONDO keeps your settings for each inheritance mode.', null],
-  ['HPO names offline', 'HPO names saved in XML remain available when you reopen the file offline.', null],
-  ['FHIR and CanRisk exports', 'FHIR preserves the transcript and test method. CanRisk flags missing information on Ashkenazi Jewish ancestry.', function() { editor.getExportSelector && editor.getExportSelector().show(); }]
-];
+function newsItems() {
+  return [
+    [t('news.mondo'), t('news.mondoDescription'), null],
+    [t('checklist.title'), t('news.checklistDescription'), function() { showPhenotypeChecklist(editor); }],
+    [t('news.recessive'), t('news.recessiveDescription'), null],
+    [t('news.cascade'), t('news.cascadeDescription'), null],
+    [t('news.offline'), t('news.offlineDescription'), null],
+    [t('news.exports'), t('news.exportsDescription'), function() { editor.getExportSelector && editor.getExportSelector().show(); }]
+  ];
+}
 
-var timeAgo = function(savedAt) {
+var editedAt = function(savedAt) {
   // new Date().getTime(), not Date.now(): a vendor script replaces Date.now
   var then = new Date(savedAt).getTime();
   if (!isFinite(then)) return '';
   var min = Math.max(0, Math.round((new Date().getTime() - then) / 60000));
-  if (min < 1) return translate('just now');
-  if (min < 60) return translate('{n} min ago').replace('{n}', min);
+  if (min < 1) return t('draft.justEdited');
+  if (min < 60) return t('draft.minutes', { count: min });
   var h = Math.round(min / 60);
-  if (h < 24) return translate('{n} h ago').replace('{n}', h);
+  if (h < 24) return t('draft.hours', { count: h });
   var d = Math.round(h / 24);
-  return translate(d === 1 ? '1 day ago' : '{n} days ago').replace('{n}', d);
+  return t('draft.days', { count: d });
 };
 
 /**
@@ -99,6 +101,7 @@ var StartScreen = Class.create({
       removeOnClose: true
     });
     this.dialog.show();
+    this.dialog.dialog.setAttribute('data-no-translate', '1');
   },
 
   // after the first card closes: remember the welcome, then maybe show what's new
@@ -114,7 +117,7 @@ var StartScreen = Class.create({
   },
 
   _button: function(label, cls, handler) {
-    var b = new Element('button', { 'type': 'button', 'class': 'start-btn ' + (cls || '') }).update(translate(label));
+    var b = new Element('button', { 'type': 'button', 'class': 'start-btn ' + (cls || '') }).update(label);
     b.observe('click', handler);
     return b;
   },
@@ -122,61 +125,60 @@ var StartScreen = Class.create({
   _showRestore: function(draft) {
     var _this = this;
     var content = new Element('div', { 'class': 'start-content' });
-    var card = new Element('div', { 'class': 'start-draft', 'data-no-translate': '1' });
+    var card = new Element('div', { 'class': 'start-draft' });
     card.insert(new Element('span', { 'class': 'fa fa-file-medical start-draft-icon', 'aria-hidden': 'true' }));
     var text = new Element('div');
-    text.insert(new Element('div', { 'class': 'start-draft-title' }).update((draft.label || translate('Untitled pedigree')).escapeHTML()));
+    text.insert(new Element('div', { 'class': 'start-draft-title' }).update((draft.label || t('draft.untitled')).escapeHTML()));
     var meta = [];
-    if (draft.people) meta.push(draft.people + ' ' + translate(draft.people === 1 ? 'person' : 'people'));
-    var ago = timeAgo(draft.savedAt);
-    if (ago) meta.push(translate('edited') + ' ' + ago);
+    if (draft.people) meta.push(t('draft.people', { count: draft.people }));
+    var edited = editedAt(draft.savedAt);
+    if (edited) meta.push(edited);
     text.insert(new Element('div', { 'class': 'start-draft-meta' }).update(meta.join(' · ').escapeHTML()));
     card.insert(text);
-    content.insert(new Element('p', { 'class': 'start-lead' }).update(translate('Your last pedigree was saved in this browser.')));
+    content.insert(new Element('p', { 'class': 'start-lead' }).update(t('draft.saved')));
     content.insert(card);
 
     var buttons = new Element('div', { 'class': 'start-buttons' });
-    buttons.insert(this._button('Start a new one', '', function() {
+    buttons.insert(this._button(t('draft.new'), '', function() {
       _this._drafts.discard();
       _this._finish();
     }));
-    buttons.insert(this._button('Restore', 'is-primary', function() {
+    buttons.insert(this._button(t('draft.restore'), 'is-primary', function() {
       _this._finish(function() { _this._drafts.restore(draft); });
     }));
     content.insert(buttons);
-    this._open(content, translate('Continue where you left off?'));
+    this._open(content, t('draft.title'));
     buttons.down('.is-primary').focus();
   },
 
   _showWelcome: function() {
     var _this = this;
     var content = new Element('div', { 'class': 'start-content' });
-    content.insert(new Element('p', { 'class': 'start-lead' }).update(
-      translate('Draw and edit pedigrees in the browser. Nothing leaves your computer unless you export it.')));
+    content.insert(new Element('p', { 'class': 'start-lead' }).update(t('welcome.description')));
 
     var options = new Element('div', { 'class': 'start-options' });
     var option = function(icon, title, text, handler) {
       var b = new Element('button', { 'type': 'button', 'class': 'start-option' });
       b.insert(new Element('span', { 'class': 'fa fa-' + icon + ' start-option-icon', 'aria-hidden': 'true' }));
-      b.insert(new Element('span', { 'class': 'start-option-title' }).update(translate(title)));
-      b.insert(new Element('span', { 'class': 'start-option-text' }).update(translate(text)));
+      b.insert(new Element('span', { 'class': 'start-option-title' }).update(title));
+      b.insert(new Element('span', { 'class': 'start-option-text' }).update(text));
       b.observe('click', function() {
         _this._finish(handler);
       });
       options.insert(b);
     };
-    option('copy', 'Start from a template', 'Common family structures to build on.', function() { editor.getTemplateSelector().show(); });
-    option('file-import', 'Import a file', 'Progeny/Invitae XML, PED, GEDCOM, BOADICEA or a PDF saved here.', function() { editor.getImportSelector().show(); });
-    option('robot', 'Generate from clinical notes', 'Copy the instructions to an AI, paste the XML it returns.', function() { editor.getImportSelector().show(); });
+    option('copy', t('welcome.template'), t('welcome.templateDescription'), function() { editor.getTemplateSelector().show(); });
+    option('file-import', t('welcome.import'), t('welcome.importDescription'), function() { editor.getImportSelector().show(); });
+    option('robot', t('welcome.notes'), t('welcome.notesDescription'), function() { editor.getImportSelector().show(); });
     content.insert(options);
 
     var footer = new Element('div', { 'class': 'start-buttons' });
-    footer.insert(new Element('span', { 'class': 'start-hint' }).update(translate('Tip: press ? at any time to see the keyboard shortcuts.')));
-    footer.insert(this._button('Start with a blank trio', 'is-primary', function() {
+    footer.insert(new Element('span', { 'class': 'start-hint' }).update(t('welcome.tip')));
+    footer.insert(this._button(t('welcome.blank'), 'is-primary', function() {
       _this._finish();
     }));
     content.insert(footer);
-    this._open(content, translate('Welcome to Open Pedigree X'));
+    this._open(content, t('welcome.title'));
   },
 
   // -------------------------------------------------------------------------------------------
@@ -192,19 +194,19 @@ var StartScreen = Class.create({
     var _this = this;
     this.hideNews();
     store.set(VERSION_KEY, APP_VERSION);
-    var card = new Element('section', { 'class': 'news-card', 'role': 'dialog', 'aria-label': translate("What's new") });
+    var card = new Element('section', { 'class': 'news-card', 'data-no-translate': '1', 'role': 'dialog', 'aria-label': t('news.title') });
     var head = new Element('div', { 'class': 'news-head' });
     head.insert(new Element('span', { 'class': 'news-badge' }).update(APP_VERSION));
-    head.insert(new Element('h2', { 'class': 'news-title' }).update(translate("What's new")));
-    var close = new Element('button', { 'type': 'button', 'class': 'search-icon-btn', 'aria-label': translate('Close'), 'title': translate('Close') }).update('&times;');
+    head.insert(new Element('h2', { 'class': 'news-title' }).update(t('news.title')));
+    var close = new Element('button', { 'type': 'button', 'class': 'search-icon-btn', 'aria-label': t('common.close'), 'title': t('common.close') }).update('&times;');
     close.observe('click', function() { _this.hideNews(); });
     head.insert(close);
     card.insert(head);
     var list = new Element('ul', { 'class': 'news-list' });
-    NEWS.forEach(function(n) {
+    newsItems().forEach(function(n) {
       var li = new Element('li');
       var title = new Element(n[2] ? 'button' : 'span', n[2] ? { 'type': 'button', 'class': 'news-link' } : { 'class': 'news-item-title' })
-        .update(translate(n[0]));
+        .update(n[0]);
       if (n[2]) {
         title.observe('click', function() {
           _this.hideNews();
@@ -212,7 +214,7 @@ var StartScreen = Class.create({
         });
       }
       li.insert(title);
-      li.insert(new Element('span', { 'class': 'news-text' }).update(translate(n[1])));
+      li.insert(new Element('span', { 'class': 'news-text' }).update(n[1]));
       list.insert(li);
     });
     card.insert(list);

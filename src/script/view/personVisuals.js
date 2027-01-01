@@ -9,8 +9,9 @@ import ReadOnlyHoverbox from 'pedigree/view/readonlyHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { sector, moveTextFast, getTextMetrics, italicizeGeneSpansOnSvgText } from 'pedigree/view/graphicHelpers';
 import getAge from 'pedigree/view/ageCalc';
-import { formatPersonTestEntriesForChart, compactAge, ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
-import { getLanguage, translate, translateChoice } from 'pedigree/i18n';
+import { formatPersonTestEntriesForChart, compactAge } from 'pedigree/model/clinicalData';
+import { t as ui } from 'pedigree/i18n';
+import { ancestryLabel, chartAge } from 'pedigree/view/clinicalLabels';
 
 function cancelLabelYAnim(label) {
   if (label && label._shiftAnimId && typeof cancelAnimationFrame === 'function') {
@@ -554,15 +555,10 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       person = this.getNode();
     if (person.isFetus()) {
       var date = person.getGestationAge();
-      text = (date) ? date + ' weeks' : null;
+      text = date ? chartAge(date + ' weeks') : null;
     } else if (person.getLifeStatus() == 'alive') {
       if (person.getBirthDate()) {
-        var age = getAge(person.getBirthDate(), null);
-        if (age.indexOf(' y') !== -1) {
-          text = age.replace(' y', ' yrs');
-        } else {
-          text = age;
-        }
+        text = chartAge(getAge(person.getBirthDate(), null));
         // Add ~ prefix for approximate ages
         if (person.getDobApprox() && text) {
           text = '~' + text;
@@ -572,14 +568,9 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       var ageAtDeath = person.getAgeAtDeath ? person.getAgeAtDeath() : '';
       if (ageAtDeath && !(person.getDeathDate() && person.getBirthDate() && !person.getDobApprox())) {
         // age at death as entered ("72" -> "d. 72 yrs"); exact dates win when both are known
-        text = 'd. ' + (/^\d{1,3}$/.test(ageAtDeath) ? ageAtDeath + ' yrs' : ageAtDeath);
+        text = 'd. ' + chartAge(/^\d{1,3}$/.test(ageAtDeath) ? ageAtDeath + ' y' : ageAtDeath);
       } else if (person.getDeathDate() && person.getBirthDate()) {
-        var age = getAge(person.getBirthDate(), person.getDeathDate());
-        if (age.indexOf(' y') !== -1) {
-          text = 'd. ' + age.replace(' y', ' yrs');
-        } else {
-          text = 'd. ' + age;
-        }
+        text = 'd. ' + chartAge(getAge(person.getBirthDate(), person.getDeathDate()));
         // Add ~ prefix for approximate ages
         if (person.getDobApprox() && text) {
           text = text.replace('d. ', 'd. ~');
@@ -594,13 +585,6 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       }
     }
 
-    if (text && getLanguage() === 'pt-BR') {
-      // units only; "d." and the numbers stay as they are
-      text = text.replace(/(\d)\s*yrs\b/g, '$1 anos').replace(/(\d)\s*mo\b/g, '$1 meses')
-        .replace(/(\d)\s*wk\b/g, '$1 sem').replace(/(\d)\s*weeks\b/g, '$1 semanas')
-        .replace(/(\d)\s*days\b/g, '$1 dias').replace(/(\d)\s*day\b/g, '$1 dia')
-        .replace('not born yet', 'não nascido');
-    }
     if (text) {
       text = this._wrapText(text, 15);
     }
@@ -972,7 +956,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       var disorder = legend && legend.getDisorder(dId);
       var name = (disorder && disorder.getName && disorder.getName() !== 'loading...') ? disorder.getName() : Disorder.desanitizeID(dId);
       if (legend && legend.getDisplayName) name = legend.getDisplayName(dId);
-      else if (dId === 'affected') name = translate('Affected');
+      else if (dId === 'affected') name = ui('person.affected');
       if (name && seenDisorders.indexOf(dId) === -1) {
         seenDisorders.push(dId);
         items.push({ id: dId, name: name });
@@ -1034,7 +1018,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
     for (var a = 0; a < absent.length; a++) {
       var absentName = person.getHPOAbsentName(absent[a]);
       if (absentName) {
-        names.push((getLanguage() === 'pt-BR' ? 'sem' : 'no') + ' ' + absentName.charAt(0).toLowerCase() + absentName.slice(1));
+        names.push(ui('chart.absent') + ' ' + absentName.charAt(0).toLowerCase() + absentName.slice(1));
       }
     }
 
@@ -1101,7 +1085,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       this.drawLabels();
       return;
     }
-    var text = this._wrapText(translate('Ancestry:') + ' ' + list.map(function (a) { return translateChoice(a, ANCESTRY_OPTIONS); }).join(', '), 24);
+    var text = this._wrapText(ui('chart.ancestry') + ' ' + list.map(ancestryLabel).join(', '), 24);
     this._ancestryLabel = editor.getPaper().text(this.getX(), this.getY(), text)
       .attr(PedigreeEditorParameters.attributes.commentLabel || PedigreeEditorParameters.attributes.label);
     this._ancestryLabel.alignTop = true;

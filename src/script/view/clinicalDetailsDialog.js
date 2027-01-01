@@ -1,5 +1,6 @@
 import Disorder from 'pedigree/disorder';
-import { translate, translateChoice, getLanguage } from 'pedigree/i18n';
+import { t as ui, getLanguage } from 'pedigree/i18n';
+import { testOptionLabel, diagnosisLabel, sexWarning } from 'pedigree/view/clinicalLabels';
 import { attachGeneSearch } from 'pedigree/view/geneSearch';
 import {
   CLASSIFICATIONS, ZYGOSITIES,
@@ -52,19 +53,19 @@ var ClinicalDetailsDialog = Class.create({
 
     // ---------------------------------------------------------------- genetic tests
     var testsSection = new Element('section', { 'class': 'clinical-section' });
-    testsSection.insert(new Element('h3').update(translate('Genetic test results')));
+    testsSection.insert(new Element('h3').update(ui('clinical.results')));
     var testsList = new Element('div', { 'class': 'clinical-tests' });
     testsSection.insert(testsList);
-    var addTestBtn = new Element('button', { 'type': 'button', 'class': 'clinical-add' }).update('+ ' + translate('Add test result'));
+    var addTestBtn = new Element('button', { 'type': 'button', 'class': 'clinical-add' }).update('+ ' + ui('clinical.addTest'));
     // results written as text (lab report, medical record): split into the fields
     var pasteBtn = new Element('button', { 'type': 'button', 'class': 'clinical-add clinical-paste-toggle',
-      'title': translate('Paste the result as written in the report or medical record: gene, variant, zygosity and classification are filled in') })
-      .update('&#128203; ' + translate('From text'));
+      'title': ui('clinical.pasteTitle') })
+      .update('&#128203; ' + ui('clinical.fromText'));
     var addRow = new Element('div', { 'class': 'clinical-add-row' }).insert(addTestBtn).insert(pasteBtn);
     var pasteBox = new Element('div', { 'class': 'clinical-paste' });
     var pasteText = new Element('textarea', { 'class': 'clinical-input clinical-paste-text', 'rows': 3,
-      'placeholder': translate('Paste report text: SNV (BRCA1 c.68_69del), mtDNA (MT-TL1 m.3243A>G 65%), karyotype (47,XY,+21), array (arr 22q11.21x1) or repeat (FMR1 29/85 CGG)…') });
-    var pasteGo = new Element('button', { 'type': 'button', 'class': 'clinical-add clinical-paste-go' }).update(translate('Extract'));
+      'placeholder': ui('clinical.pasteExample') });
+    var pasteGo = new Element('button', { 'type': 'button', 'class': 'clinical-add clinical-paste-go' }).update(ui('clinical.extract'));
     var pasteStatus = new Element('span', { 'class': 'clinical-paste-status', 'role': 'status' });
     pasteBox.insert(pasteText).insert(new Element('div', { 'class': 'clinical-paste-actions' }).insert(pasteGo).insert(pasteStatus));
     pasteBox.hide();
@@ -83,7 +84,7 @@ var ClinicalDetailsDialog = Class.create({
     pasteGo.observe('click', function() {
       var found = parseGeneticText(pasteText.value);
       if (!found.length) {
-        pasteStatus.update(translate('No genetic test recognised. Check the text (e.g. BRCA1 c.68_69del, 47,XY,+21, del 22q11.21, FMR1 29/85 CGG).'));
+        pasteStatus.update(ui('clinical.unrecognized'));
         pasteStatus.addClassName('is-warning');
         return;
       }
@@ -100,8 +101,8 @@ var ClinicalDetailsDialog = Class.create({
         var tt = (t.testType || '').toLowerCase();
         return (!tt || tt === 'targeted') && !isMitochondrialTest(t) && !t.gene;
       });
-      pasteStatus.update((found.length === 1 ? translate('1 result filled in') : found.length + ' ' + translate('results filled in')) +
-        ' — ' + translate(missingGene ? 'add the missing gene and check the fields before saving.' : 'check the fields before saving.'));
+      pasteStatus.update(ui('clinical.filled', { count: found.length }) +
+        ' — ' + (missingGene ? ui('clinical.missingGene') : ui('clinical.checkFields')));
       pasteText.value = '';
     });
 
@@ -118,11 +119,11 @@ var ClinicalDetailsDialog = Class.create({
       }
       legacyBox.show();
       legacyBox.insert(new Element('div', { 'class': 'clinical-legacy-text' })
-        .insert(new Element('strong').update(translate('Candidate genes (older files):') + ' '))
+        .insert(new Element('strong').update(ui('clinical.candidates') + ' '))
         .insert(_this._candidateGenes.join(', ').escapeHTML())
         .insert(new Element('div', { 'class': 'clinical-legacy-hint' }).update(
-          translate('Older versions stored genes without a result. Convert them to test results to record the result, variant and laboratory.'))));
-      var convert = new Element('button', { 'type': 'button', 'class': 'clinical-add' }).update(translate('Convert to test results'));
+          ui('clinical.legacyDescription'))));
+      var convert = new Element('button', { 'type': 'button', 'class': 'clinical-add' }).update(ui('clinical.convert'));
       convert.observe('click', function() {
         _this._candidateGenes.forEach(function(g) {
           var exists = _this._tests.some(function(t) { return (t.gene || '').toUpperCase() === g.toUpperCase(); });
@@ -140,7 +141,7 @@ var ClinicalDetailsDialog = Class.create({
     var renderTests = function() {
       testsList.update('');
       if (!_this._tests.length) {
-        testsList.insert(new Element('p', { 'class': 'clinical-empty' }).update(translate('No test results recorded.')));
+        testsList.insert(new Element('p', { 'class': 'clinical-empty' }).update(ui('clinical.noResults')));
         return;
       }
       _this._tests.forEach(function(test, idx) {
@@ -164,8 +165,8 @@ var ClinicalDetailsDialog = Class.create({
     var familyVariants = this._familyVariants(node.getID());
     if (familyVariants.length) {
       var copySelect = new Element('select', { 'class': 'clinical-input clinical-copy-select',
-        'title': translate('Add a variant already recorded for a relative, to record this person\'s result for it') });
-      copySelect.insert(new Element('option', { 'value': '' }).update('&#8615; ' + translate('Variant from a relative…')));
+        'title': ui('clinical.relativeTitle') });
+      copySelect.insert(new Element('option', { 'value': '' }).update('&#8615; ' + ui('clinical.relativeVariant')));
       familyVariants.forEach(function(fv, i) {
         copySelect.insert(new Element('option', { 'value': String(i) }).update(fv.label.escapeHTML()));
       });
@@ -213,14 +214,14 @@ var ClinicalDetailsDialog = Class.create({
         var targetTest = _this._tests[idx];
         copyBar.update('');
         copyBar.insert(new Element('span', { 'class': 'clinical-copy-text' })
-          .update(fv.desc.escapeHTML() + ' — ' + translate('result for this person:')));
+          .update(fv.desc.escapeHTML() + ' — ' + ui('clinical.resultForPerson')));
         var setResult = function(carrier) {
           var curIdx = _this._tests.indexOf(targetTest);
           if (curIdx < 0) return;
           if (carrier) {
             targetTest.classification = src.classification || 'POS';
             if (isMitochondrialTest(targetTest)) {
-              targetTest.zygosity = src.zygosity || 'Heteroplasmy';
+              targetTest.zygosity = src.zygosity || ui('testOption.heteroplasmy');
             } else if (!srcType || srcType === 'targeted') {
               targetTest.zygosity = src.zygosity || 'het';
             } else if (srcType === 'array' || srcType === 'cnv') {
@@ -241,8 +242,8 @@ var ClinicalDetailsDialog = Class.create({
           r && r.addClassName('is-new');
           copyBar.hide();
         };
-        var yes = new Element('button', { 'type': 'button', 'class': 'clinical-add clinical-copy-btn is-carrier' }).update(translate('Carrier'));
-        var no = new Element('button', { 'type': 'button', 'class': 'clinical-add clinical-copy-btn' }).update(translate('Not a carrier'));
+        var yes = new Element('button', { 'type': 'button', 'class': 'clinical-add clinical-copy-btn is-carrier' }).update(ui('person.carrier'));
+        var no = new Element('button', { 'type': 'button', 'class': 'clinical-add clinical-copy-btn' }).update(ui('clinical.notCarrier'));
         yes.observe('click', function() { setResult(true); });
         no.observe('click', function() { setResult(false); });
         copyBar.insert(yes).insert(no);
@@ -252,14 +253,16 @@ var ClinicalDetailsDialog = Class.create({
 
     // ---------------------------------------------------------------- diagnosis details
     var dxSection = new Element('section', { 'class': 'clinical-section' });
-    dxSection.insert(new Element('h3').update(translate('Diagnosis details')));
+    dxSection.insert(new Element('h3').update(ui('clinical.diagnosis')));
     if (!this._disorders.length) {
       dxSection.insert(new Element('p', { 'class': 'clinical-empty' }).update(
-        translate('No disorders recorded. Add them under Disorders in the properties menu.')));
+        ui('clinical.noDisorders')));
     }
     var typeList = new Element('datalist', { 'id': 'clinical-dx-types' });
     // values stay in English: they are written to the XML as Progeny uses them
-    DIAGNOSIS_TYPES.forEach(function(t) { typeList.insert(new Element('option', { 'value': t })); });
+    DIAGNOSIS_TYPES.forEach(function(value) {
+      typeList.insert(new Element('option', { 'value': value, 'label': diagnosisLabel(value) }));
+    });
     dxSection.insert(typeList);
     this._disorders.forEach(function(id) {
       dxSection.insert(_this._disorderCard(id));
@@ -268,8 +271,8 @@ var ClinicalDetailsDialog = Class.create({
 
     // ---------------------------------------------------------------- buttons
     var buttons = new Element('div', { 'class': 'clinical-buttons' });
-    var saveBtn = new Element('input', { 'type': 'button', 'class': 'button clinical-save', 'value': translate('Save') });
-    var cancelBtn = new Element('input', { 'type': 'button', 'class': 'button secondary', 'value': translate('Cancel') });
+    var saveBtn = new Element('input', { 'type': 'button', 'class': 'button clinical-save', 'value': ui('common.save') });
+    var cancelBtn = new Element('input', { 'type': 'button', 'class': 'button secondary', 'value': ui('common.cancel') });
     saveBtn.observe('click', function() { _this._save(); });
     cancelBtn.observe('click', function() { _this.hide(); });
     buttons.insert(new Element('span', { 'class': 'buttonwrapper' }).insert(cancelBtn));
@@ -280,11 +283,12 @@ var ClinicalDetailsDialog = Class.create({
       close: { method: function() { _this.hide(); }, keys: ['Esc'] }
     }, {
       extraClassName: 'clinical-modal-box',
-      title: translate('Genetic tests and diagnosis details'),
+      title: ui('clinical.title'),
       displayCloseButton: true,
       removeOnClose: true
     });
     this.dialog.show();
+    this.dialog.dialog.setAttribute('data-no-translate', '1');
   },
 
   /**
@@ -362,43 +366,43 @@ var ClinicalDetailsDialog = Class.create({
     if (tt === 'cytogenetics') {
       return {
         hideGene: true,
-        geneLabel: 'Gene',
+        geneLabel: ui('clinical.gene'),
         genePlaceholder: '',
-        variantLabel: 'ISCN Result',
-        variantPlaceholder: 'e.g. 46,XX or arr[GRCh38] 22q11.21(...)x1',
-        proteinLabel: 'Size / Resolution (optional)',
-        proteinPlaceholder: 'e.g., 2.5 Mb, 550 bphs, GRCh38',
+        variantLabel: ui('clinical.iscn'),
+        variantPlaceholder: ui('clinical.iscnExample'),
+        proteinLabel: ui('clinical.resolution'),
+        proteinPlaceholder: ui('clinical.resolutionExample'),
         zygosityMode: 'cytogenetics',
-        zygosityLabel: 'Metaphases / State',
-        zygosityPlaceholder: 'e.g. 20 metaphases, Non-mosaic, Mosaic',
+        zygosityLabel: ui('clinical.cellState'),
+        zygosityPlaceholder: ui('clinical.cellStateExample'),
         lookupMode: 'cytogenetics'
       };
     }
     if (isMitochondrialTest(test)) {
       return {
         hideGene: false,
-        geneLabel: 'Mitochondrial gene',
-        genePlaceholder: 'e.g. MT-TL1, MT-ND4',
-        variantLabel: 'Variant (HGVS m.)',
-        variantPlaceholder: 'e.g. m.3243A>G',
-        proteinLabel: 'Protein / tRNA',
-        proteinPlaceholder: 'e.g. tRNA-Leu or p.Arg340His',
+        geneLabel: ui('clinical.mitoGene'),
+        genePlaceholder: ui('clinical.mitoGeneExample'),
+        variantLabel: ui('clinical.mitoVariant'),
+        variantPlaceholder: ui('clinical.mitoVariantExample'),
+        proteinLabel: ui('clinical.mitoProtein'),
+        proteinPlaceholder: ui('clinical.mitoProteinExample'),
         zygosityMode: 'heteroplasmy',
-        zygosityLabel: 'Heteroplasmy',
-        zygosityPlaceholder: 'e.g. 65% (blood) or Homoplasmy',
+        zygosityLabel: ui('testOption.heteroplasmy'),
+        zygosityPlaceholder: ui('clinical.heteroplasmyExample'),
         lookupMode: 'clinvar'
       };
     }
     return {
       hideGene: false,
-      geneLabel: 'Gene',
-      genePlaceholder: 'e.g. BRCA1, FMR1, HTT',
-      variantLabel: 'Variant (HGVS c. / g.)',
-      variantPlaceholder: 'e.g. c.181T>G, c.123_456del, 60/35',
-      proteinLabel: 'Protein (HGVS p.)',
-      proteinPlaceholder: 'Optional for intronic, CNV & repeats',
+      geneLabel: ui('clinical.gene'),
+      genePlaceholder: ui('clinical.geneExample'),
+      variantLabel: ui('clinical.variant'),
+      variantPlaceholder: ui('clinical.variantExample'),
+      proteinLabel: ui('clinical.protein'),
+      proteinPlaceholder: ui('clinical.proteinExample'),
       zygosityMode: 'nuclear',
-      zygosityLabel: 'Zygosity',
+      zygosityLabel: ui('clinical.zygosity'),
       zygosityPlaceholder: '',
       lookupMode: 'clinvar'
     };
@@ -426,7 +430,7 @@ var ClinicalDetailsDialog = Class.create({
 
       var field = function(label, input, cls) {
         var wrap = new Element('label', { 'class': 'clinical-field ' + (cls || '') });
-        wrap.insert(new Element('span', { 'class': 'clinical-label' }).update(translate(label)));
+        wrap.insert(new Element('span', { 'class': 'clinical-label' }).update(label));
         wrap.insert(input);
         return wrap;
       };
@@ -435,7 +439,7 @@ var ClinicalDetailsDialog = Class.create({
           'type': 'text',
           'class': 'clinical-input ' + (cls || ''),
           'value': test[key] || '',
-          'placeholder': placeholder ? translate(placeholder) : ''
+          'placeholder': placeholder || ''
         });
         if (listId) input.writeAttribute('list', listId);
         input.observe('input', function() { test[key] = input.value; });
@@ -449,7 +453,7 @@ var ClinicalDetailsDialog = Class.create({
         }
         opts.forEach(function(o) {
           var opt = new Element('option', { 'value': o.code });
-          opt.textContent = o.custom ? o.label : translate(o.label);
+          opt.textContent = o.custom ? o.label : testOptionLabel(o.label);
           if ((test[key] || '') === o.code) opt.selected = true;
           sel.insert(opt);
         });
@@ -463,7 +467,7 @@ var ClinicalDetailsDialog = Class.create({
 
       // A datalist commits its value to the record. Only the label is localized.
       var suggestion = function(value) {
-        return new Element('option', { 'value': value, 'label': translate(value) });
+        return new Element('option', { 'value': value, 'label': testOptionLabel(value) });
       };
       if (tt === 'cytogenetics') {
         var iscnList = new Element('datalist', { 'id': 'clinical-iscn-' + seqId });
@@ -502,8 +506,8 @@ var ClinicalDetailsDialog = Class.create({
 
       // 2. Gene & Reference Transcript (hidden for Cytogenetics / Microarray)
       var geneInput = text('gene', spec.genePlaceholder, 'clinical-gene', '');
-      var transcriptInput = text('transcript', 'e.g., NM_000492.4', 'clinical-transcript', '');
-      var methodInput = text('method', 'e.g., WGS, WES, Panel, MLPA, TP-PCR, G-banding', 'clinical-method', 'clinical-method-' + seqId);
+      var transcriptInput = text('transcript', ui('clinical.transcriptExample'), 'clinical-transcript', '');
+      var methodInput = text('method', ui('clinical.methodExample'), 'clinical-method', 'clinical-method-' + seqId);
 
       // 3. Result / Classification (options tailored to testType)
       var resultSelect = select('classification', classificationsForTestType(tt, test.classification));
@@ -543,12 +547,12 @@ var ClinicalDetailsDialog = Class.create({
         if (nowMito === currentMito) return;
         currentMito = nowMito;
         var nextSpec = _this._fieldSpecForTest(test);
-        geneWrap.down('.clinical-label').update(translate(nextSpec.geneLabel));
-        geneInput.placeholder = translate(nextSpec.genePlaceholder);
-        varWrap.down('.clinical-label').update(translate(nextSpec.variantLabel));
-        variantInput.placeholder = translate(nextSpec.variantPlaceholder);
-        protWrap.down('.clinical-label').update(translate(nextSpec.proteinLabel));
-        proteinInput.placeholder = translate(nextSpec.proteinPlaceholder);
+        geneWrap.down('.clinical-label').update(nextSpec.geneLabel);
+        geneInput.placeholder = nextSpec.genePlaceholder;
+        varWrap.down('.clinical-label').update(nextSpec.variantLabel);
+        variantInput.placeholder = nextSpec.variantPlaceholder;
+        protWrap.down('.clinical-label').update(nextSpec.proteinLabel);
+        proteinInput.placeholder = nextSpec.proteinPlaceholder;
         if (!nowMito && test.zygosity && ZYGOSITIES.every(function(z) { return z.code !== test.zygosity; })) {
           test.zygosity = '';
         }
@@ -575,20 +579,20 @@ var ClinicalDetailsDialog = Class.create({
         date.observe('change', function() { test.date = date.value; });
       }
 
-      row.insert(field('Test type', typeSelect, 'clinical-w-type'));
+      row.insert(field(ui('clinical.testType'), typeSelect, 'clinical-w-type'));
       if (!spec.hideGene) {
         row.insert(geneWrap);
         attachGeneSearch(geneInput, function(symbol) { onGeneChanged(symbol); });
-        row.insert(field('Reference Transcript (optional)', transcriptInput, 'clinical-w-transcript'));
+        row.insert(field(ui('clinical.transcript'), transcriptInput, 'clinical-w-transcript'));
       }
-      row.insert(field('Method / Assay (optional)', methodInput, 'clinical-w-method'));
-      row.insert(field('Result', resultSelect, 'clinical-w-result'));
+      row.insert(field(ui('clinical.method'), methodInput, 'clinical-w-method'));
+      row.insert(field(ui('clinical.result'), resultSelect, 'clinical-w-result'));
       row.insert(varWrap);
       row.insert(protWrap);
       row.insert(zygWrap);
-      row.insert(field('Laboratory', text('lab'), 'clinical-w-lab'));
-      row.insert(field('Report date', date, 'clinical-w-date'));
-      row.insert(field('Comment', text('comment'), 'clinical-w-comment'));
+      row.insert(field(ui('clinical.lab'), text('lab'), 'clinical-w-lab'));
+      row.insert(field(ui('clinical.reportDate'), date, 'clinical-w-date'));
+      row.insert(field(ui('clinical.comment'), text('comment'), 'clinical-w-comment'));
 
       var personGender = (node && node.getGender && node.getGender()) ? node.getGender() : 'U';
       var personSab = (node && node.getSexAtBirth && node.getSexAtBirth()) ? node.getSexAtBirth() : '';
@@ -596,16 +600,14 @@ var ClinicalDetailsDialog = Class.create({
       var lookupBtn = new Element('button', {
         'type': 'button',
         'class': 'clinical-variant-lookup',
-        'title': translate(spec.lookupMode === 'clinvar'
-          ? 'Look up variant classification in ClinVar / MyVariant.info'
-          : 'Look up ISCN region, ClinGen dosage sensitivity & syndromes')
+        'title': spec.lookupMode === 'clinvar' ? ui('clinical.lookupClinvar') : ui('clinical.lookupIscn')
       }).update(spec.lookupMode === 'clinvar' ? '&#128269; ClinVar' : '&#128269; ISCN / ClinGen');
 
       var sexWarnEl = new Element('div', { 'class': 'clinical-sex-warning' });
       var syncSexDiscordance = function() {
         var mismatch = checkChromosomalSexDiscordance(test.variant, personGender, personSab);
         if (mismatch) {
-          sexWarnEl.update('&#9888; ' + formatSexDiscordanceWarning(mismatch, translate).escapeHTML());
+          sexWarnEl.update('&#9888; ' + formatSexDiscordanceWarning(mismatch, sexWarning).escapeHTML());
           sexWarnEl.show();
         } else {
           sexWarnEl.update('');
@@ -698,7 +700,7 @@ var ClinicalDetailsDialog = Class.create({
       row.insert(lookupBtn);
       row.insert(sexWarnEl);
 
-      var remove = new Element('button', { 'type': 'button', 'class': 'clinical-remove', 'title': translate('Remove'), 'aria-label': translate('Remove') }).update('&times;');
+      var remove = new Element('button', { 'type': 'button', 'class': 'clinical-remove', 'title': ui('common.remove'), 'aria-label': ui('common.remove') }).update('&times;');
       remove.observe('click', onRemove);
       row.insert(remove);
       row.writeAttribute('data-result', resultOf());
@@ -721,24 +723,24 @@ var ClinicalDetailsDialog = Class.create({
     if (name !== id) delete this._details[id];
 
     var card = new Element('div', { 'class': 'clinical-dx' });
-    card.insert(new Element('h4').update(display.escapeHTML() + (isCancer(display) ? ' <span class="clinical-tag">' + translate('cancer') + '</span>' : '')));
+    card.insert(new Element('h4').update(display.escapeHTML() + (isCancer(display) ? ' <span class="clinical-tag">' + ui('clinical.cancer') + '</span>' : '')));
     var grid = new Element('div', { 'class': 'clinical-dx-grid' });
     card.insert(grid);
 
     var input = function(key, placeholder, listId) {
-      var el = new Element('input', { 'type': 'text', 'class': 'clinical-input', 'value': detail[key] || '', 'placeholder': placeholder ? translate(placeholder) : '' });
+      var el = new Element('input', { 'type': 'text', 'class': 'clinical-input', 'value': detail[key] || '', 'placeholder': placeholder || '' });
       if (listId) el.writeAttribute('list', listId);
       el.observe('input', function() { detail[key] = el.value; });
       return el;
     };
     var field = function(label, el, cls) {
       return new Element('label', { 'class': 'clinical-field ' + (cls || '') })
-        .insert(new Element('span', { 'class': 'clinical-label' }).update(translate(label)))
+        .insert(new Element('span', { 'class': 'clinical-label' }).update(label))
         .insert(el);
     };
-    grid.insert(field('Basis of diagnosis', input('type', 'e.g. Clinical Diagnosis', 'clinical-dx-types'), 'clinical-w-wide'));
-    grid.insert(field('Age at onset', input('onset', 'e.g. 45'), 'clinical-w-age'));
-    grid.insert(field('Age at diagnosis', input('atdiag', 'e.g. 51'), 'clinical-w-age'));
+    grid.insert(field(ui('clinical.basis'), input('type', ui('clinical.basisExample'), 'clinical-dx-types'), 'clinical-w-wide'));
+    grid.insert(field(ui('clinical.onset'), input('onset', ui('clinical.onsetExample')), 'clinical-w-age'));
+    grid.insert(field(ui('clinical.ageAtDiagnosis'), input('atdiag', ui('clinical.ageAtDiagnosisExample')), 'clinical-w-age'));
 
     // detail fields: suggested ones (cancer) first, then any other recorded field
     var fieldsBox = new Element('div', { 'class': 'clinical-dx-grid clinical-dx-fields' });
@@ -762,7 +764,7 @@ var ClinicalDetailsDialog = Class.create({
         if (f.value && opts.indexOf(f.value) === -1) opts.push(f.value);
         opts.forEach(function(o) {
           var opt = new Element('option', { 'value': o });
-          opt.textContent = o ? translateChoice(o, options) : '—';
+          opt.textContent = o ? (options.includes(o) ? diagnosisLabel(o) : o) : '—';
           if (o === f.value) opt.selected = true;
           el.insert(opt);
         });
@@ -773,16 +775,16 @@ var ClinicalDetailsDialog = Class.create({
       }
       var label = fname;
       if (!removable) {
-        if (fname === 'Breast') label = translate('Breast (laterality)');
-        else if (fname === CONTRALATERAL_FIELD) label = translate('Age at contralateral diagnosis');
-        else label = translate(fname);
+        if (fname === 'Breast') label = ui('clinical.breast');
+        else if (fname === CONTRALATERAL_FIELD) label = ui('clinical.contralateral');
+        else label = diagnosisLabel(fname);
       }
       var wrap = new Element('label', { 'class': 'clinical-field clinical-w-field' })
         .insert(new Element('span', { 'class': 'clinical-label' }).update(label.escapeHTML()))
         .insert(el);
       if (removable) {
         wrap.addClassName('is-removable');
-        var rm = new Element('button', { 'type': 'button', 'class': 'clinical-remove clinical-remove-small', 'title': translate('Remove') }).update('&times;');
+        var rm = new Element('button', { 'type': 'button', 'class': 'clinical-remove clinical-remove-small', 'title': ui('common.remove') }).update('&times;');
         rm.observe('click', function(e) {
           e.stop();
           detail.fields = detail.fields.filter(function(x) { return x !== f; });
@@ -800,8 +802,8 @@ var ClinicalDetailsDialog = Class.create({
     });
 
     var addRow = new Element('div', { 'class': 'clinical-add-field' });
-    var newName = new Element('input', { 'type': 'text', 'class': 'clinical-input', 'placeholder': translate('New field, e.g. Ki-67') });
-    var addBtn = new Element('button', { 'type': 'button', 'class': 'clinical-add' }).update('+ ' + translate('Add field'));
+    var newName = new Element('input', { 'type': 'text', 'class': 'clinical-input', 'placeholder': ui('clinical.newField') });
+    var addBtn = new Element('button', { 'type': 'button', 'class': 'clinical-add' }).update('+ ' + ui('clinical.addField'));
     addBtn.observe('click', function() {
       var fname = newName.value.trim();
       if (!fname || findField(fname)) return;
@@ -811,7 +813,7 @@ var ClinicalDetailsDialog = Class.create({
     addRow.insert(newName).insert(addBtn);
     card.insert(addRow);
 
-    card.insert(field('Note', input('note'), 'clinical-w-full'));
+    card.insert(field(ui('clinical.note'), input('note'), 'clinical-w-full'));
     return card;
   },
 

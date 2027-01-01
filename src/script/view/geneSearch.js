@@ -1,4 +1,4 @@
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 
 /**
  * Gene symbol autocomplete for a text input: genes already used in the pedigree first, then
@@ -95,7 +95,7 @@ var attachGeneSearch = function(input, onPick) {
       if (item.name) {
         li.insert(new Element('span', { 'class': 'gene-search-name' }).update(item.name.escapeHTML()));
       } else if (item.local) {
-        li.insert(new Element('span', { 'class': 'gene-search-name' }).update(translate('in this pedigree')));
+        li.insert(new Element('span', { 'class': 'gene-search-name' }).update(ui('clinical.inPedigree')));
       }
       // mousedown fires before the input loses focus
       li.observe('mousedown', function(e) {

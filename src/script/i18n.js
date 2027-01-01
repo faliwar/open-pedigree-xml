@@ -1,4 +1,25 @@
+import { createInstance } from 'i18next';
+import en from './locales/ui/en.json' with { type: 'json' };
+import ptBR from './locales/ui/pt-BR.json' with { type: 'json' };
 import translations from './locales/pt-BR.json' with { type: 'json' };
+
+// Local resources must be ready for the first render, including offline and Apps Script.
+const ui = createInstance();
+ui.init({
+  resources: { en: { translation: en }, 'pt-BR': { translation: ptBR } },
+  lng: 'en',
+  fallbackLng: 'en',
+  load: 'currentOnly',
+  initAsync: false,
+  returnEmptyString: false
+});
+
+// Only pass UI keys and numeric counts. Clinical text stays outside i18next.
+export function t(key, { count } = {}) {
+  const options = { lng: getLanguage() };
+  if (Number.isFinite(count)) options.count = count;
+  return ui.t(key, options);
+}
 
 // Keep legacy message fragments in catalogue order. Exclude self-matches such as
 // "Consultand" in "Consultando(a)" so an observer pass cannot expand them forever.

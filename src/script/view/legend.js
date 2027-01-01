@@ -1,3 +1,5 @@
+import { t as ui } from 'pedigree/i18n';
+
 /**
  * Base class for various "legend" widgets
  *
@@ -19,7 +21,7 @@ var Legend = Class.create( {
       editor.getWorkspace().getWorkArea().insert(legendContainer);
     }
 
-    this._legendBox = new Element('div', {'class' : 'legend-box', id: 'legend-box'});
+    this._legendBox = new Element('div', {'class' : 'legend-box', id: 'legend-box', 'data-no-translate': '1'});
     this._legendBox.hide();
     legendContainer.insert(this._legendBox);
 
@@ -285,7 +287,7 @@ var Legend = Class.create( {
       item.show();
       var label = item.down('.disorder-cases');
       if (label) {
-        label.update(cases + '&nbsp;case' + ((cases - 1) && 's' || ''));
+        label.update(cases + '&nbsp;' + ui('legend.cases', { count: cases }));
       }
     } else {
       item.hide();

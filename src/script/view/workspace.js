@@ -1,7 +1,7 @@
 import AbstractHoverbox from 'pedigree/view/abstractHoverbox';
 import Raphael from 'pedigree/raphael';
 import DriveBackend from '../DriveBackend';
-import { translate } from '../i18n';
+import { t } from '../i18n';
 
 function createMenuCredits() {
   var link = function(label, href) {
@@ -9,20 +9,20 @@ function createMenuCredits() {
   };
   return new Element('footer', {'class': 'menu-credits'})
     .insert(new Element('strong')
-      .insert(translate('Maintained by '))
+      .insert(t('credits.maintainedBy'))
       .insert(link('Fabiano Poswar', 'https://fabianoposwar.com')))
     .insert(new Element('span')
-      .insert(translate('Based on '))
+      .insert(t('credits.basedOn'))
       .insert(link('Open Pedigree', 'https://github.com/phenotips/open-pedigree'))
-      .insert(translate(' by PhenoTips')))
+      .insert(t('credits.byPhenoTips')))
     .insert(new Element('span')
-      .insert(translate('Free and open-source') + ' · ')
+      .insert(t('credits.openSource') + ' · ')
       .insert(link('LGPL-2.1', 'https://github.com/faliwar/open-pedigree-xml/blob/master/LICENSE'))
       .insert(new Element('span', {'class': 'policy-separator'}).update(' · '))
       .insert(new Element('span', {'class': 'policy-links'})
-        .insert(link(translate('Privacy'), 'privacy.html'))
+        .insert(link(t('credits.privacy'), 'privacy.html'))
         .insert(' · ')
-        .insert(link(translate('Terms'), 'terms.html'))));
+        .insert(link(t('credits.terms'), 'terms.html'))));
 }
 
 /*!
@@ -399,7 +399,7 @@ var Workspace = Class.create({
      * @method generateTopMenu
      */
   generateTopMenu: function(showClose) {
-    var menu = new Element('div', {'id' : 'editor-menu'});
+    var menu = new Element('div', {'id' : 'editor-menu', 'data-no-translate': '1'});
 
     menu.insert(new Element('a', {'class': 'title', 'href': 'https://github.com/faliwar/open-pedigree-xml'})
         .update('Open Pedigree X'));
@@ -420,9 +420,9 @@ var Workspace = Class.create({
     if (editor.isUnsupportedBrowser()) {
       submenus = [{
         name : 'input',
-        title: translate('Info'),
+        title: t('menu.info'),
         items: [
-          { key : 'readonlymessage', label : translate('Unsuported browser mode'), icon : 'exclamation-triangle'}
+          { key : 'readonlymessage', label : t('menu.unsupportedBrowser'), icon : 'exclamation-triangle'}
         ]
       }];
     } else {
@@ -433,21 +433,21 @@ var Workspace = Class.create({
           name : 'drive',
           title: 'Google Drive',
           items: [
-            { key : 'open-drive', label : translate('Open XML'), icon : 'folder-open'},
-            { key : 'save-drive', label : translate('Save XML'), icon : 'save'},
-            { key : 'rename-drive', label : translate('Rename XML'), icon : 'edit'}
+            { key : 'open-drive', label : t('drive.openXml'), icon : 'folder-open'},
+            { key : 'save-drive', label : t('drive.saveXml'), icon : 'save'},
+            { key : 'rename-drive', label : t('drive.renameXml'), icon : 'edit'}
           ]
         });
       } else {
         var driveItems = [
-          { key : 'open-drive',    label : translate('Open from Google Drive'), icon : 'folder-open'},
-          { key : 'save-drive',    label : translate('Save to Google Drive'),   icon : 'save'},
-          { key : 'save-as-drive', label : translate('Save as new in Drive'),   icon : 'copy'},
-          { key : 'rename-drive',  label : translate('Rename in Drive'),        icon : 'edit'}
+          { key : 'open-drive',    label : t('drive.open'), icon : 'folder-open'},
+          { key : 'save-drive',    label : t('drive.save'),   icon : 'save'},
+          { key : 'save-as-drive', label : t('drive.saveAs'),   icon : 'copy'},
+          { key : 'rename-drive',  label : t('drive.rename'),        icon : 'edit'}
         ];
         if (DriveBackend.shouldShowConfigUi()) {
           driveItems.push({ separator : true });
-          driveItems.push({ key : 'drive-config', label : translate('Configure Google Drive'), icon : 'cog' });
+          driveItems.push({ key : 'drive-config', label : t('drive.configure'), icon : 'cog' });
         }
         submenus.push({
           name : 'drive',
@@ -459,49 +459,49 @@ var Workspace = Class.create({
 
       submenus = submenus.concat([{
         name : 'input',
-        title: translate('Load'),
+        title: t('menu.load'),
         items: [
-          { key : 'templates', label : translate('Templates'), icon : 'copy'},
-          { key : 'import',    label : translate('Import'), icon : 'file-import'}
+          { key : 'templates', label : t('menu.templates'), icon : 'copy'},
+          { key : 'import',    label : t('menu.import'), icon : 'file-import'}
         ]
       }, {
         name : 'edit',
-        title: translate('Edit'),
+        title: t('menu.edit'),
         items: [
-          { key : 'undo', label : translate('Undo'), icon : 'undo', iconOnly : true},
-          { key : 'redo', label : translate('Redo'), icon : 'redo', iconOnly : true},
-          { key : 'search', label : translate('Find people'), icon : 'search', iconOnly : true}
+          { key : 'undo', label : t('menu.undo'), icon : 'undo', iconOnly : true},
+          { key : 'redo', label : t('menu.redo'), icon : 'redo', iconOnly : true},
+          { key : 'search', label : t('menu.search'), icon : 'search', iconOnly : true}
         ]
       }, {
         name : 'tools',
-        title: translate('Tools'),
-        dropdown: { key : 'tools-menu', label : translate('Tools'), icon : 'tools' },
+        title: t('menu.tools'),
+        dropdown: { key : 'tools-menu', label : t('menu.tools'), icon : 'tools' },
         items: [
-          { key : 'relayout',  label : translate('Re-layout'), icon : 'sitemap'},
-          { key : 'focus-mode', label : translate('Focus mode'), icon : 'crosshairs'},
-          { key : 'expand-all', label : translate('Show all hidden branches'), icon : 'expand-arrows-alt'},
-          { key : 'labels',    label : translate('Labels'),    icon : 'tags'},
-          { key : 'pedigree-info', label : translate('Title and header'), icon : 'heading'},
-          { key : 'add-note',  label : translate('Add note on chart'), icon : 'sticky-note'},
-          { key : 'history',   label : translate('History'),   icon : 'history'},
-          { key : 'cascade',   label : translate('Cascade testing'), icon : 'project-diagram'},
-          { key : 'hpo-checklist', label : translate('HPO checklist'), icon : 'clipboard-list'},
-          { key : 'family-summary', label : translate('Family history summary'), icon : 'file-medical-alt'},
-          { key : 'split-merge', label : translate('Split or merge pedigrees'), icon : 'object-group'},
-          { key : 'copy-image', label : translate('Copy as image'), icon : 'image'},
-          { key : 'shortcuts', label : translate('Keyboard shortcuts'), icon : 'keyboard'},
-          { key : 'whats-new', label : translate("What's new"), icon : 'star'},
+          { key : 'relayout',  label : t('menu.relayout'), icon : 'sitemap'},
+          { key : 'focus-mode', label : t('menu.focus'), icon : 'crosshairs'},
+          { key : 'expand-all', label : t('menu.expandAll'), icon : 'expand-arrows-alt'},
+          { key : 'labels',    label : t('menu.labels'),    icon : 'tags'},
+          { key : 'pedigree-info', label : t('menu.header'), icon : 'heading'},
+          { key : 'add-note',  label : t('menu.note'), icon : 'sticky-note'},
+          { key : 'history',   label : t('menu.history'),   icon : 'history'},
+          { key : 'cascade',   label : t('menu.cascade'), icon : 'project-diagram'},
+          { key : 'hpo-checklist', label : t('checklist.title'), icon : 'clipboard-list'},
+          { key : 'family-summary', label : t('menu.familySummary'), icon : 'file-medical-alt'},
+          { key : 'split-merge', label : t('menu.splitMerge'), icon : 'object-group'},
+          { key : 'copy-image', label : t('menu.copyImage'), icon : 'image'},
+          { key : 'shortcuts', label : t('menu.shortcuts'), icon : 'keyboard'},
+          { key : 'whats-new', label : t('news.title'), icon : 'star'},
           { separator : true },
-          { key : 'clear',     label : translate('Clear all'), icon : 'times-circle'}
+          { key : 'clear',     label : t('menu.clear'), icon : 'times-circle'}
         ]
       }]);
     }
 
-    var outputItems = [{ key : 'export', label : translate('Export'), icon : 'file-export' }];
+    var outputItems = [{ key : 'export', label : t('menu.export'), icon : 'file-export' }];
     if (showClose) {
-      outputItems.push({ key : 'close', label : translate('Close'), icon : 'times' });
+      outputItems.push({ key : 'close', label : t('common.close'), icon : 'times' });
     }
-    submenus.push({ name : 'output', title: translate('Output'), items: outputItems });
+    submenus.push({ name : 'output', title: t('menu.output'), items: outputItems });
 
     var _createSubmenu = function(data) {
       var submenu = new Element('div', {'class' : data.name + '-actions action-group', 'data-title' : data.title || ''});
@@ -627,7 +627,7 @@ var Workspace = Class.create({
    */
   _setupMobileMenu: function(menu, mobileBar, actions, openDropdowns) {
     var _createBarButton = function(cls, icon, title) {
-      var btn = new Element('button', {'type': 'button', 'class': 'mobile-bar-button ' + cls, 'title': translate(title), 'aria-label': translate(title)});
+      var btn = new Element('button', {'type': 'button', 'class': 'mobile-bar-button ' + cls, 'title': title, 'aria-label': title});
       btn.insert(new Element('span', {'class': 'fa fa-fw fa-' + icon}));
       mobileBar.insert(btn);
       return btn;
@@ -639,14 +639,14 @@ var Workspace = Class.create({
         return;
       }
       menu.addClassName('has-quick-' + key);
-      var quick = _createBarButton('quick-' + key, key, key.charAt(0).toUpperCase() + key.slice(1));
+      var quick = _createBarButton('quick-' + key, key, original.getAttribute('aria-label'));
       quick.observe('click', function(e) {
         e.stop();
         original.click();
       });
     });
 
-    var toggle = new Element('button', {'type': 'button', 'class': 'mobile-bar-button menu-toggle', 'title': translate('Menu'), 'aria-label': translate('Menu')});
+    var toggle = new Element('button', {'type': 'button', 'class': 'mobile-bar-button menu-toggle', 'title': t('menu.toggle'), 'aria-label': t('menu.toggle')});
     toggle.insert(new Element('span', {'class': 'fa fa-fw fa-bars icon-open'}));
     toggle.insert(new Element('span', {'class': 'fa fa-fw fa-times icon-close'}));
     toggle.writeAttribute({'aria-expanded': 'false', 'aria-controls': 'editor-menu-actions'});

@@ -1,4 +1,4 @@
-import { translate } from 'pedigree/i18n';
+import { t } from 'pedigree/i18n';
 import { mondoId } from 'pedigree/model/conditionIds';
 import { isRealPerson } from 'pedigree/model/kinship';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
@@ -23,7 +23,7 @@ function option(select, value, label) {
 
 function addButton(container, label, handler, primary) {
   var wrapper = element('span', 'buttonwrapper');
-  var node = element('button', primary ? 'button opx-hpo-checklist-primary' : 'button secondary', translate(label));
+  var node = element('button', primary ? 'button opx-hpo-checklist-primary' : 'button secondary', label);
   node.type = 'button';
   node.addEventListener('click', handler);
   wrapper.appendChild(node);
@@ -33,7 +33,7 @@ function addButton(container, label, handler, primary) {
 
 function field(wrapper, text, control) {
   var label = element('label', 'opx-hpo-checklist-field');
-  label.append(element('span', null, translate(text)), control);
+  label.append(element('span', null, text), control);
   wrapper.appendChild(label);
 }
 
@@ -48,7 +48,7 @@ function records(ed) {
     if (!person || (person.isVirtual && person.isVirtual())) continue;
     var name = person.getName && person.getName();
     var number = numbers[id] && numbers[id].label;
-    people.set(id, { node: person, label: [number, name].filter(Boolean).join(' · ') || translate('Person') + ' #' + id });
+    people.set(id, { node: person, label: [number, name].filter(Boolean).join(' · ') || t('checklist.person') + ' #' + id });
     (person.getDisorders() || []).forEach(function(key) {
       var code = mondoId(key);
       if (!code || diseases.has(code)) return;
@@ -64,31 +64,30 @@ export function showPhenotypeChecklist(ed, personId) {
   if (currentDialog) return;
   var data = records(ed);
   var content = element('div', 'opx-hpo-checklist');
-  content.setAttribute('data-no-translate', '1');
-  var intro = element('p', 'opx-hpo-checklist-note', translate('Review findings for a diagnosis without assigning it to this person. The list does not confirm or rule out a diagnosis.'));
+  var intro = element('p', 'opx-hpo-checklist-note', t('checklist.description'));
   content.appendChild(intro);
   var controls = element('div', 'opx-hpo-checklist-controls');
   var personSelect = element('select', 'opx-hpo-person');
   data.people.forEach(function(entry, id) { option(personSelect, String(id), entry.label); });
   var initialPerson = data.people.has(personId) ? personId : data.graph.getProbandId();
   if (data.people.has(initialPerson)) personSelect.value = String(initialPerson);
-  field(controls, 'Person to review', personSelect);
+  field(controls, t('checklist.review'), personSelect);
   var diseaseSelect = element('select', 'opx-hpo-disease');
   [...data.diseases.entries()].sort(function(a, b) { return a[1].localeCompare(b[1]); })
     .forEach(function([id, label]) { option(diseaseSelect, id, label); });
-  field(controls, 'Reference diagnosis (MONDO)', diseaseSelect);
+  field(controls, t('checklist.reference'), diseaseSelect);
   content.appendChild(controls);
 
   var lookup = element('div', 'opx-hpo-checklist-actions');
-  var loadButton = addButton(lookup, 'Load HPO checklist', load);
-  lookup.appendChild(element('small', null, translate('Only the public MONDO code is sent to Monarch. No person or pedigree data are sent.')));
+  var loadButton = addButton(lookup, t('checklist.load'), load);
+  lookup.appendChild(element('small', null, t('checklist.privacy')));
   content.appendChild(lookup);
   var status = element('p', 'opx-hpo-checklist-note');
   status.setAttribute('role', 'status');
   content.appendChild(status);
   var search = element('input', 'opx-hpo-checklist-filter');
   search.type = 'search';
-  search.placeholder = translate('Filter by HPO name or code');
+  search.placeholder = t('checklist.filter');
   search.setAttribute('aria-label', search.placeholder);
   search.hidden = true;
   content.appendChild(search);
@@ -96,8 +95,8 @@ export function showPhenotypeChecklist(ed, personId) {
   list.hidden = true;
   content.appendChild(list);
   var footer = element('div', 'opx-hpo-checklist-actions opx-hpo-checklist-footer');
-  var saveButton = addButton(footer, 'Apply findings', save, true);
-  addButton(footer, 'Close', close);
+  var saveButton = addButton(footer, t('checklist.apply'), save, true);
+  addButton(footer, t('common.close'), close);
   content.appendChild(footer);
 
   var result = null;
@@ -108,7 +107,7 @@ export function showPhenotypeChecklist(ed, personId) {
   var previousDisease = diseaseSelect.value;
   var closed = false;
   var confirmDiscard = function() {
-    return !edits.size || window.confirm(translate('Discard unapplied checklist changes?'));
+    return !edits.size || window.confirm(t('checklist.discard'));
   };
 
   function resetPerson() {
@@ -128,14 +127,14 @@ export function showPhenotypeChecklist(ed, personId) {
     saveButton.disabled = edits.size === 0;
     if (!result || !result.terms.length) return;
     var query = search.value.trim().toLowerCase();
-    var shown = result.terms.filter(function(t) {
-      return (t.label + ' ' + t.id).toLowerCase().includes(query);
+    var shown = result.terms.filter(function(term) {
+      return (term.label + ' ' + term.id).toLowerCase().includes(query);
     });
     // Keep the rows in place while the user selects a value. Sort recorded entries on render.
     shown.sort(function(a, b) {
       return Number(initial.get(a.id) === 'unreviewed') - Number(initial.get(b.id) === 'unreviewed');
     });
-    if (!shown.length) list.appendChild(element('p', 'opx-hpo-checklist-note', translate('No matching HPO terms.')));
+    if (!shown.length) list.appendChild(element('p', 'opx-hpo-checklist-note', t('checklist.noMatches')));
     shown.forEach(function(term) {
       var row = element('div', 'opx-hpo-checklist-row');
       var link = createHpoLink(term.id, term.label);
@@ -144,10 +143,10 @@ export function showPhenotypeChecklist(ed, personId) {
       var answer = element('select');
       answer.setAttribute('aria-label', term.label + ' (' + term.id + ')');
       var original = initial.get(term.id) || 'unreviewed';
-      if (original === 'conflict') option(answer, 'conflict', translate('Conflicting records'));
-      option(answer, 'unreviewed', translate('Not assessed'));
-      option(answer, 'present', translate('Present'));
-      option(answer, 'absent', translate('Absent (assessed)'));
+      if (original === 'conflict') option(answer, 'conflict', t('checklist.conflict'));
+      option(answer, 'unreviewed', t('checklist.unreviewed'));
+      option(answer, 'present', t('checklist.present'));
+      option(answer, 'absent', t('checklist.absent'));
       answer.value = edits.get(term.id) || original;
       answer.addEventListener('change', function() {
         if (answer.value === original) edits.delete(term.id);
@@ -171,7 +170,7 @@ export function showPhenotypeChecklist(ed, personId) {
     var request = new AbortController();
     activeRequest = request;
     loadButton.disabled = true;
-    status.textContent = translate('Loading HPO annotations from Monarch…');
+    status.textContent = t('checklist.loading');
     var timer = setTimeout(function() { request.abort(); }, 15000);
     try {
       var loaded = await fetchPhenotypeChecklist(id, fetch, request.signal);
@@ -180,7 +179,7 @@ export function showPhenotypeChecklist(ed, personId) {
       cache.set(id, loaded);
       accept(loaded);
     } catch (error) {
-      if (!closed && activeRequest === request) status.textContent = translate('Could not load HPO annotations. Try again later.');
+      if (!closed && activeRequest === request) status.textContent = t('checklist.loadFailed');
     } finally {
       clearTimeout(timer);
       if (activeRequest === request) {
@@ -193,9 +192,9 @@ export function showPhenotypeChecklist(ed, personId) {
   function accept(loaded) {
     result = loaded;
     var message = loaded.terms.length
-      ? loaded.terms.length + ' ' + translate('HPO terms from Monarch (direct annotations)')
-      : translate('No direct HPO annotations for this MONDO code in Monarch.');
-    if (loaded.truncated) message += ' ' + translate('The list is partial.');
+      ? t('checklist.terms', { count: loaded.terms.length })
+      : t('checklist.empty');
+    if (loaded.truncated) message += ' ' + t('checklist.partial');
     status.textContent = message;
     resetPerson();
   }
@@ -206,7 +205,7 @@ export function showPhenotypeChecklist(ed, personId) {
     if (!edits.size || !person) return;
     // Do not apply to a different person if the chart changed while this dialog was open.
     if (data.graph !== ed.getGraph() || ed.getNode(id) !== person.node) {
-      status.textContent = translate('The pedigree changed. Reopen this checklist before applying findings.');
+      status.textContent = t('checklist.changed');
       return;
     }
     var next = applyPhenotypeChecklist(person.node.getHPO(), person.node.getHPOAbsent(), edits);
@@ -249,13 +248,14 @@ export function showPhenotypeChecklist(ed, personId) {
   search.addEventListener('input', render);
   if (!data.people.size || !data.diseases.size) {
     controls.hidden = lookup.hidden = true;
-    status.textContent = translate('Record a diagnosis with a MONDO code in the pedigree to use this checklist.');
+    status.textContent = t('checklist.noDiagnosis');
   }
   resetPerson();
   currentDialog = new PhenoTips.widgets.ModalPopup(content, {
     close: { method: close, keys: ['Esc'] }
   }, {
-    extraClassName: 'opx-hpo-checklist-modal', title: translate('HPO checklist'), displayCloseButton: false, removeOnClose: true
+    extraClassName: 'opx-hpo-checklist-modal', title: t('checklist.title'), displayCloseButton: false, removeOnClose: true
   });
   currentDialog.show();
+  currentDialog.dialog.setAttribute('data-no-translate', '1');
 }

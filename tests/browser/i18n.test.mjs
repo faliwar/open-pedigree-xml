@@ -177,3 +177,177 @@ test('the same clinical choices save identical records in English and Portuguese
   }
   assert.deepEqual(records[0], records[1]);
 });
+
+test('the desktop and mobile menus, news and draft recovery use explicit Portuguese labels', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openTrio(browser, 'pt-BR');
+  const tools = page.locator('#action-tools-menu');
+  assert.equal(await tools.locator('.menu-item-label').textContent(), 'Ferramentas');
+  await tools.click();
+  const credits = page.locator('.menu-credits');
+  await credits.waitFor();
+  assert.equal(await credits.locator('strong').textContent(), 'Mantido por Fabiano Poswar');
+  await page.locator('#action-whats-new').click();
+  assert.equal(await page.locator('.news-title').textContent(), 'Novidades');
+  await page.locator('.news-card [aria-label="Fechar"]').click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.mobile-bar-actions .menu-toggle').click();
+  assert.equal(await page.locator('.quick-undo').getAttribute('aria-label'), 'Desfazer');
+  await page.locator('#editor-menu-actions > .menu-credits').waitFor();
+  assert.equal(await credits.locator('a', { hasText: 'Open Pedigree' }).getAttribute('href'),
+    'https://github.com/phenotips/open-pedigree');
+  await page.locator('.mobile-bar-actions .menu-toggle').click();
+
+  await page.evaluate(() => {
+    localStorage.setItem('openpedigree_draft_v1', JSON.stringify({
+      v: 1, label: 'Positive test', savedAt: new Date().getTime() - 86400000,
+      people: 3, json: editor.getGraph().toJSON()
+    }));
+    editor.getStartScreen().start();
+  });
+  assert.equal(await page.locator('.start-draft-title').textContent(), 'Positive test');
+  assert.equal(await page.locator('.start-draft-meta').textContent(), '3 pessoas · editado há 1 dia');
+  assert.deepEqual(errors, []);
+});
+
+test('the translated HPO checklist preserves names, term IDs and clinical selections', async t => {
+  const browser = await launch(t);
+  for (const lang of ['en', 'pt-BR']) {
+    const { page, errors } = await openTrio(browser, lang);
+    await page.route('https://api.monarchinitiative.org/v3/api/association?*', route => {
+      const items = ['Left', 'Positive test'].map((label, index) => ({
+        subject: 'MONDO:0005148', predicate: 'biolink:has_phenotype', negated: false,
+        object: ['HP:0001250', 'HP:0001263'][index], object_label: label
+      }));
+      return route.fulfill({ json: { total: items.length, items } });
+    });
+    await page.evaluate(() => {
+      const person = editor.getNode(editor.getGraph().getProbandId());
+      person.setFirstName('Consultand');
+      person.setDisorders(['MONDO:0005148']);
+    });
+    await page.locator('#action-tools-menu').click();
+    await page.locator('#action-hpo-checklist').click();
+    assert.match(await page.locator('.opx-hpo-person option:checked').textContent(), /Consultand/);
+    await page.getByRole('button', { name: lang === 'en' ? 'Load HPO checklist' : 'Carregar checklist de HPO' }).click();
+    const rows = page.locator('.opx-hpo-checklist-row');
+    await rows.first().waitFor();
+    assert.deepEqual(await rows.locator('a').allTextContents(), ['Left', 'Positive test']);
+    assert.equal(await rows.first().locator('option[value="present"]').textContent(),
+      lang === 'en' ? 'Present' : 'Presente');
+    await rows.first().locator('select').selectOption('present');
+    await rows.last().locator('select').selectOption('absent');
+    await page.locator('.opx-hpo-checklist-primary').click();
+    assert.deepEqual(await page.evaluate(() => {
+      const person = editor.getNode(editor.getGraph().getProbandId());
+      return [person.getHPOForExport(), person.getHPOAbsentForExport()];
+    }), [['HP:0001250'], ['HP:0001263']]);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test('person, relationship and group menus localize labels while retaining the same codes', async t => {
+  const browser = await launch(t);
+  for (const lang of ['en', 'pt-BR']) {
+    const { page, errors } = await openTrio(browser, lang);
+    const pt = lang === 'pt-BR';
+    const menus = await page.evaluate(() => {
+      const person = editor.getNode(editor.getGraph().getProbandId());
+      person.setFirstName('Positive test');
+      person.setComments('clinical.gene');
+      const menu = editor.getNodeMenu();
+      menu.show(person, 150, 130);
+      const options = sel => [...menu.form.querySelectorAll(sel)].map(o => [o.value, o.text]);
+      const group = editor.getNodeGroupMenu().form;
+      const couple = editor.getPartnershipMenu().form;
+      return {
+        tabs: [...menu.menuBox.querySelectorAll('.tabs dd a')].map(a => a.textContent),
+        name: menu.form.querySelector('[name=name]').value,
+        comments: menu.form.querySelector('textarea[name=comments]').value,
+        weeks: options('select[name=gestation_age] option').slice(1, 4),
+        adoption: options('select[name=adoption] option')[1],
+        carrier: [...menu.form.querySelectorAll('input[name=carrier]')].map(o => o.value),
+        group: group.querySelector('.field-numInGroup .field-name').textContent,
+        couple: [...couple.querySelectorAll('input[name=consangr]')].map(o => o.value),
+        relationship: couple.querySelector('.field-consangr .field-name').textContent
+      };
+    });
+    assert.deepEqual(menus.tabs, pt ? ['Pessoal', 'Clínico'] : ['Personal', 'Clinical']);
+    assert.equal(menus.name, 'Positive test');
+    assert.equal(menus.comments, 'clinical.gene');
+    assert.deepEqual(menus.weeks, pt
+      ? [['0', '0 semanas'], ['1', '1 semana'], ['2', '2 semanas']]
+      : [['0', '0 weeks'], ['1', '1 week'], ['2', '2 weeks']]);
+    assert.deepEqual(menus.adoption, ['in', pt ? 'Adotado pela família' : 'Adopted in']);
+    assert.deepEqual(menus.carrier, ['', 'carrier', 'affected', 'presymptomatic']);
+    assert.equal(menus.group, pt ? 'Número de pessoas neste grupo' : 'Number of persons in this group');
+    assert.deepEqual(menus.couple, ['A', 'Y', 'N']);
+    assert.equal(menus.relationship, pt ? 'Consanguinidade nesta relação' : 'Consanguinity of this relationship');
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test('dynamic clinical fields, ISCN cards and diagnosis details preserve the original record', async t => {
+  const browser = await launch(t);
+  const records = [];
+  for (const lang of ['en', 'pt-BR']) {
+    const { page, errors } = await openTrio(browser, lang);
+    const pt = lang === 'pt-BR';
+    await page.evaluate(() => {
+      const person = editor.getNode(editor.getGraph().getProbandId());
+      person.setDisorders(['Breast cancer']);
+      person.setDisorderDetails({ 'Breast cancer': {
+        fields: [{ name: 'Positive test', value: 'Left' }, { name: 'ER', value: 'clinical.title' }]
+      } });
+      person.setGeneticTests([
+        { gene: 'GBA1', classification: 'P', lab: 'Gene panel' },
+        { testType: 'cytogenetics', variant: '47,XX,+21', classification: 'P', method: 'G-banding' }
+      ]);
+      editor.getClinicalDetailsDialog().show(person);
+    });
+    const row = page.locator('.clinical-test').first();
+    assert.equal(await row.locator('.clinical-w-result option:checked').textContent(), pt ? 'Patogênica' : 'Pathogenic');
+    await row.locator('.clinical-gene').fill('MT-TL1');
+    assert.equal(await row.locator('.clinical-w-gene .clinical-label').textContent(), pt ? 'Gene mitocondrial' : 'Mitochondrial gene');
+    await row.locator('.clinical-variant-input').fill('m.3243A>G');
+    await row.locator('.clinical-heteroplasmy').fill('65%');
+    const cyto = page.locator('.clinical-test').last();
+    await cyto.locator('.clinical-variant-lookup').click();
+    await page.locator('.variant-card-class').waitFor();
+    assert.equal(await page.locator('.variant-card-subtitle').textContent(),
+      pt ? 'Trissomia 21 (Síndrome de Down)' : 'Trisomy 21 (Down syndrome)');
+    assert.match(await page.locator('.variant-card-title').textContent(), /47,XX,\+21/);
+    await page.locator('.variant-card-close').click();
+
+    const basis = page.locator('#clinical-dx-types option').first();
+    assert.equal(await basis.getAttribute('label'), pt ? 'Diagnóstico clínico' : 'Clinical Diagnosis');
+    await page.locator('input[list=clinical-dx-types]').fill(await basis.getAttribute('value'));
+    const laterality = page.locator('.clinical-dx-fields select').first();
+    await laterality.selectOption('Left');
+    assert.equal(await laterality.locator('option:checked').textContent(), pt ? 'Esquerda' : 'Left');
+    assert.equal(await page.locator('.clinical-dx-fields select').nth(1).locator('option:checked').textContent(), 'clinical.title');
+    assert.equal(await page.locator('.clinical-dx-fields .clinical-label').last().textContent(), 'Positive test');
+    await page.locator('.clinical-save').click();
+    const record = await page.evaluate(() => {
+      const person = editor.getNode(editor.getGraph().getProbandId());
+      return { tests: person.getGeneticTests(), details: person.getDisorderDetails() };
+    });
+    const dx = record.details['Breast cancer'];
+    assert.equal(dx.type, 'Clinical Diagnosis');
+    assert.deepEqual(Object.fromEntries(dx.fields.map(f => [f.name, f.value])), {
+      'Positive test': 'Left', ER: 'clinical.title', Breast: 'Left'
+    });
+    assert.equal(record.tests[0].variant, 'm.3243A>G');
+    assert.equal(record.tests[0].zygosity, '65%');
+    assert.equal(record.tests[0].lab, 'Gene panel');
+    assert.equal(record.tests[1].variant, '47,XX,+21');
+    assert.equal(record.tests[1].classification, 'P');
+    records.push(record);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  assert.deepEqual(records[0], records[1]);
+});

@@ -1,3 +1,4 @@
+import { t as ui } from 'pedigree/i18n';
 import Raphael from 'pedigree/raphael';
 import Legend from 'pedigree/view/legend';
 
@@ -12,7 +13,7 @@ var GeneLegend = Class.create( Legend, {
 
   initialize: function($super) {
     // genes with a positive test result, plus candidate genes from older files
-    $super('Genes');
+    $super(ui('legend.genes'));
     if (this._legendBox) {
       if (this._legendBox.addClassName) {
         this._legendBox.addClassName('gene-legend-box');

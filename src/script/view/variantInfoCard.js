@@ -1,4 +1,5 @@
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
+import { testOptionLabel, sexWarning, iscnLabel, repeatLabel, predictionLabel } from 'pedigree/view/clinicalLabels';
 import {
   lookupVariant,
   formatAlleleFrequency
@@ -42,7 +43,7 @@ var _starsHtml = function(stars) {
 var _zygosityLabel = function(code) {
   if (!code) return '';
   for (var i = 0; i < ZYGOSITIES.length; i++) {
-    if (ZYGOSITIES[i].code === code) return translate(ZYGOSITIES[i].label);
+    if (ZYGOSITIES[i].code === code) return testOptionLabel(ZYGOSITIES[i].label);
   }
   return code;
 };
@@ -155,12 +156,12 @@ var showVariantInfoCard = function(test, anchorEl, options) {
   var gene = (test.gene || '').trim().toUpperCase();
   var variant = (test.variant || '').trim();
   var protein = (test.protein || '').trim();
-  var titleMain = [gene, variant || protein].filter(Boolean).join(' ') || translate('Genetic variant');
+  var titleMain = [gene, variant || protein].filter(Boolean).join(' ') || ui('variantCard.title');
   if (isCnvMode) {
-    titleMain = [gene, variant].filter(Boolean).join(' ') || translate('Cytogenetics / Microarray (ISCN)');
+    titleMain = [gene, variant].filter(Boolean).join(' ') || ui('testOption.cytogenetics');
   } else if (isRepeatMode) {
     var motifStr = protein ? '(' + protein + ')' : '';
-    titleMain = [gene, motifStr, variant].filter(Boolean).join(' ') || translate(tt === 'southern' ? 'Southern blot' : 'Repeat expansion (STR / RP-PCR)');
+    titleMain = [gene, motifStr, variant].filter(Boolean).join(' ') || (tt === 'southern' ? ui('variantCard.southern') : ui('variantCard.repeat'));
   }
 
   var card = new Element('div', {
@@ -181,8 +182,8 @@ var showVariantInfoCard = function(test, anchorEl, options) {
   var closeBtn = new Element('button', {
     'type': 'button',
     'class': 'variant-card-close',
-    'title': translate('Close'),
-    'aria-label': translate('Close')
+    'title': ui('common.close'),
+    'aria-label': ui('common.close')
   }).update('&times;');
   closeBtn.observe('click', function(e) {
     e.stop();
@@ -195,7 +196,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
   if (isSeqMode || isCnvMode) {
     body.insert(new Element('div', { 'class': 'variant-card-loading' })
       .insert(new Element('span', { 'class': 'variant-card-spinner' }))
-      .insert(new Element('span').update(translate(isCnvMode ? 'Looking up ISCN, ClinGen & UCSC…' : 'Looking up ClinVar & MyVariant.info…'))));
+      .insert(new Element('span').update(isCnvMode ? ui('variantCard.lookingUpIscn') : ui('variantCard.lookingUpVariant'))));
   }
   card.insert(body);
 
@@ -257,7 +258,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     var bits = [];
     if (test.classification) {
       var cInfo = classificationInfo(test.classification);
-      bits.push(translate('Recorded:') + ' ' + translate(cInfo.label));
+      bits.push(ui('variantCard.recorded') + ' ' + testOptionLabel(cInfo.label));
     }
     if (test.method) bits.push(test.method);
     var zyg = _zygosityLabel(test.zygosity);
@@ -281,15 +282,15 @@ var showVariantInfoCard = function(test, anchorEl, options) {
         var sexMismatch = checkChromosomalSexDiscordance(variant, options.gender, options.sexAtBirth);
         if (sexMismatch) {
           body.insert(new Element('div', { 'class': 'clinical-sex-warning is-in-card' })
-            .update('&#9888; ' + formatSexDiscordanceWarning(sexMismatch, translate).escapeHTML()));
+            .update('&#9888; ' + formatSexDiscordanceWarning(sexMismatch, sexWarning).escapeHTML()));
         }
       }
 
       var rec = res.record;
       if (!res.found || !rec) {
         var emptyMsg = res.error === 'network' || res.error === 'offline'
-          ? translate('Could not reach ClinGen / UCSC. Check your internet connection or use the links below.')
-          : translate('Unrecognized ISCN region. Use the external links below to search ClinGen or DECIPHER.');
+          ? ui('variantCard.iscnOffline')
+          : ui('variantCard.unknownRegion');
         body.insert(new Element('div', { 'class': 'variant-card-empty' }).update(emptyMsg.escapeHTML()));
         renderLocalSummary(body);
         _positionCard(card, anchorEl);
@@ -297,14 +298,14 @@ var showVariantInfoCard = function(test, anchorEl, options) {
       }
 
       if (rec.title && rec.title !== variant) {
-        subtitleEl.update(translate(rec.title).escapeHTML());
+        subtitleEl.update(iscnLabel(rec.title).escapeHTML());
       }
 
       var effCode = rec.suggestedClassification || test.classification || '';
       var cnvTone = _badgeTone(effCode, '');
       var bannerLabel = rec.classificationLabel
-        ? translate(rec.classificationLabel)
-        : translate(classificationInfo(effCode).label);
+        ? iscnLabel(rec.classificationLabel)
+        : testOptionLabel(classificationInfo(effCode).label);
       var cnvBanner = new Element('div', { 'class': 'variant-card-banner is-' + cnvTone });
       cnvBanner.insert(new Element('div', { 'class': 'variant-card-banner-top' })
         .insert(new Element('span', { 'class': 'variant-card-class' }).update(bannerLabel.escapeHTML())));
@@ -313,15 +314,15 @@ var showVariantInfoCard = function(test, anchorEl, options) {
       var cnvGrid = new Element('dl', { 'class': 'variant-card-grid' });
       var addCnvRow = function(lbl, htmlVal) {
         if (!htmlVal) return;
-        cnvGrid.insert(new Element('dt').update(translate(lbl).escapeHTML()));
+        cnvGrid.insert(new Element('dt').update(lbl.escapeHTML()));
         cnvGrid.insert(new Element('dd').update(htmlVal));
       };
 
       if (rec.coordLabel) {
         var coordStr = rec.coordLabel.escapeHTML() + (rec.sizeLabel ? ' · <strong>' + rec.sizeLabel.escapeHTML() + '</strong>' : '');
-        addCnvRow('Coordinates', coordStr);
+        addCnvRow(ui('variantCard.coordinates'), coordStr);
       } else if (protein || test.zygosity) {
-        addCnvRow('Size / state', [protein, test.zygosity].filter(Boolean).join(' · ').escapeHTML());
+        addCnvRow(ui('variantCard.size'), [protein, test.zygosity].filter(Boolean).join(' · ').escapeHTML());
       }
 
       if (rec.recurrentRegions && rec.recurrentRegions.length) {
@@ -333,7 +334,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
             : r.name.escapeHTML();
           return badge + ' ' + link;
         }).join('<br>');
-        addCnvRow('ClinGen region', regHtml);
+        addCnvRow(ui('variantCard.region'), regHtml);
       }
 
       if (rec.dosageGenes && rec.dosageGenes.length) {
@@ -342,18 +343,18 @@ var showVariantInfoCard = function(test, anchorEl, options) {
           var lbl = g.score === '30' ? 'AR' : (g.mode + '=' + g.score);
           return '<span class="variant-score ' + cls + '">' + g.symbol.escapeHTML() + ' ' + lbl.escapeHTML() + '</span>';
         }).join(' ');
-        addCnvRow('Dosage genes', geneChips);
+        addCnvRow(ui('variantCard.dosageGenes'), geneChips);
       }
 
       if (typeof rec.codingGeneCount === 'number') {
         var sampleStr = rec.codingGenesSample && rec.codingGenesSample.length
           ? ' (' + rec.codingGenesSample.slice(0, 6).join(', ').escapeHTML() + (rec.codingGeneCount > 6 ? ', …' : '') + ')'
           : '';
-        addCnvRow('Coding genes', String(rec.codingGeneCount) + sampleStr);
+        addCnvRow(ui('variantCard.codingGenes'), String(rec.codingGeneCount) + sampleStr);
       }
 
       if (rec.clinicalNote) {
-        addCnvRow('Clinical note', translate(rec.clinicalNote).escapeHTML());
+        addCnvRow(ui('variantCard.note'), iscnLabel(rec.clinicalNote).escapeHTML());
       }
 
       if (cnvGrid.childNodes.length) body.insert(cnvGrid);
@@ -363,7 +364,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
         var applyBtn = new Element('button', {
           'type': 'button',
           'class': 'variant-card-apply'
-        }).update(translate('Apply ISCN data to test'));
+        }).update(ui('variantCard.applyIscn'));
         applyBtn.observe('click', function(e) {
           e.stop();
           options.onApply(rec);
@@ -382,22 +383,22 @@ var showVariantInfoCard = function(test, anchorEl, options) {
   if (isRepeatMode) {
     var locus = REPEAT_LOCI[gene] || null;
     if (locus && locus.disorder) {
-      subtitleEl.update(translate(locus.disorder).escapeHTML());
+      subtitleEl.update(repeatLabel(locus.disorder).escapeHTML());
     }
     var rInfo = classificationInfo(test.classification);
     var rBanner = new Element('div', { 'class': 'variant-card-banner is-' + _badgeTone(rInfo.code, '') });
     rBanner.insert(new Element('div', { 'class': 'variant-card-banner-top' })
-      .insert(new Element('span', { 'class': 'variant-card-class' }).update(translate(rInfo.label).escapeHTML())));
+      .insert(new Element('span', { 'class': 'variant-card-class' }).update(testOptionLabel(rInfo.label).escapeHTML())));
     body.insert(rBanner);
 
     var rGrid = new Element('dl', { 'class': 'variant-card-grid' });
     var addRepRow = function(lbl, val) {
       if (!val) return;
-      rGrid.insert(new Element('dt').update(translate(lbl).escapeHTML()));
+      rGrid.insert(new Element('dt').update(lbl.escapeHTML()));
       rGrid.insert(new Element('dd').update(val.escapeHTML()));
     };
-    addRepRow(tt === 'southern' ? 'Fragment / alleles' : 'Alleles (repeats)', variant ? (variant + (protein ? ' (' + protein + ')' : '')) : protein);
-    if (locus && locus.hint) addRepRow('Reference ranges', locus.hint);
+    addRepRow(tt === 'southern' ? ui('variantCard.fragments') : ui('variantCard.alleles'), variant ? (variant + (protein ? ' (' + protein + ')' : '')) : protein);
+    if (locus && locus.hint) addRepRow(ui('variantCard.ranges'), locus.hint);
     if (rGrid.childNodes.length) body.insert(rGrid);
     renderLocalSummary(body);
 
@@ -420,8 +421,8 @@ var showVariantInfoCard = function(test, anchorEl, options) {
 
     if (!res.found || !res.record) {
       var msg = res.error === 'network' || res.error === 'offline'
-        ? translate('Could not reach ClinVar / MyVariant.info. Check your internet connection or use the links below.')
-        : translate('Variant not found in ClinVar. Check the HGVS notation (e.g. c.68_69del) or search directly below.');
+        ? ui('variantCard.offline')
+        : ui('variantCard.notFound');
       body.insert(new Element('div', { 'class': 'variant-card-empty' }).update(msg.escapeHTML()));
       renderLocalSummary(body);
       _positionCard(card, anchorEl);
@@ -448,7 +449,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     var banner = new Element('div', { 'class': 'variant-card-banner is-' + tone });
     var topRow = new Element('div', { 'class': 'variant-card-banner-top' });
     topRow.insert(new Element('span', { 'class': 'variant-card-class' }).update(
-      (rec.classificationRaw || translate(notInClinVar ? 'Not found in ClinVar' : 'Unclassified')).escapeHTML()
+      (rec.classificationRaw || (notInClinVar ? ui('variantCard.absent') : ui('variantCard.unclassified'))).escapeHTML()
     ));
     if (rec.reviewStatus || rec.stars > 0) {
       topRow.insert(new Element('span', {
@@ -459,7 +460,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     banner.insert(topRow);
     var metaLine = [];
     if (rec.reviewStatus) metaLine.push(rec.reviewStatus);
-    if (rec.lastEvaluated) metaLine.push(translate('Evaluated') + ': ' + rec.lastEvaluated);
+    if (rec.lastEvaluated) metaLine.push(ui('variantCard.evaluated') + ': ' + rec.lastEvaluated);
     if (metaLine.length) {
       banner.insert(new Element('div', { 'class': 'variant-card-review' }).update(metaLine.join(' · ').escapeHTML()));
     }
@@ -469,22 +470,22 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     var grid = new Element('dl', { 'class': 'variant-card-grid' });
     var addRow = function(label, valueHtml) {
       if (!valueHtml) return;
-      grid.insert(new Element('dt').update(translate(label).escapeHTML()));
+      grid.insert(new Element('dt').update(label.escapeHTML()));
       grid.insert(new Element('dd').update(valueHtml));
     };
 
     var consParts = [];
     if (rec.hgvsP) consParts.push(rec.hgvsP.escapeHTML());
     if (rec.consequence) consParts.push(rec.consequence.escapeHTML());
-    if (consParts.length) addRow('Protein / effect', consParts.join(' · '));
+    if (consParts.length) addRow(ui('variantCard.effect'), consParts.join(' · '));
 
     var locParts = [];
     if (rec.grch38 && rec.grch38.label) locParts.push(rec.grch38.label.escapeHTML() + ' (GRCh38)');
     if (rec.rsid) locParts.push(rec.rsid.escapeHTML());
-    if (locParts.length) addRow('Position / dbSNP', locParts.join(' · '));
+    if (locParts.length) addRow(ui('variantCard.position'), locParts.join(' · '));
 
     if (rec.gnomadAf !== null && rec.gnomadAf !== undefined) {
-      addRow('gnomAD AF', formatAlleleFrequency(rec.gnomadAf).escapeHTML());
+      addRow(ui('variantCard.frequency'), formatAlleleFrequency(rec.gnomadAf).escapeHTML());
     }
 
     // In-silico predictors
@@ -503,23 +504,23 @@ var showVariantInfoCard = function(test, anchorEl, options) {
     }
     if (rec.siftPred) {
       var siftCls = rec.siftPred === 'Damaging' ? 'is-high' : 'is-low';
-      scores.push('<span class="variant-score ' + siftCls + '">SIFT ' + translate(rec.siftPred).escapeHTML() + '</span>');
+      scores.push('<span class="variant-score ' + siftCls + '">SIFT ' + predictionLabel(rec.siftPred).escapeHTML() + '</span>');
     }
     if (rec.polyphenPred) {
       var ppCls = rec.polyphenPred === 'Prob. damaging' ? 'is-high' : (rec.polyphenPred === 'Benign' ? 'is-low' : 'is-mid');
-      scores.push('<span class="variant-score ' + ppCls + '">PolyPhen-2 ' + translate(rec.polyphenPred).escapeHTML() + '</span>');
+      scores.push('<span class="variant-score ' + ppCls + '">PolyPhen-2 ' + predictionLabel(rec.polyphenPred).escapeHTML() + '</span>');
     }
     if (!scores.length && rec.vcf && rec.vcf.ref && rec.vcf.alt && rec.vcf.ref.length !== rec.vcf.alt.length) {
-      scores.push('<span class="variant-score is-neutral">' + translate('SNV-only predictors (indel)').escapeHTML() + '</span>');
+      scores.push('<span class="variant-score is-neutral">' + ui('variantCard.snvOnly').escapeHTML() + '</span>');
     }
     if (scores.length) {
-      addRow('In silico', scores.join(' '));
+      addRow(ui('variantCard.inSilico'), scores.join(' '));
     }
 
     if (rec.conditions && rec.conditions.length) {
       var shown = rec.conditions.slice(0, 3).map(function(c) { return c.escapeHTML(); }).join('; ');
       if (rec.conditions.length > 3) shown += ' (+' + (rec.conditions.length - 3) + ')';
-      addRow('Conditions', shown);
+      addRow(ui('variantCard.conditions'), shown);
     }
 
     if (grid.childNodes.length) {
@@ -532,7 +533,7 @@ var showVariantInfoCard = function(test, anchorEl, options) {
       var applyBtn = new Element('button', {
         'type': 'button',
         'class': 'variant-card-apply'
-      }).update(translate(notInClinVar ? 'Apply HGVS data to test' : 'Apply ClinVar data to test'));
+      }).update(notInClinVar ? ui('variantCard.applyHgvs') : ui('variantCard.applyClinvar'));
       applyBtn.observe('click', function(e) {
         e.stop();
         options.onApply(rec);

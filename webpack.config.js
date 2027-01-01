@@ -91,6 +91,11 @@ module.exports = {
   },
 
   plugins: [
+    // i18next's ESM entry omits the MIT notice. Let Terser include it in the license file.
+    new webpack.BannerPlugin({
+      test: /\.js$/,
+      banner: require('fs').readFileSync(path.join(path.dirname(require.resolve('i18next/package.json')), 'LICENSE'), 'utf8').trim()
+    }),
     // the app version comes only from package.json (bumped with "npm version")
     new webpack.DefinePlugin({
       __APP_VERSION__: JSON.stringify(require('./package.json').version)

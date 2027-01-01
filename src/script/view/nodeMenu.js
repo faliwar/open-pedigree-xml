@@ -5,7 +5,8 @@ import { mondoId } from 'pedigree/model/conditionIds';
 import { fetchHpoSuggestions, localHpoSuggestionId } from 'pedigree/model/hpoSuggestions';
 import { fetchMondoSuggestions, matchesMondoSuggestion, rankMondoSuggestions } from 'pedigree/model/mondoSuggestions';
 import AgeCalc from 'pedigree/view/ageCalc';
-import { translate, translateChoice } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
+import { ancestryLabel, ancestrySource, diagnosisLabel, testOptionLabel, sexWarning } from 'pedigree/view/clinicalLabels';
 import { classificationInfo, testTypeInfo, isMitochondrialTest, compactAge, ANCESTRY_OPTIONS, suggestedFields } from 'pedigree/model/clinicalData';
 import { showVariantInfoCard, closeVariantInfoCard, canShowTestInfoCard } from 'pedigree/view/variantInfoCard';
 import { checkChromosomalSexDiscordance, formatSexDiscordanceWarning } from 'pedigree/model/iscnLookup';
@@ -41,7 +42,7 @@ var NodeMenu = Class.create({
     if (otherCSSClass) {
       cssClass += ' ' + otherCSSClass;
     }
-    this.menuBox = new Element('div', {'class' : cssClass});
+    this.menuBox = new Element('div', {'class' : cssClass, 'data-no-translate': '1'});
 
     this.closeButton = new Element('span', {'class' : 'close-button'}).update('×');
     this.menuBox.insert({'top': this.closeButton});
@@ -64,7 +65,8 @@ var NodeMenu = Class.create({
         this.tabs[tabName] = new Element('div', {'id': 'tab_' + tabName, 'class': 'content ' + activeClass});
         this.form.insert(this.tabs[tabName]);
 
-        this.tabHeaders[tabName] = new Element('dd', {'class': activeClass}).insert('<a>' + tabName + '</a>');
+        var tabLabel = tabName === 'Personal' ? ui('person.personalTab') : ui('person.clinicalTab');
+        this.tabHeaders[tabName] = new Element('dd', {'class': activeClass}).insert(new Element('a').update(tabLabel));
         var _this = this;
         var switchTab = function(tabName) {
           return function() {
@@ -111,7 +113,7 @@ var NodeMenu = Class.create({
     // Optional toggle for distinct sex assigned at birth vs. gender so standard view stays clean
     if (this.fieldMap['gender'] && this.fieldMap['sex_at_birth']) {
       var toggleBox = new Element('div', {'class': 'field-box field-distinct_sex_gender'});
-      var toggleLabel = new Element('label', {'class': 'field-name'}).update(translate('Distinct sex at birth / gender'));
+      var toggleLabel = new Element('label', {'class': 'field-name'}).update(ui('person.distinctSex'));
       var toggleCheckbox = new Element('input', {type: 'checkbox', name: 'distinct_sex_gender', value: '1'});
       toggleLabel.insert({'top': toggleCheckbox});
       toggleBox.insert(toggleLabel);
@@ -358,7 +360,7 @@ var NodeMenu = Class.create({
             }, 65);
           },
           varname: 'q',
-          noresults: 'No matching terms',
+          noresults: ui('person.noMatches'),
           json: true,
           resultId: 'id',
           resultValue: 'value',
@@ -452,7 +454,7 @@ var NodeMenu = Class.create({
           var disorder = legend.getDisorder(disorderId);
           var name = disorder ? disorder.getName() : '';
           var id = mondoId(disorderId) || disorderId;
-          var item = { id: id, value: name, info: mondoId(id) || translate('Local text') };
+          var item = { id: id, value: name, info: mondoId(id) || ui('person.localText') };
           if (!q || matchesMondoSuggestion(item, q, false)) local.push(item);
         });
         return local;
@@ -825,7 +827,7 @@ var NodeMenu = Class.create({
     },
     'disease-picker' : function (data) {
       var result = this._generateEmptyField(data);
-      var diseasePicker = new Element('input', {type: 'text', 'class': 'suggest multi suggest-omim', name: data.name, placeholder: translate('Add a disorder…')});
+      var diseasePicker = new Element('input', {type: 'text', 'class': 'suggest multi suggest-omim', name: data.name, placeholder: ui('person.addDisorder')});
       result.insert(diseasePicker);
       diseasePicker._getValue = function() {
         var results = [];
@@ -850,7 +852,7 @@ var NodeMenu = Class.create({
     },
     'hpo-picker' : function (data) {
       var result = this._generateEmptyField(data);
-      var hpoPicker = new Element('input', {type: 'text', 'class': 'suggest multi suggest-hpo', name: data.name, placeholder: translate(data.placeholder || 'Add a phenotype…')});
+      var hpoPicker = new Element('input', {type: 'text', 'class': 'suggest multi suggest-hpo', name: data.name, placeholder: data.placeholder || ui('person.addPhenotype')});
       result.insert(hpoPicker);
       hpoPicker._getValue = function() {
         var results = [];
@@ -875,7 +877,7 @@ var NodeMenu = Class.create({
     },
     'gene-picker' : function (data) {
       var result = this._generateEmptyField(data);
-      var genePicker = new Element('input', {type: 'text', 'class': 'suggest multi suggest-genes', name: data.name, placeholder: translate('Add a gene…')});
+      var genePicker = new Element('input', {type: 'text', 'class': 'suggest multi suggest-genes', name: data.name, placeholder: ui('person.addGene')});
       result.insert(genePicker);
       genePicker._getValue = function() {
         var results = [];
@@ -914,7 +916,7 @@ var NodeMenu = Class.create({
         data.values.each(_generateSelectOption);
       } else if (data.range) {
         $A($R(data.range.start, data.range.end)).each(function(i) {
-          _generateSelectOption({'actual': i, 'displayed' : i + ' ' + data.range.item[+(i!=1)]});
+          _generateSelectOption({'actual': i, 'displayed' : data.range.format(i)});
         });
       }
       select._getValue = function() {
@@ -936,7 +938,7 @@ var NodeMenu = Class.create({
       var _this = this;
       var chips = new Element('div', {'class' : 'ancestry-chips', 'data-no-translate' : '1'});
       var select = new Element('select', {'class' : 'ancestry-add'});
-      var other = new Element('input', {'type' : 'text', 'class' : 'ancestry-other', 'placeholder' : translate('Type and press Enter')});
+      var other = new Element('input', {'type' : 'text', 'class' : 'ancestry-other', 'placeholder' : ui('person.ancestryInput')});
       other.hide();
       var commit = function(list) {
         var target = _this.targetNode;
@@ -1002,7 +1004,7 @@ var NodeMenu = Class.create({
       var result = this._generateEmptyField(data);
       var _this = this;
       var summary = new Element('div', {'class' : 'clinical-summary', 'data-no-translate' : '1'});
-      var edit = new Element('button', {'type' : 'button', 'class' : 'clinical-summary-edit'}).update(translate('Edit…'));
+      var edit = new Element('button', {'type' : 'button', 'class' : 'clinical-summary-edit'}).update(ui('person.edit'));
       edit.observe('click', function(e) {
         e.stop();
         var target = _this.targetNode;
@@ -1214,7 +1216,7 @@ var NodeMenu = Class.create({
     this._toggleFieldVisibility(sexAtBirthField.element, !showDistinct);
     var genderLabel = genderField.element.down('label.field-name');
     if (genderLabel) {
-      genderLabel.update(translate(showDistinct ? 'Gender' : 'Sex'));
+      genderLabel.update(showDistinct ? ui('person.gender') : ui('person.sex'));
     }
   },
 
@@ -1336,8 +1338,8 @@ var NodeMenu = Class.create({
       values = values || [];
       chips.update('');
       values.forEach(function(v) {
-        var chip = new Element('span', {'class' : 'ancestry-chip'}).insert(new Element('span').update(translateChoice(v, ANCESTRY_OPTIONS).escapeHTML()));
-        var x = new Element('button', {'type' : 'button', 'class' : 'ancestry-chip-remove', 'title' : translate('Remove'), 'aria-label' : translate('Remove')}).update('&times;');
+        var chip = new Element('span', {'class' : 'ancestry-chip'}).insert(new Element('span').update(ancestryLabel(v).escapeHTML()));
+        var x = new Element('button', {'type' : 'button', 'class' : 'ancestry-chip-remove', 'title' : ui('common.remove'), 'aria-label' : ui('common.remove')}).update('&times;');
         x.observe('click', function(e) {
           e.stop();
           chips._onRemove && chips._onRemove(v);
@@ -1347,13 +1349,13 @@ var NodeMenu = Class.create({
       });
       // option values stay in English (stored in files); labels are translated
       select.update('');
-      select.insert(new Element('option', {'value' : ''}).update(translate(values.length ? 'Add another ancestry…' : 'Add ancestry…')));
+      select.insert(new Element('option', {'value' : ''}).update(values.length ? ui('person.moreAncestry') : ui('person.addAncestry')));
       ANCESTRY_OPTIONS.forEach(function(o) {
         if (values.indexOf(o) === -1) {
-          select.insert(new Element('option', {'value' : o}).update(translate(o).escapeHTML()));
+          select.insert(new Element('option', {'value' : o}).update(ancestryLabel(o).escapeHTML()));
         }
       });
-      select.insert(new Element('option', {'value' : '__other'}).update(translate('Other (type)…')));
+      select.insert(new Element('option', {'value' : '__other'}).update(ui('person.ancestryOther')));
 
       var suggestionsBox = container.down('.ancestry-suggestions');
       if (suggestionsBox) {
@@ -1373,9 +1375,9 @@ var NodeMenu = Class.create({
           });
           if (suggested.length > 0) {
             var head = new Element('div', {'class' : 'ancestry-suggestions-head'});
-            head.insert(new Element('span', {'class' : 'ancestry-suggestions-label'}).update(translate('From ancestors:').escapeHTML()));
+            head.insert(new Element('span', {'class' : 'ancestry-suggestions-label'}).update(ui('person.ancestors').escapeHTML()));
             if (suggested.length > 1) {
-              var importAllBtn = new Element('button', {'type' : 'button', 'class' : 'ancestry-import-all'}).update(translate('Import all').escapeHTML());
+              var importAllBtn = new Element('button', {'type' : 'button', 'class' : 'ancestry-import-all'}).update(ui('person.importAll').escapeHTML());
               importAllBtn.observe('click', function(e) {
                 e.stop();
                 suggestionsBox._onAdd && suggestionsBox._onAdd(suggested.map(function(item) { return item.ancestry; }));
@@ -1386,12 +1388,12 @@ var NodeMenu = Class.create({
 
             var listEl = new Element('div', {'class' : 'ancestry-suggestion-chips'});
             suggested.forEach(function(item) {
-              var hint = formatAncestrySuggestionHint(item, translate);
+              var hint = formatAncestrySuggestionHint(item, ancestrySource);
               var btn = new Element('button', {
                 'type' : 'button',
                 'class' : 'ancestry-suggestion-chip',
                 'title' : hint
-              }).update('+ ' + translateChoice(item.ancestry, ANCESTRY_OPTIONS).escapeHTML());
+              }).update('+ ' + ancestryLabel(item.ancestry).escapeHTML());
               btn.observe('click', function(e) {
                 e.stop();
                 suggestionsBox._onAdd && suggestionsBox._onAdd([item.ancestry]);
@@ -1426,18 +1428,18 @@ var NodeMenu = Class.create({
         var isMt = isMitochondrialTest(t);
         var cInfo = classificationInfo(t.classification);
         var tone = cInfo.result || 'neutral';
-        var badgeText = cInfo.code === 'DECLINED' ? translate(cInfo.short) : cInfo.short;
+        var badgeText = cInfo.code === 'DECLINED' ? ui('clinical.declined') : cInfo.short;
         var showInfo = canShowTestInfoCard(t);
 
         var item = new Element('div', { 'class': 'clinical-variant-item' + (showInfo ? ' is-clickable' : '') });
         item.insert(new Element('span', {
           'class': 'variant-badge is-' + tone,
-          'title': translate(cInfo.label)
+          'title': testOptionLabel(cInfo.label)
         }).update(badgeText.escapeHTML()));
 
         var typeTag = '';
         if (tt && tt !== 'targeted') {
-          typeTag = translate(testTypeInfo(tt).short || tt);
+          typeTag = testTypeInfo(tt).short || tt;
         } else if (isMt) {
           typeTag = 'mtDNA';
         }
@@ -1466,7 +1468,7 @@ var NodeMenu = Class.create({
         if (t.lab) tipParts.push(t.lab);
         if (t.date) tipParts.push(t.date);
         var sexMismatch = checkChromosomalSexDiscordance(t.variant, value && value.gender, value && value.sexAtBirth);
-        var sexWarnText = sexMismatch ? formatSexDiscordanceWarning(sexMismatch, translate) : '';
+        var sexWarnText = sexMismatch ? formatSexDiscordanceWarning(sexMismatch, sexWarning) : '';
         if (sexWarnText) tipParts.push(sexWarnText);
         item.writeAttribute('title', tipParts.filter(Boolean).join(' · '));
 
@@ -1488,8 +1490,8 @@ var NodeMenu = Class.create({
           var infoTag = new Element('button', {
             'type': 'button',
             'class': 'clinical-variant-info-btn',
-            'title': translate('Open clinical reference & external databases'),
-            'aria-label': translate('Open clinical reference & external databases')
+            'title': ui('clinical.reference'),
+            'aria-label': ui('clinical.reference')
           }).update('&#9432;');
           var openCard = function(e) {
             e.stop();
@@ -1510,7 +1512,7 @@ var NodeMenu = Class.create({
 
       var lines = [];
       if (candidates.length) {
-        lines.push(translate('Candidate genes (older files):') + ' ' + candidates.join(', '));
+        lines.push(ui('clinical.candidates') + ' ' + candidates.join(', '));
       }
       Object.keys(details).forEach(function(name) {
         var d = details[name];
@@ -1522,8 +1524,8 @@ var NodeMenu = Class.create({
           // laterality and histology read fine on their own; receptors, grade etc. need their name
           var bare = /^(breast|laterality|histology)$/i.test(f.name);
           var field = fields.find(function(s) { return s.name === f.name; });
-          var label = field ? translate(f.name) : f.name;
-          var valueLabel = translateChoice(f.value, field && field.options);
+          var label = field ? diagnosisLabel(f.name) : f.name;
+          var valueLabel = field && field.options && field.options.includes(f.value) ? diagnosisLabel(f.value) : f.value;
           bits.push(bare ? valueLabel : label + ': ' + valueLabel);
         });
         if (bits.length) lines.push(name + ': ' + bits.join(', '));
@@ -1533,7 +1535,7 @@ var NodeMenu = Class.create({
         box.insert(new Element('div').update(l.escapeHTML()));
       });
       if (!hasContent) {
-        box.insert(new Element('span', { 'class': 'clinical-summary-empty' }).update(translate('None recorded')));
+        box.insert(new Element('span', { 'class': 'clinical-summary-empty' }).update(ui('clinical.empty')));
       }
     }
   },

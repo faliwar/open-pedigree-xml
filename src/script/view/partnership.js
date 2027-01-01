@@ -2,7 +2,7 @@ import { ChildlessBehavior } from 'pedigree/view/abstractNode';
 import AbstractNode from 'pedigree/view/abstractNode';
 import PartnershipVisuals from 'pedigree/view/partnershipVisuals';
 import { inbreedingOfChildren, formatCoefficient, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
-import { getLanguage, translate } from 'pedigree/i18n';
+import { getLanguage, t as ui } from 'pedigree/i18n';
 
 /**
  * Partnership is a class that represents the relationship between two AbstractNodes
@@ -181,15 +181,15 @@ var Partnership = Class.create(AbstractNode, {
     if (!(f > 0)) {
       // marked consanguineous, but the common ancestors are not drawn
       return this.getConsanguinity() === 'Y'
-        ? { value: { text: translate('Not calculated: the common ancestors are not in the pedigree.') }, inactive: false }
+        ? { value: { text: ui('relationship.missingAncestors') }, inactive: false }
         : { value: null, inactive: true };
     }
     var lang = getLanguage();
     return {
       value: {
         text: 'F = ' + formatInbreeding(f, lang, true),
-        hint: translate('F is the probability of two gene copies at a locus being identical by descent, not the risk of disease.') + ' ' +
-          translate('Coefficient of relationship of the couple:') + ' r = ' + formatCoefficient(2 * f, lang)
+        hint: ui('relationship.inbreedingExplanation') + ' ' +
+          ui('relationship.coefficient') + ' r = ' + formatCoefficient(2 * f, lang)
       },
       inactive: false
     };

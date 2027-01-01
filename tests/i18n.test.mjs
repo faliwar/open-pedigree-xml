@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import catalogue from '../src/script/locales/pt-BR.json' with { type: 'json' };
-import { getLanguage, toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
+import en from '../src/script/locales/ui/en.json' with { type: 'json' };
+import ptBR from '../src/script/locales/ui/pt-BR.json' with { type: 'json' };
+import { getLanguage, t as uiText, toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
 
 test('only supported language parameters override the host page language', t => {
   const original = globalThis.document;
@@ -69,4 +71,38 @@ test('translations are stable after a second pass and English preserves every ke
   assert.equal(translateChoice('Left', ['Left', 'Right']), 'Esquerda');
   assert.equal(translateChoice('Left', ['Positive test', 'Negative test']), 'Left');
   assert.equal(translateChoice('Consultand'), 'Consultand');
+});
+
+test('English and Portuguese UI catalogues resolve the same keys and placeholders', ctx => {
+  const original = globalThis.document;
+  ctx.after(() => { globalThis.document = original; });
+  let lang;
+  globalThis.document = { documentElement: { getAttribute: () => lang } };
+  assert.deepEqual(Object.keys(ptBR).sort(), Object.keys(en).sort());
+  for (const [group, messages] of Object.entries(en)) {
+    assert.deepEqual(Object.keys(ptBR[group]).sort(), Object.keys(messages).sort(), group);
+    for (const [name, english] of Object.entries(messages)) {
+      const key = group + '.' + name.replace(/_(zero|one|other)$/, '');
+      const count = name.endsWith('_zero') ? 0 : name.endsWith('_one') ? 1 : 2;
+      const portuguese = ptBR[group][name];
+      assert.deepEqual(english.match(/{{.*?}}/g), portuguese.match(/{{.*?}}/g), key);
+      for (const [locale, value] of [['en', english], ['pt-BR', portuguese]]) {
+        lang = locale;
+        assert.ok(value.trim(), key);
+        assert.equal(uiText(key, { count }), value.replaceAll('{{count}}', String(count)), key);
+      }
+    }
+  }
+});
+
+test('semantic keys never trigger legacy fragment replacement or translate data as labels', ctx => {
+  const original = globalThis.document;
+  ctx.after(() => { globalThis.document = original; });
+  globalThis.document = { documentElement: { getAttribute: () => 'pt-BR' } };
+  assert.equal(uiText('menu.tools'), 'Ferramentas');
+  assert.equal(uiText('draft.people', { count: 1 }), '1 pessoa');
+  assert.equal(uiText('draft.people', { count: 3 }), '3 pessoas');
+  for (const text of ['Left', 'Positive test', 'family - Consultand', 'Patient menu.tools']) {
+    assert.equal(uiText(text), text);
+  }
 });

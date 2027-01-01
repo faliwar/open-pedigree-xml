@@ -89,15 +89,27 @@ npm run build
 Use `?lang=pt-BR` or `?lang=en` to share a link in a specific language.
 This applies only to that URL. A missing or unsupported value keeps the host
 page's default (`<html lang="en">` or `<html lang="pt-BR">`).
-Webpack bundles [the Portuguese dictionary](src/script/locales/pt-BR.json) for
-offline use and Apps Script. Keep English keys, punctuation and spaces intact.
-The legacy fragment matcher processes keys in file order.
 
-Use `translate()` for interface labels. Use `translateChoice(value, choices)` to
-display a translated preset while preserving free text. Keep identifiers, option
-values, gene symbols, variant notation and patient data unchanged. For components
-that mix data and labels, translate their labels explicitly and set
-`data-no-translate="1"` on the container to exclude it from the legacy DOM observer.
+For new interface text, add the same key to the i18next catalogues for
+[English](src/script/locales/ui/en.json) and [Brazilian Portuguese](src/script/locales/ui/pt-BR.json).
+Use plain text and call `t('menu.tools')` at render time, after the language is known.
+Use `t('draft.people', { count: n })` with `_one` and `_other` entries for plurals.
+Webpack includes these resources for offline use and Apps Script.
+
+Keep clinical data, option values, gene symbols and variant notation separate
+from translation keys. Render free text with `textContent`. Once all labels in
+a component are explicit, set `data-no-translate="1"` on its container to keep
+the legacy DOM observer from translating the component again.
+
+For presets supplied by a clinical model, use the matching field helper in
+[`clinicalLabels.js`](src/script/view/clinicalLabels.js). Its English catalogue
+entries must match the model labels exactly. Keep the original value in the
+record and translate only the displayed label. For example, `Left` is a
+laterality option but can also be a literal name or a laboratory's free text.
+
+Unmigrated components still use `translate()`, `translateChoice()` and the
+[legacy Portuguese dictionary](src/script/locales/pt-BR.json). Its fragment
+matcher depends on key order, punctuation and spaces.
 
 Run `npm test` for dictionary, export and risk checks. After `npm run build`,
 run `npm run test:i18n` to compare the two interfaces in headless Chrome.

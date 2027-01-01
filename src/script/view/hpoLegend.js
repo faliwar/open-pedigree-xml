@@ -1,3 +1,4 @@
+import { t as ui } from 'pedigree/i18n';
 import HPOTerm from 'pedigree/hpoTerm';
 import Legend from 'pedigree/view/legend';
 import { createHpoLink } from 'pedigree/view/ontologyLink';
@@ -13,7 +14,7 @@ import { createHpoLink } from 'pedigree/view/ontologyLink';
 var HPOLegend = Class.create( Legend, {
 
   initialize: function($super) {
-    $super('Phenotypes');
+    $super(ui('legend.phenotypes'));
     // phenotypes have no colour on the chart: the list is left out of exported legends
     this._legendBox.writeAttribute('data-opx-export', 'omit');
 

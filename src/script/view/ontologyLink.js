@@ -1,5 +1,5 @@
 import { hpoId, mondoId } from 'pedigree/model/conditionIds';
-import { translate } from 'pedigree/i18n';
+import { t } from 'pedigree/i18n';
 
 // Only a coded phenotype gets a link. The URL contains the public ontology
 // identifier, never the person's name or any text from the pedigree.
@@ -7,7 +7,7 @@ function createTermLink(id, label, message, cssClass) {
   if (!id) return null;
 
   var link = document.createElement('a');
-  var title = translate(message) + ': ' + id;
+  var title = message + ': ' + id;
   link.setAttribute('data-no-translate', '1');
   link.className = 'ontology-term-link ' + cssClass;
   link.href = 'https://monarchinitiative.org/' + encodeURIComponent(id);
@@ -19,9 +19,9 @@ function createTermLink(id, label, message, cssClass) {
 }
 
 export function createHpoLink(value, label) {
-  return createTermLink(hpoId(value), label, 'Open HPO term', 'hpo-term-link');
+  return createTermLink(hpoId(value), label, t('ontology.openHpo'), 'hpo-term-link');
 }
 
 export function createMondoLink(value, label) {
-  return createTermLink(mondoId(value), label, 'Open MONDO term', 'mondo-term-link');
+  return createTermLink(mondoId(value), label, t('ontology.openMondo'), 'mondo-term-link');
 }
