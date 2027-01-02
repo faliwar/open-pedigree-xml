@@ -1,56 +1,57 @@
 import { Query, collectValues, personAge, disordersOf } from 'pedigree/model/pedigreeQuery';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
-import { translate } from 'pedigree/i18n';
+import { ancestryLabel, lifeStatusLabel } from 'pedigree/view/clinicalLabels';
+import { t as ui } from 'pedigree/i18n';
 
-var IS_OPS = [['is', 'is'], ['isnot', 'is not']];
-var HAS_OPS = [['has', 'has'], ['hasnot', 'does not have']];
+var IS_OPS = [['is', 'search.is'], ['isnot', 'search.isNot']];
+var HAS_OPS = [['has', 'search.has'], ['hasnot', 'search.hasNot']];
 
 /**
  * Filter types: label, operators, and how the value is entered.
- *   value: 'text' | 'number' | 'select' | 'person' | null; options() lists [value, label]
+ *   value: 'text' | 'number' | 'select' | 'person' | null; options() lists [value, label key] or [value, display text, true]
  *   value2: optional second input shown for some operators
  */
 var FIELDS = [
-  ['name', { label: 'Name, ID or comment', ops: [['contains', 'contains'], ['notcontains', 'does not contain']], value: 'text' }],
-  ['clinical', { label: 'Clinical status', ops: IS_OPS, value: 'select', options: function() {
-    return [['affected', 'Affected'], ['carrier', 'Carrier'], ['presymptomatic', 'Pre-symptomatic'], ['evaluated', 'Documented evaluation']];
+  ['name', { label: 'search.name', ops: [['contains', 'search.contains'], ['notcontains', 'search.notContains']], value: 'text' }],
+  ['clinical', { label: 'search.clinical', ops: IS_OPS, value: 'select', options: function() {
+    return [['affected', 'person.affected'], ['carrier', 'person.carrier'], ['presymptomatic', 'person.presymptomatic'], ['evaluated', 'person.evaluation']];
   } }],
-  ['condition', { label: 'Condition', ops: HAS_OPS, value: 'select', options: function(v) {
-    return [['', 'Any condition']].concat(v.disorders.map(function(d) { return [d, disorderName(d), true]; }));
+  ['condition', { label: 'cascade.condition', ops: HAS_OPS, value: 'select', options: function(v) {
+    return [['', 'search.anyCondition']].concat(v.disorders.map(function(d) { return [d, disorderName(d), true]; }));
   } }],
-  ['agediag', { label: 'Age at diagnosis', ops: [['lte', 'at most'], ['gte', 'at least']], value: 'number',
+  ['agediag', { label: 'clinical.ageAtDiagnosis', ops: [['lte', 'search.atMost'], ['gte', 'search.atLeast']], value: 'number',
     value2: 'select', options2: function(v) {
-      return [['', 'any condition']].concat(v.disorders.map(function(d) { return [d, disorderName(d), true]; }));
+      return [['', 'search.anyDiagnosis']].concat(v.disorders.map(function(d) { return [d, disorderName(d), true]; }));
     } }],
-  ['test', { label: 'Genetic test', ops: [['positive', 'positive'], ['negative', 'negative'], ['vus', 'VUS'],
-    ['pending', 'unknown / pending'], ['declined', 'declined'], ['any', 'any result'], ['none', 'not tested']],
+  ['test', { label: 'search.geneticTest', ops: [['positive', 'search.positive'], ['negative', 'search.negative'], ['vus', 'search.vus'],
+    ['pending', 'search.pending'], ['declined', 'clinical.declined'], ['any', 'search.anyResult'], ['none', 'search.notTested']],
   value: 'select', options: function(v) {
-    return [['', 'any gene']].concat(v.genes.map(function(g) { return [g, g, true]; }));
+    return [['', 'search.anyGene']].concat(v.genes.map(function(g) { return [g, g, true]; }));
   } }],
-  ['sex', { label: 'Sex', ops: IS_OPS, value: 'select', options: function() {
-    return [['M', 'Male'], ['F', 'Female'], ['U', 'Unknown']];
+  ['sex', { label: 'person.sex', ops: IS_OPS, value: 'select', options: function() {
+    return [['M', 'person.male'], ['F', 'person.female'], ['U', 'person.unknown']];
   } }],
-  ['age', { label: 'Age', ops: [['gte', 'at least'], ['lte', 'at most'], ['between', 'between'], ['unknown', 'unknown']],
+  ['age', { label: 'person.age', ops: [['gte', 'search.atLeast'], ['lte', 'search.atMost'], ['between', 'search.between'], ['unknown', 'search.unknown']],
     value: 'number', value2: 'number' }],
-  ['life', { label: 'Life status', ops: IS_OPS, value: 'select', options: function() {
-    return [['alive', 'Alive'], ['deceased', 'Deceased'], ['stillborn', 'Stillborn'], ['miscarriage', 'Miscarriage'],
-      ['unborn', 'Unborn'], ['aborted', 'Aborted']];
+  ['life', { label: 'search.life', ops: IS_OPS, value: 'select', options: function() {
+    return [['alive', 'person.alive'], ['deceased', 'person.deceased'], ['stillborn', 'person.stillborn'], ['miscarriage', 'person.miscarriage'],
+      ['unborn', 'person.unborn'], ['aborted', 'person.aborted']];
   } }],
-  ['relation', { label: 'Relationship', ops: [['blood', 'blood relative of'], ['ancestor', 'ancestor of'],
-    ['descendant', 'descendant of'], ['sibling', 'sibling of'], ['partner', 'partner of']],
+  ['relation', { label: 'cascade.relationship', ops: [['blood', 'search.blood'], ['ancestor', 'search.ancestor'],
+    ['descendant', 'search.descendant'], ['sibling', 'search.sibling'], ['partner', 'search.partner']],
   value: 'person', value2: 'select', options2: function() {
-    return [['1', '1st degree'], ['2', 'up to 2nd degree'], ['3', 'up to 3rd degree'], ['99', 'any degree']];
+    return [['1', 'cascade.firstDegree'], ['2', 'search.upToSecond'], ['3', 'search.upToThird'], ['99', 'search.anyDegree']];
   } }],
-  ['phenotype', { label: 'Phenotype (HPO)', ops: HAS_OPS.concat([['absent', 'recorded as absent']]), value: 'select', options: function(v) {
-    return [['', 'Any phenotype']].concat(v.hpo.map(function(h) { return [h, hpoName(h), true]; }));
+  ['phenotype', { label: 'search.phenotype', ops: HAS_OPS.concat([['absent', 'search.absent']]), value: 'select', options: function(v) {
+    return [['', 'search.anyPhenotype']].concat(v.hpo.map(function(h) { return [h, hpoName(h), true]; }));
   } }],
-  ['ancestry', { label: 'Ancestry', ops: HAS_OPS, value: 'select', options: function(v) {
+  ['ancestry', { label: 'person.ancestry', ops: HAS_OPS, value: 'select', options: function(v) {
     var list = v.ancestry.length ? v.ancestry : ANCESTRY_OPTIONS;
-    return list.map(function(a) { return [a, a]; });
+    return list.map(function(a) { return [a, ancestryLabel(a), true]; });
   } }],
-  ['flag', { label: 'Other', ops: IS_OPS, value: 'select', options: function() {
-    return [['proband', 'Proband'], ['adopted', 'Adopted'], ['nocontact', 'Not in contact'], ['twin', 'Twin'], ['comments', 'With comments']];
+  ['flag', { label: 'search.other', ops: IS_OPS, value: 'select', options: function() {
+    return [['proband', 'pdfSymbol.proband'], ['adopted', 'person.adopted'], ['nocontact', 'cascade.lostContact'], ['twin', 'search.twin'], ['comments', 'search.comments']];
   } }]
 ];
 
@@ -59,17 +60,17 @@ var FIELD_MAP = {};
 FIELDS.forEach(function(f) { FIELD_MAP[f[0]] = f[1]; });
 
 var PRESETS = [
-  ['Affected', 'all', function() { return [{ field: 'clinical', op: 'is', value: 'affected' }]; }],
-  ['Positive genetic test', 'all', function() { return [{ field: 'test', op: 'positive', value: '' }]; }],
-  ['Diagnosed at 50 or younger', 'all', function() { return [{ field: 'agediag', op: 'lte', value: '50', value2: '' }]; }],
-  ['Living untested relatives of the proband', 'all', function(proband) {
+  ['person.affected', 'all', function() { return [{ field: 'clinical', op: 'is', value: 'affected' }]; }],
+  ['search.positiveTest', 'all', function() { return [{ field: 'test', op: 'positive', value: '' }]; }],
+  ['search.earlyDiagnosis', 'all', function() { return [{ field: 'agediag', op: 'lte', value: '50', value2: '' }]; }],
+  ['search.untestedRelatives', 'all', function(proband) {
     return [
       { field: 'relation', op: 'blood', value: String(proband), value2: '3' },
       { field: 'life', op: 'is', value: 'alive' },
       { field: 'test', op: 'none', value: '' }
     ];
   }],
-  ['Ancestors of the proband', 'all', function(proband) { return [{ field: 'relation', op: 'ancestor', value: String(proband) }]; }]
+  ['search.ancestors', 'all', function(proband) { return [{ field: 'relation', op: 'ancestor', value: String(proband) }]; }]
 ];
 
 var disorderName = function(id) {
@@ -237,7 +238,7 @@ var SearchPanel = Class.create({
 
   _summaryText: function() {
     var n = this._results ? this._results.length : 0;
-    return translate('Search:') + ' ' + n + ' ' + translate(n === 1 ? 'person found' : 'people found');
+    return ui('search.found', { count: n });
   },
 
   // -------------------------------------------------------------------------------------------
@@ -245,13 +246,13 @@ var SearchPanel = Class.create({
 
   _build: function() {
     var _this = this;
-    var panel = new Element('section', { 'class': 'search-panel', 'data-no-translate': '1', 'role': 'dialog', 'aria-label': translate('Find people') });
+    var panel = new Element('section', { 'class': 'search-panel', 'data-no-translate': '1', 'role': 'dialog', 'aria-label': ui('menu.search') });
     panel.hide();
 
     var header = new Element('div', { 'class': 'search-panel-header' });
     header.insert(new Element('span', { 'class': 'fa fa-search search-panel-icon', 'aria-hidden': 'true' }));
-    header.insert(new Element('h2', { 'class': 'search-panel-title' }).update(translate('Find people')));
-    var closeBtn = new Element('button', { 'type': 'button', 'class': 'search-icon-btn search-panel-close', 'title': translate('Close'), 'aria-label': translate('Close') }).update('&times;');
+    header.insert(new Element('h2', { 'class': 'search-panel-title' }).update(ui('menu.search')));
+    var closeBtn = new Element('button', { 'type': 'button', 'class': 'search-icon-btn search-panel-close', 'title': ui('common.close'), 'aria-label': ui('common.close') }).update('&times;');
     closeBtn.observe('click', function() { _this.close(); });
     header.insert(closeBtn);
     panel.insert(header);
@@ -261,9 +262,9 @@ var SearchPanel = Class.create({
 
     // presets
     var presets = new Element('div', { 'class': 'search-presets' });
-    presets.insert(new Element('span', { 'class': 'search-presets-label' }).update(translate('Quick:')));
+    presets.insert(new Element('span', { 'class': 'search-presets-label' }).update(ui('search.quick')));
     PRESETS.forEach(function(p) {
-      var b = new Element('button', { 'type': 'button', 'class': 'search-preset' }).update(translate(p[0]));
+      var b = new Element('button', { 'type': 'button', 'class': 'search-preset' }).update(ui(p[0]));
       b.observe('click', function() {
         _this._match = p[1];
         _this._filters = p[2](editor.getGraph().getProbandId());
@@ -276,15 +277,15 @@ var SearchPanel = Class.create({
 
     // match all / any
     var matchLine = new Element('div', { 'class': 'search-match' });
-    var matchSelect = new Element('select', { 'class': 'search-select search-match-select', 'aria-label': translate('Combine filters') });
-    [['all', 'all filters (AND)'], ['any', 'any filter (OR)']].forEach(function(o) {
-      matchSelect.insert(new Element('option', { 'value': o[0] }).update(translate(o[1])));
+    var matchSelect = new Element('select', { 'class': 'search-select search-match-select', 'aria-label': ui('search.combine') });
+    [['all', 'search.all'], ['any', 'search.any']].forEach(function(o) {
+      matchSelect.insert(new Element('option', { 'value': o[0] }).update(ui(o[1])));
     });
     matchSelect.observe('change', function() {
       _this._match = matchSelect.value;
       _this._run();
     });
-    matchLine.insert(new Element('span').update(translate('People who match')));
+    matchLine.insert(new Element('span').update(ui('search.match')));
     matchLine.insert(matchSelect);
     body.insert(matchLine);
     this._matchSelect = matchSelect;
@@ -294,7 +295,7 @@ var SearchPanel = Class.create({
 
     var tools = new Element('div', { 'class': 'search-tools' });
     var addBtn = new Element('button', { 'type': 'button', 'class': 'search-add' })
-      .insert(new Element('span', { 'class': 'fa fa-plus', 'aria-hidden': 'true' })).insert(' ' + translate('Add filter'));
+      .insert(new Element('span', { 'class': 'fa fa-plus', 'aria-hidden': 'true' })).insert(' ' + ui('search.addFilter'));
     addBtn.observe('click', function() {
       _this._filters.push(_this._newFilter(DEFAULT_FIELD));
       _this._renderFilters();
@@ -311,7 +312,7 @@ var SearchPanel = Class.create({
       try { localStorage.setItem('openpedigree_search_dim', dimCb.checked ? '1' : '0'); } catch (e) {}
       _this._run();
     });
-    dimLabel.insert(dimCb).insert(new Element('span').update(translate('Fade the others')));
+    dimLabel.insert(dimCb).insert(new Element('span').update(ui('search.fade')));
     tools.insert(addBtn).insert(dimLabel);
     body.insert(tools);
 
@@ -319,9 +320,9 @@ var SearchPanel = Class.create({
     body.insert(this._resultsBox);
 
     var footer = new Element('div', { 'class': 'search-panel-footer' });
-    var copyBtn = new Element('button', { 'type': 'button', 'class': 'search-footer-btn' }).update(translate('Copy list'));
+    var copyBtn = new Element('button', { 'type': 'button', 'class': 'search-footer-btn' }).update(ui('cascade.copyList'));
     copyBtn.observe('click', function() { _this._copyList(copyBtn); });
-    var clearBtn = new Element('button', { 'type': 'button', 'class': 'search-footer-btn' }).update(translate('Clear'));
+    var clearBtn = new Element('button', { 'type': 'button', 'class': 'search-footer-btn' }).update(ui('search.clear'));
     clearBtn.observe('click', function() { _this.clear(); });
     footer.insert(copyBtn).insert(clearBtn);
     panel.insert(footer);
@@ -341,8 +342,8 @@ var SearchPanel = Class.create({
     var sel = new Element('select', { 'class': 'search-select ' + (cls || ''), 'aria-label': ariaLabel || '' });
     var found = false;
     options.forEach(function(o) {
-      // o[2]: the label is data (a disorder or gene name), not text to translate
-      var opt = new Element('option', { 'value': o[0] }).update((o[2] ? o[1] : translate(o[1])).escapeHTML());
+      // o[2]: the label is already formatted or comes from the record
+      var opt = new Element('option', { 'value': o[0] }).update((o[2] ? o[1] : ui(o[1])).escapeHTML());
       if (String(o[0]) === String(value)) {
         opt.selected = true;
         found = true;
@@ -372,8 +373,8 @@ var SearchPanel = Class.create({
       var node = editor.getNode(id);
       var name = (node && node.getName && node.getName()) || '';
       var std = (byId[id] && byId[id].label) || '';
-      var text = (std ? std + ' · ' : '') + (name || (id === proband ? translate('Proband') : translate('Unnamed')));
-      if (id === proband && name) text += ' (' + translate('Proband') + ')';
+      var text = (std ? std + ' · ' : '') + (name || (id === proband ? ui('pdfSymbol.proband') : ui('cascade.unnamed')));
+      if (id === proband && name) text += ' (' + ui('pdfSymbol.proband') + ')';
       return [String(id), text, true];
     });
   },
@@ -389,7 +390,7 @@ var SearchPanel = Class.create({
       var def = FIELD_MAP[f.field];
       var row = new Element('div', { 'class': 'search-filter' });
 
-      var fieldSel = _this._select(FIELDS.map(function(x) { return [x[0], x[1].label]; }), f.field, 'search-field', translate('Filter'));
+      var fieldSel = _this._select(FIELDS.map(function(x) { return [x[0], x[1].label]; }), f.field, 'search-field', ui('search.filter'));
       fieldSel.observe('change', function() {
         _this._filters[index] = _this._newFilter(fieldSel.value);
         _this._renderFilters();
@@ -397,7 +398,7 @@ var SearchPanel = Class.create({
       });
       row.insert(fieldSel);
 
-      var opSel = _this._select(def.ops, f.op, 'search-op', translate('Operator'));
+      var opSel = _this._select(def.ops, f.op, 'search-op', ui('search.operator'));
       opSel.observe('change', function() {
         f.op = opSel.value;
         _this._renderFilters();
@@ -414,37 +415,37 @@ var SearchPanel = Class.create({
 
       var showValue = !(f.field === 'age' && f.op === 'unknown');
       if (showValue && def.value === 'text') {
-        var text = new Element('input', { 'type': 'text', 'class': 'search-input', 'value': f.value || '', 'placeholder': translate('Type to search'), 'aria-label': translate('Value') });
+        var text = new Element('input', { 'type': 'text', 'class': 'search-input', 'value': f.value || '', 'placeholder': ui('search.placeholder'), 'aria-label': ui('search.value') });
         onValue('value', text, true);
         row.insert(text);
       } else if (showValue && def.value === 'number') {
-        var n1 = new Element('input', { 'type': 'number', 'min': 0, 'max': 130, 'class': 'search-input search-number', 'value': f.value || '', 'placeholder': translate('years'), 'aria-label': translate('Value') });
+        var n1 = new Element('input', { 'type': 'number', 'min': 0, 'max': 130, 'class': 'search-input search-number', 'value': f.value || '', 'placeholder': ui('cascade.years'), 'aria-label': ui('search.value') });
         onValue('value', n1, true);
         row.insert(n1);
         if (f.field === 'age' && f.op === 'between') {
-          row.insert(new Element('span', { 'class': 'search-and' }).update(translate('and')));
-          var n2 = new Element('input', { 'type': 'number', 'min': 0, 'max': 130, 'class': 'search-input search-number', 'value': f.value2 || '', 'placeholder': translate('years'), 'aria-label': translate('Value') });
+          row.insert(new Element('span', { 'class': 'search-and' }).update(ui('search.and')));
+          var n2 = new Element('input', { 'type': 'number', 'min': 0, 'max': 130, 'class': 'search-input search-number', 'value': f.value2 || '', 'placeholder': ui('cascade.years'), 'aria-label': ui('search.value') });
           onValue('value2', n2, true);
           row.insert(n2);
         }
       } else if (def.value === 'select') {
-        var sel = _this._select(def.options(values), f.value, 'search-value', translate('Value'));
+        var sel = _this._select(def.options(values), f.value, 'search-value', ui('search.value'));
         onValue('value', sel, false);
         row.insert(sel);
       } else if (def.value === 'person') {
         personOptions = personOptions || _this._personOptions();
-        var psel = _this._select(personOptions, f.value, 'search-value search-person', translate('Person'));
+        var psel = _this._select(personOptions, f.value, 'search-value search-person', ui('checklist.person'));
         onValue('value', psel, false);
         row.insert(psel);
       }
 
       if (def.value2 === 'select' && (f.field !== 'relation' || f.op === 'blood')) {
-        var sel2 = _this._select(def.options2(values), f.value2, 'search-value2', translate('Value'));
+        var sel2 = _this._select(def.options2(values), f.value2, 'search-value2', ui('search.value'));
         onValue('value2', sel2, false);
         row.insert(sel2);
       }
 
-      var remove = new Element('button', { 'type': 'button', 'class': 'search-icon-btn search-remove', 'title': translate('Remove filter'), 'aria-label': translate('Remove filter') }).update('&times;');
+      var remove = new Element('button', { 'type': 'button', 'class': 'search-icon-btn search-remove', 'title': ui('search.remove'), 'aria-label': ui('search.remove') }).update('&times;');
       remove.observe('click', function() {
         _this._filters.splice(index, 1);
         _this._renderFilters();
@@ -453,13 +454,13 @@ var SearchPanel = Class.create({
       row.insert(remove);
 
       if (index > 0) {
-        _this._filtersBox.insert(new Element('div', { 'class': 'search-joiner' }).update(translate(_this._match === 'any' ? 'or' : 'and')));
+        _this._filtersBox.insert(new Element('div', { 'class': 'search-joiner' }).update(_this._match === 'any' ? ui('search.or') : ui('search.and')));
       }
       _this._filtersBox.insert(row);
     });
 
     if (!this._filters.length) {
-      this._filtersBox.insert(new Element('p', { 'class': 'search-empty' }).update(translate('Add a filter or choose a quick search.')));
+      this._filtersBox.insert(new Element('p', { 'class': 'search-empty' }).update(ui('search.empty')));
     }
   },
 
@@ -470,9 +471,9 @@ var SearchPanel = Class.create({
     var sex = node.getGender && node.getGender();
     parts.push(sex === 'M' ? '♂' : (sex === 'F' ? '♀' : '◇'));
     var age = personAge(node);
-    if (age !== null) parts.push(Math.floor(age + 1e-9) + ' ' + translate('years'));
+    if (age !== null) parts.push(ui('search.ageYears', { count: Math.floor(age + 1e-9) }));
     var status = node.getLifeStatus && node.getLifeStatus();
-    if (status && status !== 'alive') parts.push(translate(status));
+    if (status && status !== 'alive') parts.push(lifeStatusLabel(status));
     var ds = disordersOf(node).map(disorderName);
     if (ds.length) parts.push(ds.join(', '));
     return parts.join(' · ');
@@ -494,7 +495,7 @@ var SearchPanel = Class.create({
       return {
         id: id,
         label: (byId[id] && byId[id].label) || '',
-        name: name || (id === proband ? translate('Proband') : translate('Unnamed')),
+        name: name || (id === proband ? ui('pdfSymbol.proband') : ui('cascade.unnamed')),
         details: _this._describe(id)
       };
     });
@@ -508,15 +509,15 @@ var SearchPanel = Class.create({
     }
     var n = this._results.length;
     box.insert(new Element('div', { 'class': 'search-count' }).update(
-      '<strong>' + n + '</strong> ' + translate('of') + ' ' + this._total + ' ' + translate(this._total === 1 ? 'person' : 'people')));
+      '<strong>' + n + '</strong> ' + ui('search.ofTotal', { count: this._total })));
     if (!n) {
-      box.insert(new Element('p', { 'class': 'search-empty' }).update(translate('Nobody matches these filters.')));
+      box.insert(new Element('p', { 'class': 'search-empty' }).update(ui('search.none')));
       return;
     }
     var list = new Element('ul', { 'class': 'search-result-list' });
     this._rows().forEach(function(r) {
       var item = new Element('li');
-      var btn = new Element('button', { 'type': 'button', 'class': 'search-result', 'title': translate('Show on chart') });
+      var btn = new Element('button', { 'type': 'button', 'class': 'search-result', 'title': ui('cascade.onChart') });
       btn.insert(new Element('span', { 'class': 'search-result-id' }).update(r.label.escapeHTML()));
       var text = new Element('span', { 'class': 'search-result-text' });
       text.insert(new Element('span', { 'class': 'search-result-name' }).update(r.name.escapeHTML()));
@@ -533,12 +534,12 @@ var SearchPanel = Class.create({
 
   _copyList: function(button) {
     var rows = this._rows();
-    var text = [[translate('ID'), translate('Name'), translate('Details')].join('\t')].concat(rows.map(function(r) {
+    var text = [[ui('cascade.id'), ui('person.name'), ui('search.details')].join('\t')].concat(rows.map(function(r) {
       return [r.label, r.name, r.details].join('\t');
     })).join('\n');
     var done = function() {
       var old = button.innerHTML;
-      button.update(translate('Copied!'));
+      button.update(ui('importDialog.copied'));
       setTimeout(function() { button.update(old); }, 1500);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {

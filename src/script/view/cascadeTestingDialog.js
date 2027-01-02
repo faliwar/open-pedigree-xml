@@ -1,7 +1,7 @@
 import { findBloodRelatives, relationshipName, isRealPerson, getGeneticSex, getBiologicalParents, inbreedingOf, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { getLanguage, t as ui, presetLabels, alertLocalized } from 'pedigree/i18n';
-import { chartAge } from 'pedigree/view/clinicalLabels';
+import { chartAge, lifeStatusLabel } from 'pedigree/view/clinicalLabels';
 import getAge from 'pedigree/view/ageCalc';
 import { logAdd } from 'pedigree/model/inheritance';
 import { familialScope, molecularEvidence, computeScopedVariantRisks } from 'pedigree/model/cascadeMolecularEvidence';
@@ -45,15 +45,6 @@ var PEDIGREE_STATE_FORMAT = 'open-pedigree-x/cascade-state';
 var DEGREE_COLORS = { 1: '#DC2626', 2: '#EA580C', 3: '#CA8A04' };
 
 var DEGREE_LABELS = { 1: 'cascade.firstDegree', 2: 'cascade.secondDegree', 3: 'cascade.thirdDegree' };
-
-var LIFE_STATUS_LABELS = {
-  alive: 'person.alive', deceased: 'person.deceased', stillborn: 'person.stillborn',
-  miscarriage: 'person.miscarriage', unborn: 'person.unborn', aborted: 'person.aborted'
-};
-
-function lifeStatusLabel(status) {
-  return Object.prototype.hasOwnProperty.call(LIFE_STATUS_LABELS, status) ? ui(LIFE_STATUS_LABELS[status]) : status;
-}
 
 var CARRIER_LABELS = { carrier: 'person.carrier', affected: 'person.affected', presymptomatic: 'person.presymptomatic' };
 

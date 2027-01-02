@@ -28,6 +28,16 @@ export function presetLabels(group) {
   return value => keys.has(value) ? t(keys.get(value)) : value;
 }
 
+const knownImportError = presetLabels('importError');
+
+// Preserve the parser's original input line, identifier or XML diagnostics verbatim.
+export function importError(detail) {
+  for (const [key, prefix] of Object.entries(en.importPrefix)) {
+    if (detail.startsWith(prefix)) return t('importPrefix.' + key) + detail.slice(prefix.length);
+  }
+  return knownImportError(detail);
+}
+
 // Insert file names literally after translation, including any '$' replacement patterns.
 export function fileMessage(key, name) {
   return t(key).replace('{file}', () => name);

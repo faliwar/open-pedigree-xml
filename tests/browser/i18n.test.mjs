@@ -558,3 +558,111 @@ test('cascade controls, model import and chart legend use localized labels and s
     await page.close();
   }
 });
+
+test('shortcuts and search translate feedback while preserving names, ancestry and filter codes', async t => {
+  const browser = await launch(t);
+  for (const lang of ['en', 'pt-BR']) {
+    const pt = lang === 'pt-BR';
+    const { page, errors } = await openTrio(browser, lang);
+    const id = await page.evaluate(() => {
+      const id = editor.getGraph().getProbandId();
+      const person = editor.getNode(id);
+      person.setFirstName('Consultand');
+      person.setAncestry(['Positive test']);
+      const graph = editor.getGraph();
+      const parent = graph.DG.GG.getParents(id)[0];
+      editor.getNode(parent).setAncestry(['Ashkenazi Jewish']);
+      return id;
+    });
+    await page.keyboard.press('d');
+    const feedback = await page.locator('.shortcut-toast').textContent();
+    assert.match(feedback, pt ? /^Consultand .*: falecido$/ : /^Consultand .*: deceased$/);
+    assert.equal(await page.evaluate(id => editor.getNode(id).getLifeStatus(), id), 'deceased');
+    await page.keyboard.press('?');
+    assert.equal(await page.locator('.shortcuts-list kbd').first().textContent(), 'P');
+    assert.equal(await page.locator('.shortcuts-list dd').first().textContent(), pt ? 'Adicionar pais' : 'Add parents');
+    await page.locator('.shortcuts-close-btn').click();
+
+    await page.keyboard.press('/');
+    assert.equal(await page.locator('.search-panel-title').textContent(), pt ? 'Buscar pessoas' : 'Find people');
+    await page.locator('.search-field').selectOption('ancestry');
+    const value = page.locator('.search-value');
+    assert.equal(await value.locator('[value="Ashkenazi Jewish"]').textContent(), pt ? 'Judaica asquenaze' : 'Ashkenazi Jewish');
+    assert.equal(await value.locator('[value="Positive test"]').textContent(), 'Positive test');
+    await value.selectOption('Positive test');
+    await page.waitForFunction(id => editor.getSearchPanel()._results[0] === id, id);
+    assert.equal(await page.locator('.search-result-name').textContent(), 'Consultand');
+    assert.equal(await page.locator('.search-count').textContent(), pt ? '1 de 3 pessoas' : '1 of 3 people');
+    assert.deepEqual(await page.evaluate(() => editor.getSearchPanel()._results), [id]);
+    await page.locator('.search-panel-close').click();
+    assert.equal(await page.locator('.search-chart-legend-text').textContent(),
+      pt ? 'Busca: 1 pessoa encontrada' : 'Search: 1 person found');
+    await page.getByRole('button', { name: pt ? 'Editar busca' : 'Edit search', exact: true }).click();
+    await page.locator('.search-preset').last().click();
+    assert.equal(await page.locator('.search-op').inputValue(), 'ancestor');
+    assert.equal(await page.locator('.search-count').textContent(), pt ? '2 de 3 pessoas' : '2 of 3 people');
+    await page.evaluate(() => {
+      editor.getSearchPanel().clear();
+      editor.getSearchPanel().close();
+      document.getElementById('action-focus-mode').click();
+    });
+    const focus = page.locator('.focus-person-select');
+    assert.equal(await focus.getAttribute('aria-label'), pt ? 'Pessoa em foco' : 'Focused person');
+    assert.match(await focus.locator('[value="' + id + '"]').textContent(), /Consultand/);
+    const first = page.locator('.focus-degree-btn').first();
+    assert.equal(await first.getAttribute('title'), pt ? 'Até 1º grau' : 'Up to 1st degree');
+    await first.click();
+    assert.equal(await page.evaluate(() => editor.getGraph().getFocusMode().maxDegree), 1);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test('split and merge localize previews and errors without rewriting names or imported lines', async t => {
+  const browser = await launch(t);
+  for (const lang of ['en', 'pt-BR']) {
+    const pt = lang === 'pt-BR';
+    const { page, errors } = await openTrio(browser, lang);
+    const pedigree = await page.evaluate(() => {
+      const graph = editor.getGraph();
+      document.fire('pedigree:node:setproperty', { nodeID: graph.getProbandId(), properties: { setFirstName: 'Consultand' } });
+      editor.getSplitMergeDialog().show();
+      return JSON.stringify(graph.toCollapsedSerialization());
+    });
+    const input = page.locator('.splitmerge-text');
+    const read = page.getByRole('button', { name: pt ? 'Ler heredograma' : 'Read pedigree', exact: true });
+    await input.fill('Consultand Positive test');
+    await read.click();
+    assert.equal(await page.locator('.splitmerge-status').textContent(), pt
+      ? 'Não foi possível ler este heredograma: A linha não tem colunas suficientes: [Consultand Positive test]'
+      : 'Could not read this pedigree: Input line has not enough columns: [Consultand Positive test]');
+    await input.fill(pedigree);
+    await read.click();
+    assert.equal(await page.locator('.splitmerge-status').textContent(),
+      pt ? '3 pessoas lidas do outro heredograma.' : '3 people read from the other pedigree.');
+    assert.equal(await page.locator('[name="splitmerge-linktype"]:checked').inputValue(), 'same');
+    for (const label of await page.locator('.splitmerge-link .splitmerge-combo-input').evaluateAll(inputs => inputs.map(i => i.value))) {
+      assert.match(label, /Consultand/);
+    }
+    const alert = page.waitForEvent('dialog');
+    const merge = page.locator('.splitmerge-link input[type="button"]').click();
+    const error = await alert;
+    await error.dismiss();
+    await merge;
+    assert.match(error.message(), pt ? /As duas cópias desta pessoa têm pais/ : /Both copies of this person have parents/);
+    await page.locator('.splitmerge-tab').last().click();
+    await page.locator('[name="splitmerge-mode"][value="descendants"]').check();
+    assert.equal(await page.locator('.splitmerge-preview').textContent(),
+      pt ? 'Mantém 1 de 3 pessoas: Consultand' : 'Keeps 1 of 3 people: Consultand');
+    await page.locator('.splitmerge-split input[type="button"]').first().click();
+    assert.equal(await page.evaluate(() => editor.getGraph().toCollapsedSerialization().length), 1);
+    await page.evaluate(() => editor.getSplitMergeDialog().show('merge'));
+    await input.fill(pedigree);
+    await read.click();
+    await page.locator('.splitmerge-link input[type="button"]').click();
+    assert.equal(await page.evaluate(() => editor.getGraph().toCollapsedSerialization().length), JSON.parse(pedigree).length);
+    assert.equal(await page.evaluate(() => editor.getNode(editor.getGraph().getProbandId()).getName()), 'Consultand');
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});

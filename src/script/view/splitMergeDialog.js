@@ -1,4 +1,4 @@
-import { translate } from 'pedigree/i18n';
+import { t as ui, alertLocalized, importError, presetLabels } from 'pedigree/i18n';
 import PedigreeImport from 'pedigree/model/import';
 import PedigreeExport from 'pedigree/model/export';
 import InvitaeConverter from 'pedigree/InvitaeConverter';
@@ -24,6 +24,8 @@ import {
  *
  * @class SplitMergeDialog
  */
+
+const splitMergeError = presetLabels('splitMergeError');
 
 function detectType(content) {
   var t = content.trim();
@@ -116,11 +118,11 @@ function annotatePeople(people, ggOrNull) {
 function personLabel(p) {
   var sex = p.gender === 'M' ? '♂' : (p.gender === 'F' ? '♀' : '◇');
   var idTag = (p.pedigreeId || ('#' + p.id)) + ' · ';
-  var name = p.name || (translate('Person') + ' #' + p.id);
+  var name = p.name || (ui('checklist.person') + ' #' + p.id);
   var label = idTag + sex + ' ' + name;
   if (p.birthYear) label += ' (' + p.birthYear + ')';
   if (p.externalID) label += ' [' + p.externalID + ']';
-  if (p.isProband) label += ' — ' + translate('proband');
+  if (p.isProband) label += ' — ' + ui('splitMerge.proband');
   return label;
 }
 
@@ -153,12 +155,12 @@ var SplitMergeDialog = Class.create({
     if (tab) this._tab = tab;
     this._incoming = null;
 
-    var content = new Element('div', { 'class': 'splitmerge-content' });
+    var content = new Element('div', { 'class': 'splitmerge-content', 'data-no-translate': '1' });
     var tabs = new Element('div', { 'class': 'splitmerge-tabs', 'role': 'tablist' });
     var mergeTab = new Element('button', { 'type': 'button', 'class': 'splitmerge-tab', 'role': 'tab' })
-      .update('<i class="fas fa-object-group"></i> ' + translate('Merge another pedigree'));
+      .update('<i class="fas fa-object-group"></i> ' + ui('splitMerge.mergeTab'));
     var splitTab = new Element('button', { 'type': 'button', 'class': 'splitmerge-tab', 'role': 'tab' })
-      .update('<i class="fas fa-object-ungroup"></i> ' + translate('Split this pedigree'));
+      .update('<i class="fas fa-object-ungroup"></i> ' + ui('splitMerge.splitTab'));
     tabs.insert(mergeTab).insert(splitTab);
     content.insert(tabs);
 
@@ -183,7 +185,7 @@ var SplitMergeDialog = Class.create({
       close: { method: function() { _this.hide(); }, keys: ['Esc'] }
     }, {
       extraClassName: 'splitmerge-modal-box',
-      title: translate('Split or merge pedigrees'),
+      title: ui('menu.splitMerge'),
       displayCloseButton: true,
       removeOnClose: true
     });
@@ -211,7 +213,7 @@ var SplitMergeDialog = Class.create({
 
   _field: function(labelText, control) {
     var wrap = new Element('div', { 'class': 'splitmerge-field' });
-    wrap.insert(new Element('span', { 'class': 'splitmerge-label' }).update(translate(labelText)));
+    wrap.insert(new Element('span', { 'class': 'splitmerge-label' }).update(ui(labelText)));
     wrap.insert(control);
     return wrap;
   },
@@ -229,13 +231,13 @@ var SplitMergeDialog = Class.create({
       'role': 'combobox',
       'aria-autocomplete': 'list',
       'aria-expanded': 'false',
-      'placeholder': translate('Type name or ID to search...')
+      'placeholder': ui('splitMerge.lookup')
     });
     var toggleBtn = new Element('button', {
       'type': 'button',
       'class': 'splitmerge-combo-toggle',
       'tabindex': '-1',
-      'title': translate('Show all')
+      'title': ui('splitMerge.showAll')
     }).update('<i class="fas fa-chevron-down"></i>');
     inputWrap.insert(input).insert(toggleBtn);
     var list = new Element('div', { 'class': 'splitmerge-combo-list', 'role': 'listbox', 'style': 'display:none' });
@@ -293,7 +295,7 @@ var SplitMergeDialog = Class.create({
       });
       activeIdx = -1;
       if (filtered.length === 0) {
-        list.insert(new Element('div', { 'class': 'splitmerge-combo-empty' }).update(translate('No matching person').escapeHTML()));
+        list.insert(new Element('div', { 'class': 'splitmerge-combo-empty' }).update(ui('splitMerge.noMatch').escapeHTML()));
         return;
       }
       filtered.forEach(function(it, idx) {
@@ -428,14 +430,14 @@ var SplitMergeDialog = Class.create({
     var wrap = new Element('label', { 'class': 'splitmerge-radio' });
     var input = new Element('input', { 'type': 'radio', 'name': name, 'value': value });
     input.checked = !!checked;
-    var text = new Element('span').update('<b>' + translate(labelText) + '</b>' +
-      (hint ? '<br><small>' + translate(hint) + '</small>' : ''));
+    var text = new Element('span').update('<b>' + ui(labelText) + '</b>' +
+      (hint ? '<br><small>' + ui(hint) + '</small>' : ''));
     wrap.insert(input).insert(text);
     return wrap;
   },
 
   _button: function(label, cls, handler) {
-    var b = new Element('input', { 'type': 'button', 'value': translate(label), 'class': 'button ' + (cls || '') });
+    var b = new Element('input', { 'type': 'button', 'value': ui(label), 'class': 'button ' + (cls || '') });
     b.observe('click', function() { handler(b); });
     return new Element('span', { 'class': 'buttonwrapper' }).insert(b);
   },
@@ -445,11 +447,10 @@ var SplitMergeDialog = Class.create({
   _buildMergePane: function() {
     var _this = this;
     var pane = new Element('div', { 'class': 'splitmerge-pane splitmerge-merge' });
-    pane.insert(new Element('p', { 'class': 'splitmerge-intro' }).update(translate(
-      'Add a pedigree drawn separately (e.g. the other side of the family) to this one. Both must share a person, or you can make a couple of one person from each.')));
+    pane.insert(new Element('p', { 'class': 'splitmerge-intro' }).update(ui('splitMerge.mergeIntro')));
 
     var text = new Element('textarea', { 'class': 'splitmerge-text', 'rows': 5,
-      'placeholder': translate('Paste the other pedigree here (Progeny/Invitae XML, OPX JSON, GA4GH FHIR, PED, GEDCOM or BOADICEA), or select a file.') });
+      'placeholder': ui('splitMerge.paste') });
     pane.insert(text);
 
     var fileInput = new Element('input', { 'type': 'file', 'style': 'display:none',
@@ -461,17 +462,17 @@ var SplitMergeDialog = Class.create({
     var readText = function() {
       status.removeClassName('error');
       try {
-        if (!text.value.trim()) throw translate('Nothing to import!');
+        if (!text.value.trim()) throw ui('importDialog.empty');
         _this._incoming = parsePedigreeText(text.value);
       } catch (err) {
         _this._incoming = null;
         incomingPeople = [];
         linkBox.setStyle({ display: 'none' });
         status.addClassName('error');
-        status.update((translate('Could not read this pedigree: ') + translate(String(err))).escapeHTML());
+        status.update((ui('splitMerge.readError') + importError(String(err))).escapeHTML());
         return;
       }
-      status.update((countPeople(_this._incoming) + ' ' + translate('people read from the other pedigree.')).escapeHTML());
+      status.update(ui('splitMerge.readCount', { count: countPeople(_this._incoming) }).escapeHTML());
       incomingPeople = annotatePeople(listPeople(_this._incoming), _this._incoming);
       otherCombo.setPeople(incomingPeople, null);
       autoMatch();
@@ -487,7 +488,7 @@ var SplitMergeDialog = Class.create({
           extractPedigreeXmlFromPdf(e.target.result).then(function(xml) {
             if (!xml) {
               status.addClassName('error');
-              status.update(translate('This PDF does not contain embedded Pedigree data.').escapeHTML());
+              status.update(ui('importDialog.pdfNoData').escapeHTML());
               return;
             }
             text.value = xml;
@@ -503,8 +504,8 @@ var SplitMergeDialog = Class.create({
     });
 
     var actions = new Element('div', { 'class': 'splitmerge-actions' });
-    actions.insert(this._button('Select a file', 'secondary', function() { fileInput.click(); }));
-    actions.insert(this._button('Read pedigree', '', readText));
+    actions.insert(this._button('splitMerge.selectFile', 'secondary', function() { fileInput.click(); }));
+    actions.insert(this._button('splitMerge.read', '', readText));
     pane.insert(fileInput).insert(actions).insert(status);
 
     // how the two pedigrees connect
@@ -524,16 +525,16 @@ var SplitMergeDialog = Class.create({
       if (match) otherCombo.setValue(match.id);
     };
 
-    linkBox.insert(new Element('div', { 'class': 'splitmerge-section' }).update(translate('How are the two pedigrees connected?')));
-    linkBox.insert(this._radio('splitmerge-linktype', 'same', 'Same person in both', true,
-      'The two drawings of this person become one; the data in this pedigree are kept and the other only fills in what is missing.'));
-    linkBox.insert(this._radio('splitmerge-linktype', 'partners', 'Make them a couple', false,
-      'Draws a partnership between the two people.'));
-    linkBox.insert(this._field('In this pedigree', thisCombo.element));
-    linkBox.insert(this._field('In the other pedigree', otherCombo.element));
+    linkBox.insert(new Element('div', { 'class': 'splitmerge-section' }).update(ui('splitMerge.connection')));
+    linkBox.insert(this._radio('splitmerge-linktype', 'same', 'splitMerge.same', true,
+      'splitMerge.sameHint'));
+    linkBox.insert(this._radio('splitmerge-linktype', 'partners', 'splitMerge.partners', false,
+      'splitMerge.partnerHint'));
+    linkBox.insert(this._field('splitMerge.current', thisCombo.element));
+    linkBox.insert(this._field('splitMerge.incoming', otherCombo.element));
 
     var mergeActions = new Element('div', { 'class': 'splitmerge-actions' });
-    mergeActions.insert(this._button('Merge', '', function() {
+    mergeActions.insert(this._button('splitMerge.merge', '', function() {
       var typeInput = linkBox.down('input[name="splitmerge-linktype"]:checked');
       var link = {
         type: typeInput ? typeInput.value : 'same',
@@ -544,13 +545,13 @@ var SplitMergeDialog = Class.create({
       try {
         merged = mergePedigrees(_this._currentGG(), _this._incoming, link).gg;
       } catch (err) {
-        alert(translate('Unable to merge: ') + translate(String(err)));
+        alertLocalized(ui('splitMerge.mergeError') + splitMergeError(String(err)));
         return;
       }
       try {
         editor.getSaveLoadEngine().createGraphFromSplitMerge(merged);
       } catch (err) {
-        alert(translate('Unable to merge: ') + translate(String(err)));
+        alertLocalized(ui('splitMerge.mergeError') + splitMergeError(String(err)));
         return;
       }
       _this.hide();
@@ -568,23 +569,22 @@ var SplitMergeDialog = Class.create({
     var people = annotatePeople(listPeople(gg), null);
     var total = countPeople(gg);
     var pane = new Element('div', { 'class': 'splitmerge-pane splitmerge-split' });
-    pane.insert(new Element('p', { 'class': 'splitmerge-intro' }).update(translate(
-      'Keep only one part of this pedigree, or download that part as a separate file. Keeping a part can be undone.')));
+    pane.insert(new Element('p', { 'class': 'splitmerge-intro' }).update(ui('splitMerge.splitIntro')));
 
     var proband = people.filter(function(p) { return p.isProband; })[0];
     var personCombo = this._createPersonCombobox(people, proband ? proband.id : null, function() { refresh(); });
-    pane.insert(this._field('Around', personCombo.element));
+    pane.insert(this._field('splitMerge.around', personCombo.element));
 
     var modes = new Element('div', { 'class': 'splitmerge-modes' });
-    modes.insert(this._radio('splitmerge-mode', 'origin', 'Family of origin', true,
-      'Parents, siblings, grandparents and the rest of the family above; without partners and children.'));
-    modes.insert(this._radio('splitmerge-mode', 'descendants', 'Descendants', false,
-      'Partners, children, grandchildren; without parents. Partners are kept without their own families.'));
-    var sideRadio = this._radio('splitmerge-mode', 'side', 'Their side of a couple', false,
-      'Separates the families of a couple: the partner and their children stay, the partner\'s family does not.');
+    modes.insert(this._radio('splitmerge-mode', 'origin', 'splitMerge.origin', true,
+      'splitMerge.originHint'));
+    modes.insert(this._radio('splitmerge-mode', 'descendants', 'splitMerge.descendants', false,
+      'splitMerge.descendantsHint'));
+    var sideRadio = this._radio('splitmerge-mode', 'side', 'splitMerge.side', false,
+      'splitMerge.sideHint');
     modes.insert(sideRadio);
     var partnerSel = new Element('select', { 'class': 'splitmerge-select' });
-    var partnerField = this._field('Partner', partnerSel);
+    var partnerField = this._field('splitMerge.partner', partnerSel);
     partnerField.addClassName('splitmerge-partner');
     modes.insert(partnerField);
     pane.insert(modes);
@@ -624,16 +624,16 @@ var SplitMergeDialog = Class.create({
         current = extractPart(gg, keep, personId);
       } catch (err) {
         preview.addClassName('error');
-        preview.update(translate(String(err)).escapeHTML());
+        preview.update(splitMergeError(String(err)).escapeHTML());
         return;
       }
       var kept = listPeople(current);
-      var names = kept.map(function(p) { return p.name || (translate('Person') + ' #' + p.id); });
+      var names = kept.map(function(p) { return p.name || (ui('checklist.person') + ' #' + p.id); });
       var shown = names.slice(0, 15).join(', ') + (names.length > 15 ? ', …' : '');
-      preview.update('<b>' + (translate('Keeps') + ' ' + kept.length + ' ' + translate('of') + ' ' + total + ' ' + translate('people')).escapeHTML() +
+      preview.update('<b>' + (ui('splitMerge.keeps') + ' ' + kept.length + ' ' + ui('search.ofTotal', { count: total })).escapeHTML() +
         '</b>: ' + shown.escapeHTML());
       if (kept.length >= total) {
-        preview.insert(new Element('div', { 'class': 'splitmerge-note' }).update(translate('This part is the whole pedigree.').escapeHTML()));
+        preview.insert(new Element('div', { 'class': 'splitmerge-note' }).update(ui('splitMerge.whole').escapeHTML()));
       }
     };
     partnerSel.observe('change', refresh);
@@ -641,22 +641,22 @@ var SplitMergeDialog = Class.create({
     refresh();
 
     var actions = new Element('div', { 'class': 'splitmerge-actions' });
-    actions.insert(this._button('Keep only this part', '', function() {
+    actions.insert(this._button('splitMerge.keep', '', function() {
       if (!current) return;
       try {
         editor.getSaveLoadEngine().createGraphFromSplitMerge(current);
       } catch (err) {
-        alert(translate('Unable to split: ') + translate(String(err)));
+        alertLocalized(ui('splitMerge.splitError') + splitMergeError(String(err)));
         return;
       }
       _this.hide();
     }));
-    actions.insert(this._button('Download this part (XML)', 'secondary', function() {
+    actions.insert(this._button('splitMerge.download', 'secondary', function() {
       if (!current) return;
       try {
         downloadText(_this._partAsXML(current), 'open-pedigree-part.xml', 'application/xml;charset=utf-8');
       } catch (err) {
-        alert(translate('Unable to split: ') + translate(String(err)));
+        alertLocalized(ui('splitMerge.splitError') + splitMergeError(String(err)));
       }
     }));
     pane.insert(actions);

@@ -10,6 +10,15 @@ export const repeatLabel = presetLabels('repeatDisorder');
 export const predictionLabel = presetLabels('prediction');
 export const conditionError = presetLabels('conditionError');
 
+const LIFE_STATUS_LABELS = {
+  alive: 'person.alive', deceased: 'person.deceased', stillborn: 'person.stillborn',
+  miscarriage: 'person.miscarriage', unborn: 'person.unborn', aborted: 'person.aborted'
+};
+
+export function lifeStatusLabel(status) {
+  return Object.prototype.hasOwnProperty.call(LIFE_STATUS_LABELS, status) ? t(LIFE_STATUS_LABELS[status]) : status;
+}
+
 // Recognize whole age labels from ageCalc. Leave other text entered at death intact.
 export function chartAge(value) {
   if (value === 'not born yet') return t('chart.notBorn');

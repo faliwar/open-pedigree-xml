@@ -1,6 +1,6 @@
 import AbstractHoverbox from 'pedigree/view/abstractHoverbox';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 import { showPhenotypeChecklist } from 'pedigree/view/phenotypeChecklistDialog';
 
 var IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
@@ -13,49 +13,49 @@ var MOD = IS_MAC ? '⌘' : 'Ctrl';
  */
 var SHORTCUT_GROUPS = [
   {
-    title: 'Person (under the mouse, or the proband)',
+    title: 'shortcut.person',
     items: [
-      ['P', 'Add parents'],
-      ['S', 'Add a sibling'],
-      ['C', 'Add a child'],
-      ['R', 'Add a partner (with a child)'],
-      ['M / F / U', 'Set sex: male / female / unknown'],
-      ['D', 'Toggle deceased'],
-      ['G', 'Genetic tests and diagnosis details'],
-      ['Enter', 'Open properties'],
-      ['Delete', 'Remove person']
+      ['P', 'shortcut.parents'],
+      ['S', 'shortcut.sibling'],
+      ['C', 'shortcut.child'],
+      ['R', 'shortcut.partner'],
+      ['M / F / U', 'shortcut.sex'],
+      ['D', 'shortcut.deceased'],
+      ['G', 'clinical.title'],
+      ['Enter', 'shortcut.properties'],
+      ['Delete', 'shortcut.remove']
     ]
   },
   {
-    title: 'Edit',
+    title: 'menu.edit',
     items: [
-      [MOD + '+Z', 'Undo'],
-      [MOD + '+Y / ' + MOD + '+Shift+Z', 'Redo'],
-      ['Esc', 'Close menu or dialog']
+      [MOD + '+Z', 'menu.undo'],
+      [MOD + '+Y / ' + MOD + '+Shift+Z', 'menu.redo'],
+      ['Esc', 'shortcut.closeMenu']
     ]
   },
   {
-    title: 'View',
+    title: 'shortcut.view',
     items: [
-      ['+ / −', 'Zoom in / out'],
-      ['0', 'Center on the proband'],
-      ['← ↑ → ↓', 'Pan (Shift: faster)']
+      ['+ / −', 'shortcut.zoom'],
+      ['0', 'shortcut.center'],
+      ['← ↑ → ↓', 'shortcut.pan']
     ]
   },
   {
-    title: 'Open',
+    title: 'shortcut.open',
     items: [
-      ['T', 'Templates'],
-      ['I', 'Import'],
-      ['E', 'Export'],
-      ['L', 'Labels'],
-      ['H', 'Modification history'],
-      ['K', 'Cascade testing'],
-      ['V', 'HPO checklist (under the mouse, or the proband)'],
-      ['N', 'Add note on chart'],
-      ['Y', 'Family history summary'],
-      ['/ / ' + MOD + '+F', 'Find people'],
-      ['?', 'Keyboard shortcuts']
+      ['T', 'menu.templates'],
+      ['I', 'menu.import'],
+      ['E', 'menu.export'],
+      ['L', 'menu.labels'],
+      ['H', 'shortcut.history'],
+      ['K', 'menu.cascade'],
+      ['V', 'shortcut.checklist'],
+      ['N', 'menu.note'],
+      ['Y', 'menu.familySummary'],
+      ['/ / ' + MOD + '+F', 'menu.search'],
+      ['?', 'menu.shortcuts']
     ]
   }
 ];
@@ -267,7 +267,7 @@ var KeyboardShortcuts = Class.create({
     var name = node.getName ? node.getName() : '';
     var std = computeStandardNumbering(editor).byId[id];
     if (name && std) return name + ' (' + std.label + ')';
-    return name || (std ? std.label : translate('the proband'));
+    return name || (std ? std.label : ui('shortcut.proband'));
   },
 
   // Hides the hoverbox of the node before its graphics are rebuilt, as clicking a handle does
@@ -284,7 +284,7 @@ var KeyboardShortcuts = Class.create({
 
   _personOnly: function(node) {
     if (!this._isPerson(node)) {
-      this.toast(translate('This shortcut works on a single person.'));
+      this.toast(ui('shortcut.single'));
       return false;
     }
     return true;
@@ -292,7 +292,7 @@ var KeyboardShortcuts = Class.create({
 
   _personOrGroupOnly: function(node) {
     if (!this._isPersonOrGroup(node)) {
-      this.toast(translate('Select a person first.'));
+      this.toast(ui('shortcut.select'));
       return false;
     }
     return true;
@@ -304,13 +304,13 @@ var KeyboardShortcuts = Class.create({
     var graph = editor.getGraph();
     var rel = graph.getParentRelationship(node.getID());
     if (!(rel === null || graph.isParentlessRelationship(rel) || graph.isSingleParentRelationship(rel))) {
-      this.toast(translate('Already has both parents:') + ' ' + this._label(node));
+      this.toast(ui('shortcut.parentsExist') + ' ' + this._label(node));
       return;
     }
     var label = this._label(node);
     this._releaseHoverbox(node);
     document.fire('pedigree:person:newparent', { personID: node.getID() });
-    this.toast(translate('Added parents of') + ' ' + label);
+    this.toast(ui('shortcut.addedParents') + ' ' + label);
   },
 
   _addSibling: function() {
@@ -319,37 +319,37 @@ var KeyboardShortcuts = Class.create({
     var label = this._label(node);
     this._releaseHoverbox(node);
     document.fire('pedigree:person:newsibling', { personID: node.getID(), childParams: { gender: 'U' }, preferLeft: false });
-    this.toast(translate('Added a sibling of') + ' ' + label);
+    this.toast(ui('shortcut.addedSibling') + ' ' + label);
   },
 
   _addChild: function() {
     var node = this._getTarget();
     if (!this._personOrGroupOnly(node)) return;
     if (node.isFetus && node.isFetus()) {
-      this.toast(translate('A pregnancy cannot have children.'));
+      this.toast(ui('shortcut.pregnancyChildren'));
       return;
     }
     if (node.getChildlessStatus && node.getChildlessStatus() !== null) {
-      this.toast(translate('Marked as childless or infertile:') + ' ' + this._label(node));
+      this.toast(ui('shortcut.childless') + ' ' + this._label(node));
       return;
     }
     var label = this._label(node);
     this._releaseHoverbox(node);
     document.fire('pedigree:person:newchildonly', { personID: node.getID(), childParams: { gender: 'U' }, preferLeft: false });
-    this.toast(translate('Added a child of') + ' ' + label);
+    this.toast(ui('shortcut.addedChild') + ' ' + label);
   },
 
   _addPartner: function() {
     var node = this._getTarget();
     if (!this._personOrGroupOnly(node)) return;
     if (node.isFetus && node.isFetus()) {
-      this.toast(translate('A pregnancy cannot have a partner.'));
+      this.toast(ui('shortcut.pregnancyPartner'));
       return;
     }
     var label = this._label(node);
     this._releaseHoverbox(node);
     document.fire('pedigree:person:newpartnerandchild', { personID: node.getID(), preferLeft: node.getGender() === 'F' });
-    this.toast(translate('Added a partner of') + ' ' + label);
+    this.toast(ui('shortcut.addedPartner') + ' ' + label);
   },
 
   _setSex: function(sex) {
@@ -358,12 +358,12 @@ var KeyboardShortcuts = Class.create({
     if (node.getGender() === sex) return;
     var possible = editor.getGraph().getPossibleGenders(node.getID());
     if (!possible[sex]) {
-      this.toast(translate('Sex not allowed: a partner already has this sex.'));
+      this.toast(ui('shortcut.sexConflict'));
       return;
     }
     document.fire('pedigree:node:setproperty', { nodeID: node.getID(), properties: { setGender: sex } });
-    var names = { M: 'male', F: 'female', U: 'unknown' };
-    this.toast(this._label(node) + ': ' + translate(names[sex]));
+    var names = { M: 'shortcut.male', F: 'shortcut.female', U: 'search.unknown' };
+    this.toast(this._label(node) + ': ' + ui(names[sex]));
   },
 
   _toggleDeceased: function() {
@@ -372,11 +372,11 @@ var KeyboardShortcuts = Class.create({
     var status = node.getLifeStatus();
     var next = (status === 'alive') ? 'deceased' : (status === 'deceased' ? 'alive' : null);
     if (!next) {
-      this.toast(translate('Change this life status in the properties menu.'));
+      this.toast(ui('shortcut.changeStatus'));
       return;
     }
     document.fire('pedigree:node:setproperty', { nodeID: node.getID(), properties: { setLifeStatus: next } });
-    this.toast(this._label(node) + ': ' + translate(next === 'deceased' ? 'deceased' : 'alive'));
+    this.toast(this._label(node) + ': ' + ui(next === 'deceased' ? 'shortcut.nowDeceased' : 'shortcut.alive'));
   },
 
   _openClinical: function() {
@@ -414,14 +414,14 @@ var KeyboardShortcuts = Class.create({
     var node = this._getTarget();
     if (!node) return;
     if ((node.isProband && node.isProband()) || node.getID() === 0) {
-      this.toast(translate('The proband cannot be removed.'));
+      this.toast(ui('shortcut.keepProband'));
       return;
     }
     var label = this._label(node);
     this._closeMenus();
     this._releaseHoverbox(node);
     document.fire('pedigree:node:remove', { nodeID: node.getID() });
-    this.toast(translate('Removed') + ' ' + label);
+    this.toast(ui('shortcut.removed') + ' ' + label);
   },
 
   _closeMenus: function() {
@@ -462,7 +462,7 @@ var KeyboardShortcuts = Class.create({
     var workArea = $('work-area');
     if (!workArea) return;
     if (!this._toast) {
-      this._toast = new Element('div', { 'class': 'shortcut-toast', 'role': 'status', 'aria-live': 'polite' });
+      this._toast = new Element('div', { 'class': 'shortcut-toast', 'data-no-translate': '1', 'role': 'status', 'aria-live': 'polite' });
       workArea.insert(this._toast);
     }
     this._toast.update(String(message).escapeHTML());
@@ -478,10 +478,10 @@ var KeyboardShortcuts = Class.create({
     if (this.dialog) {
       this.hide();
     }
-    var content = new Element('div', { 'class': 'shortcuts-dialog-content' });
+    var content = new Element('div', { 'class': 'shortcuts-dialog-content', 'data-no-translate': '1' });
     SHORTCUT_GROUPS.forEach(function(group) {
       var section = new Element('section', { 'class': 'shortcuts-group' });
-      section.insert(new Element('h3').update(translate(group.title)));
+      section.insert(new Element('h3').update(ui(group.title)));
       var list = new Element('dl', { 'class': 'shortcuts-list' });
       group.items.forEach(function(item) {
         var keys = new Element('dt');
@@ -490,15 +490,15 @@ var KeyboardShortcuts = Class.create({
           keys.insert(new Element('kbd').update(k.escapeHTML()));
         });
         list.insert(keys);
-        list.insert(new Element('dd').update(translate(item[1])));
+        list.insert(new Element('dd').update(ui(item[1])));
       });
       section.insert(list);
       content.insert(section);
     });
     content.insert(new Element('p', { 'class': 'shortcuts-note' }).update(
-      translate('Shortcuts are paused while you type in a field or a dialog is open.')));
+      ui('shortcut.paused')));
 
-    var closeBtn = new Element('input', { 'type': 'button', 'class': 'button shortcuts-close-btn', 'value': translate('Close') });
+    var closeBtn = new Element('input', { 'type': 'button', 'class': 'button shortcuts-close-btn', 'value': ui('common.close') });
     closeBtn.observe('click', function() { _this.hide(); });
     content.insert(new Element('div', { 'class': 'shortcuts-buttons' }).insert(new Element('span', { 'class': 'buttonwrapper' }).insert(closeBtn)));
 
@@ -506,7 +506,7 @@ var KeyboardShortcuts = Class.create({
       close: { method: function() { _this.hide(); }, keys: ['Esc'] }
     }, {
       extraClassName: 'shortcuts-modal-box',
-      title: translate('Keyboard shortcuts'),
+      title: ui('menu.shortcuts'),
       displayCloseButton: true,
       removeOnClose: true
     });

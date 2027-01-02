@@ -4,7 +4,7 @@ import test from 'node:test';
 import catalogue from '../src/script/locales/pt-BR.json' with { type: 'json' };
 import en from '../src/script/locales/ui/en.json' with { type: 'json' };
 import ptBR from '../src/script/locales/ui/pt-BR.json' with { type: 'json' };
-import { getLanguage, t as uiText, toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
+import { getLanguage, importError, t as uiText, toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
 
 test('only supported language parameters override the host page language', t => {
   const original = globalThis.document;
@@ -105,4 +105,21 @@ test('semantic keys never trigger legacy fragment replacement or translate data 
   for (const text of ['Left', 'Positive test', 'family - Consultand', 'Patient menu.tools']) {
     assert.equal(uiText(text), text);
   }
+});
+
+test('import and merge translate only known diagnostic messages or prefixes', ctx => {
+  const original = globalThis.document;
+  ctx.after(() => { globalThis.document = original; });
+  let lang = 'en';
+  globalThis.document = { documentElement: { getAttribute: () => lang } };
+  const literal = 'Consultand $& Positive test <tree> menu.search';
+  for (const [key, prefix] of Object.entries(en.importPrefix)) {
+    lang = 'en';
+    assert.equal(importError(prefix + literal), prefix + literal);
+    lang = 'pt-BR';
+    assert.equal(importError(prefix + literal), ptBR.importPrefix[key] + literal);
+    assert.equal(importError(literal + prefix), literal + prefix);
+  }
+  assert.equal(importError(en.importError.noData), ptBR.importError.noData);
+  assert.equal(importError('Positive test'), 'Positive test');
 });

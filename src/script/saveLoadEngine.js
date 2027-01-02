@@ -1,19 +1,8 @@
-import { t as ui, alertLocalized, presetLabels } from 'pedigree/i18n';
+import { t as ui, alertLocalized, importError } from 'pedigree/i18n';
 import TemplateSelector from 'pedigree/view/templateSelector';
 import PedigreeTemplates from 'pedigree/view/templates';
 import { infoFromInvitaeXML, cascadeStateFromInvitaeXML } from 'pedigree/model/pedigreeInfo';
 import InvitaeConverter from 'pedigree/InvitaeConverter';
-import en from './locales/ui/en.json' with { type: 'json' };
-
-const knownImportError = presetLabels('importError');
-
-// Preserve the parser's original input line, identifier or XML diagnostics verbatim.
-function importError(detail) {
-  for (const [key, prefix] of Object.entries(en.importPrefix)) {
-    if (detail.startsWith(prefix)) return ui('importPrefix.' + key) + detail.slice(prefix.length);
-  }
-  return knownImportError(detail);
-}
 
 /**
  * SaveLoadEngine is responsible for automatic and manual save and load operations.

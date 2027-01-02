@@ -1,7 +1,7 @@
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { romanize } from 'pedigree/model/helpers';
-import { getLanguage, translate, t as ui } from 'pedigree/i18n';
+import { getLanguage, confirmLocalized, t as ui } from 'pedigree/i18n';
 import { makeInbreeding, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { moveTextFast } from 'pedigree/view/graphicHelpers';
 import Controller from 'pedigree/controller';
@@ -399,7 +399,7 @@ var PedigreeOverlay = Class.create({
     });
     text.toFront();
     var id = node.getID();
-    var title = translate('Hidden branch: click to show it');
+    var title = ui('overlay.hiddenBranch');
     [bg, text].forEach(function(el) {
       el.node.setAttribute('data-opx-overlay', 'collapsed-badge');
       el.node.setAttribute('data-opx-export', 'omit');
@@ -531,7 +531,7 @@ var PedigreeOverlay = Class.create({
     hit.node.setAttribute('data-opx-overlay', 'handle');
     hit.node.setAttribute('data-opx-export', 'omit');
     hit.node.style.cursor = 'pointer';
-    hit.attr('title', translate('Click to delete this donor / surrogate line'));
+    hit.attr('title', ui('overlay.removeLine'));
     var normal = { 'stroke': line.attr('stroke'), 'stroke-width': line.attr('stroke-width') };
     hit.hover(function() {
       line.attr({ 'stroke': '#DC2626', 'stroke-width': Math.max(3, (normal['stroke-width'] || 1) + 2) });
@@ -540,7 +540,7 @@ var PedigreeOverlay = Class.create({
     });
     hit.click(function() {
       line.attr(normal);
-      if (confirm(translate('Delete this donor / surrogate line of descent?'))) {
+      if (confirmLocalized(ui('overlay.confirmRemove'))) {
         document.fire('pedigree:person:removeartlink', { 'personID': childID, 'key': key });
       }
     });
@@ -642,10 +642,10 @@ var PedigreeOverlay = Class.create({
     if (!workArea || !this._search) return;
     var _this = this;
     if (!this._searchLegend) {
-      var legend = new Element('div', { 'class': 'cascade-chart-legend search-chart-legend', 'role': 'status' });
+      var legend = new Element('div', { 'class': 'cascade-chart-legend search-chart-legend', 'role': 'status', 'data-no-translate': '1' });
       legend.insert(new Element('span', { 'class': 'cascade-chart-legend-swatch' }).setStyle({ borderColor: '#0284C7' }));
       legend.insert(new Element('span', { 'class': 'search-chart-legend-text' }));
-      var editBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn' }).update(translate('Edit search'));
+      var editBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn' }).update(ui('overlay.editSearch'));
       editBtn.observe('click', function() {
         editor.getSearchPanel && editor.getSearchPanel().show();
       });
@@ -734,11 +734,11 @@ var PedigreeOverlay = Class.create({
       return (ga - gb) || (oa - ob) || (a - b);
     });
 
-    var legend = new Element('div', { 'class': 'cascade-chart-legend focus-chart-legend', 'role': 'status' });
+    var legend = new Element('div', { 'class': 'cascade-chart-legend focus-chart-legend', 'role': 'status', 'data-no-translate': '1' });
     legend.insert(new Element('span', { 'class': 'cascade-chart-legend-swatch focus-chart-legend-swatch' }).setStyle({ borderColor: '#0D9488' }));
-    legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(translate('Focus:')));
+    legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(ui('overlay.focus')));
 
-    var select = new Element('select', { 'class': 'focus-person-select', 'data-no-translate': '1', 'aria-label': translate('Focused person') });
+    var select = new Element('select', { 'class': 'focus-person-select', 'data-no-translate': '1', 'aria-label': ui('overlay.focused') });
     personIds.forEach(function(pid) {
       var props = graph.getProperties(pid) || {};
       var fullName = [props.fName || '', props.lName || ''].join(' ').trim();
@@ -750,7 +750,7 @@ var PedigreeOverlay = Class.create({
       if (fullName) {
         parts.push(fullName);
       } else if (pid === probandId) {
-        parts.push(translate('Proband'));
+        parts.push(ui('pdfSymbol.proband'));
       } else if (props.externalID) {
         parts.push(String(props.externalID));
       } else {
@@ -758,10 +758,10 @@ var PedigreeOverlay = Class.create({
       }
       var label = parts.join(' · ');
       if (pid === probandId && fullName) {
-        label += ' (' + translate('Proband') + ')';
+        label += ' (' + ui('pdfSymbol.proband') + ')';
       }
       if (graph.isHiddenBranch(pid)) {
-        label += ' [' + translate('hidden') + ']';
+        label += ' [' + ui('overlay.hidden') + ']';
       }
       var opt = new Element('option', { 'value': String(pid) });
       opt.textContent = label;
@@ -780,7 +780,7 @@ var PedigreeOverlay = Class.create({
       var btn = new Element('button', {
         'type': 'button',
         'class': 'cascade-chart-legend-btn focus-degree-btn' + (deg === focus.maxDegree ? ' active' : ''),
-        'title': translate('Up to ' + deg + '° degree')
+        'title': ui('overlay.upTo' + deg)
       }).update(deg + '°');
       btn.observe('click', function() {
         Controller.setFocusMode(focus.personId, deg);
@@ -792,16 +792,16 @@ var PedigreeOverlay = Class.create({
     var hiddenCount = graph.getFocusHiddenCount ? graph.getFocusHiddenCount() : 0;
     var countSpan = new Element('span', { 'class': 'focus-hidden-count' }).update(
       hiddenCount > 0
-        ? '(' + hiddenCount + ' ' + translate(hiddenCount === 1 ? 'person hidden' : 'people hidden') + ')'
-        : '(' + translate('all visible') + ')'
+        ? '(' + ui('overlay.hiddenCount', { count: hiddenCount }) + ')'
+        : '(' + ui('overlay.allVisible') + ')'
     );
     legend.insert(countSpan);
 
     var closeBtn = new Element('button', {
       'type': 'button',
       'class': 'cascade-chart-legend-btn',
-      'title': translate('Exit focus mode'),
-      'aria-label': translate('Exit focus mode')
+      'title': ui('overlay.exit'),
+      'aria-label': ui('overlay.exit')
     }).update('&times;');
     closeBtn.observe('click', function() {
       Controller.clearFocusMode();
