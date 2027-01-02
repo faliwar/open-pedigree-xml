@@ -21,7 +21,7 @@ var Legend = Class.create( {
       editor.getWorkspace().getWorkArea().insert(legendContainer);
     }
 
-    this._legendBox = new Element('div', {'class' : 'legend-box', id: 'legend-box', 'data-no-translate': '1'});
+    this._legendBox = new Element('div', {'class' : 'legend-box', id: 'legend-box'});
     this._legendBox.hide();
     legendContainer.insert(this._legendBox);
 
@@ -307,7 +307,7 @@ var Legend = Class.create( {
      */
   _generateElement: function(id, name) {
     var color = this.getObjectColor(id);
-    var item = new Element('li', {'class' : 'disorder', 'id' : this._getPrefix() + '-' + id}).update(new Element('span', {'class' : 'disorder-name', 'data-no-translate' : '1'}).update(name));
+    var item = new Element('li', {'class' : 'disorder', 'id' : this._getPrefix() + '-' + id}).update(new Element('span', {'class' : 'disorder-name'}).update(name));
     var bubble = new Element('span', {'class' : 'disorder-color'});
     bubble.style.backgroundColor = color;
     item.insert({'top' : bubble});

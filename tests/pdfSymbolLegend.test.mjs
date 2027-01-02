@@ -28,7 +28,7 @@ const {
   measureSymbolLegend,
   drawSymbolLegend
 } = await import('../src/script/model/pdfSymbolLegend.ts');
-const { toPortuguese } = await import('../src/script/i18n.js');
+const { presetLabels, t: ui } = await import('../src/script/i18n.js');
 const { default: PedigreeImport } = await import('../src/script/model/import.js');
 const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
 const { default: DynamicPositionedGraph } = await import('../src/script/model/dynamicGraph.js');
@@ -169,7 +169,7 @@ test('measureSymbolLegend and drawSymbolLegend render all catalog symbols in PDF
       c.id === 'sex_at_birth' ? { ...c, codeSample: 'AFAB', codesText: 'AMAB/AFAB' } : { ...c }
     ));
 
-    const layout = measureSymbolLegend(doc, allItems, contentWidth, toPortuguese);
+    const layout = measureSymbolLegend(doc, allItems, contentWidth, presetLabels('pdfSymbol', 'pt-BR'));
     assert.ok(layout.height > 20, 'reserves positive height');
     assert.ok(layout.rows.length >= 2, 'wraps all 29 symbols cleanly across multiple rows');
     assert.equal(layout.titleText, 'Símbolos:');
@@ -193,11 +193,10 @@ test('measureSymbolLegend and drawSymbolLegend render all catalog symbols in PDF
 });
 
 test('the PDF symbol catalogue matches the i18next labels and preserves unknown values', async t => {
-  const { presetLabels } = await import('../src/script/i18n.js');
   const label = presetLabels('pdfSymbol');
   t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
   for (const symbol of SYMBOL_CATALOG) {
-    assert.equal(label(symbol.label), toPortuguese(symbol.label), symbol.id);
+    assert.equal(label(symbol.label), ui('pdfSymbol.' + symbol.id), symbol.id);
   }
   assert.equal(label('Symbols'), 'Símbolos');
   assert.equal(label('Consultand - AMAB'), 'Consultand - AMAB');

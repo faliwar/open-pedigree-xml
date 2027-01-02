@@ -8,7 +8,6 @@ function createTermLink(id, label, message, cssClass) {
 
   var link = document.createElement('a');
   var title = message + ': ' + id;
-  link.setAttribute('data-no-translate', '1');
   link.className = 'ontology-term-link ' + cssClass;
   link.href = 'https://monarchinitiative.org/' + encodeURIComponent(id);
   link.target = '_blank';

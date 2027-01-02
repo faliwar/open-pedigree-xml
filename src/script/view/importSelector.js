@@ -18,7 +18,7 @@ var ImportSelector = Class.create( {
 
     var _this = this;
 
-    var mainDiv = new Element('div', {'class': 'import-selector', 'data-no-translate': '1'});
+    var mainDiv = new Element('div', {'class': 'import-selector'});
     this.mainDiv = mainDiv;
 
     var promptImport = new Element('label', {'class': 'import-section', 'for': 'import'}).update(ui('importDialog.data'));

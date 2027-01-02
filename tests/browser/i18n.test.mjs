@@ -84,6 +84,8 @@ test('Drive translates OPX diagnostics and keeps external error details verbatim
   const { page, errors } = await openEditor(browser, '', { appsScriptLanguage: 'pt-BR' });
   for (const [message, expected] of [
     ['Google sign-in was cancelled.', 'O login no Google foi cancelado.'],
+    ['Google Drive request failed (HTTP 503).', 'Falha na solicitação ao Google Drive (HTTP 503).'],
+    ['Google Drive request failed (HTTP 403). Left', 'Google Drive request failed (HTTP 403). Left'],
     ['File not found: Positive test · Consultand $&', 'File not found: Positive test · Consultand $&']
   ]) {
     const dialog = page.waitForEvent('dialog');
@@ -114,7 +116,7 @@ test('Drive consumes its launch state while preserving the language and fragment
   assert.deepEqual(errors, []);
 });
 
-test('legacy translation observes UI changes without modifying form data or nested clinical content', async t => {
+test('Portuguese OPX leaves dynamically inserted host content and form attributes untouched', async t => {
   const browser = await launch(t);
   const { page, errors } = await openTrio(browser, 'pt-BR');
   const result = await page.evaluate(async () => {
@@ -122,7 +124,7 @@ test('legacy translation observes UI changes without modifying form data or nest
     ui.innerHTML = '<select><option value="Left">Left</option><option>Left</option></select>' +
       '<input type="radio" value="Positive test" title="Positive test">' +
       '<textarea placeholder="Name">Consultand</textarea><input type="button" value="Save">' +
-      '<div data-no-translate></div><span>Looking up ClinVar &amp; MyVariant.info…</span>';
+      '<div></div><span>Looking up ClinVar &amp; MyVariant.info…</span>';
     document.body.appendChild(ui);
     await new Promise(requestAnimationFrame);
     const data = ui.querySelector('div');
@@ -142,8 +144,8 @@ test('legacy translation observes UI changes without modifying form data or nest
     return [choice.value, choice.text, implicit.value, radio.value, radio.title, notes.value,
       notes.placeholder, button.value, ui.lastChild.textContent, initial, em.title, em.textContent, removed.title, removed.textContent];
   });
-  assert.deepEqual(result, ['Left', 'Esquerda', 'Left', 'Positive test', 'Positivo', 'Consultand',
-    'Nome', 'Salvar', 'Consultando ClinVar e MyVariant.info…', ['Left', 'Consultand'], 'Name', 'Positive test', 'Name', 'Positive test']);
+  assert.deepEqual(result, ['Left', 'Left', 'Left', 'Positive test', 'Positive test', 'Consultand',
+    'Name', 'Save', 'Looking up ClinVar & MyVariant.info…', ['Left', 'Consultand'], 'Name', 'Positive test', 'Name', 'Positive test']);
   assert.deepEqual(errors, []);
 });
 
@@ -153,6 +155,34 @@ async function launch(t) {
   t.after(() => browser.close());
   return browser;
 }
+
+test('pregnancy loss symbols localize known sex without changing the recorded codes', async t => {
+  const browser = await launch(t);
+  for (const lang of ['en', 'pt-BR']) {
+    const { page, errors } = await openTrio(browser, lang);
+    const labels = lang === 'en' ? ['Male', 'Female'] : ['Masculino', 'Feminino'];
+    for (const [status, sex, expected] of [
+      ['miscarriage', 'M', [labels[0]]],
+      ['aborted', 'F', [labels[1]]],
+      ['miscarriage', 'U', []]
+    ]) {
+      const result = await page.evaluate(async ([status, sex]) => {
+        const person = editor.getNode(editor.getGraph().getProbandId());
+        person.setGender(sex);
+        person.setLifeStatus(status);
+        await new Promise(requestAnimationFrame);
+        const text = [...document.querySelectorAll('svg text')].map(el => el.textContent);
+        return {
+          status: person.getLifeStatus(), sex: person.getGender(),
+          labels: text.filter(value => /^(Male|Female|Masculino|Feminino|Unknown|Desconhecido)$/.test(value))
+        };
+      }, [status, sex]);
+      assert.deepEqual(result, { status, sex, labels: expected });
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
 
 test('the same clinical choices save identical records in English and Portuguese', async t => {
   const browser = await launch(t);
@@ -875,5 +905,30 @@ test('GEDCOM warnings preserve the reported version and allow the import to cont
     assert.match(messages.shift(), /^O editor ainda não aceita famílias sem filhos/);
     assert.deepEqual(messages, []);
   }
+  assert.deepEqual(errors, []);
+});
+
+test('Portuguese FHIR and GEDCOM errors preserve parser details and the rejected input line', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openTrio(browser, 'pt-BR');
+  const messages = [];
+  page.on('dialog', async dialog => {
+    messages.push(dialog.message());
+    await dialog.accept();
+  });
+  const parserDetail = await page.evaluate(() => {
+    try { JSON.parse('<'); } catch (error) { return String(error); }
+  });
+  for (const [type, input, expected] of [
+    ['GA4GH', '{}', 'O JSON não está no formato esperado.'],
+    ['GA4GH', '<', 'JSON inválido. ' + parserDetail],
+    ['gedcom', '0 HEAD\n3 NOTE Positive test $&', 'O GEDCOM saltou um ou mais níveis na linha: [3 NOTE Positive test $&]']
+  ]) {
+    const imported = await page.evaluate(([type, input]) =>
+      editor.getSaveLoadEngine().createGraphFromImportData(input, type, {}, false, true), [type, input]);
+    assert.equal(imported, false);
+    assert.equal(messages.shift(), 'Erro ao importar o heredograma: ' + expected);
+  }
+  assert.deepEqual(messages, []);
   assert.deepEqual(errors, []);
 });

@@ -274,7 +274,7 @@ var ModificationHistory = Class.create({
     if (this.dialog) {
       this.hide();
     }
-    var content = new Element('div', { 'class': 'history-dialog-content', 'data-no-translate': '1' });
+    var content = new Element('div', { 'class': 'history-dialog-content' });
     content.insert(new Element('p', { 'class': 'history-intro' }).update(
       ui('history.intro')));
 
@@ -286,7 +286,7 @@ var ModificationHistory = Class.create({
     authorRow.insert(authorInput);
     content.insert(authorRow);
 
-    this._list = new Element('ol', { 'class': 'history-list', 'data-no-translate': '1' });
+    this._list = new Element('ol', { 'class': 'history-list' });
     content.insert(this._list);
     this._renderList();
 

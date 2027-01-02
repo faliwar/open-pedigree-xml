@@ -15,7 +15,7 @@ var TemplateSelector = Class.create( {
 
   initialize: function(isStartupTemplateSelector) {
     this._isStartupTemplateSelector = isStartupTemplateSelector;
-    this.mainDiv = new Element('div', {'class': 'template-picture-container', 'data-no-translate': '1'});
+    this.mainDiv = new Element('div', {'class': 'template-picture-container'});
     this.mainDiv.update(ui('templates.list'));
     var closeShortcut = isStartupTemplateSelector ? [] : ['Esc'];
     this.dialog = new PhenoTips.widgets.ModalPopup(this.mainDiv, {close: {method : this.hide.bind(this), keys : closeShortcut}}, {extraClassName: 'pedigree-template-chooser', title: ui('templates.title'), displayCloseButton: !isStartupTemplateSelector, verticalPosition: 'top'});

@@ -45,7 +45,7 @@ var ClinicalDetailsDialog = Class.create({
     this._details = node.getDisorderDetails();
     this._disorders = (node.getDisorders() || []).filter(function(d) { return d !== 'affected'; });
 
-    var content = new Element('div', { 'class': 'clinical-dialog-content', 'data-no-translate': '1' });
+    var content = new Element('div', { 'class': 'clinical-dialog-content' });
     var who = node.getName ? node.getName() : '';
     if (who) {
       content.insert(new Element('p', { 'class': 'clinical-who' }).update(who.escapeHTML()));
@@ -288,7 +288,6 @@ var ClinicalDetailsDialog = Class.create({
       removeOnClose: true
     });
     this.dialog.show();
-    this.dialog.dialog.setAttribute('data-no-translate', '1');
   },
 
   /**

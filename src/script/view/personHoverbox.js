@@ -26,7 +26,7 @@ var showArtChoices = function(personID, left, top) {
   var old = document.querySelector('.art-choices');
   old && old.parentNode.removeChild(old);
 
-  var box = new Element('div', { 'class': 'art-choices twin-of-list', 'data-no-translate': '1' });
+  var box = new Element('div', { 'class': 'art-choices twin-of-list' });
   box.insert(new Element('div', { 'class': 'twin-of-title' }).update(ui('person.assistedReproduction')));
   // touch screens do not send "mousedown" when the canvas takes the touch (it cancels the default
   // action to pan and zoom), so the list also closes on pointer and touch events

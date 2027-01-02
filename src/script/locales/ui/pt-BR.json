@@ -115,7 +115,9 @@
     "loading": "Carregando",
     "saved": "Arquivo \"{file}\" salvo com sucesso!",
     "renamed": "Arquivo renomeado com sucesso para \"{file}\"!",
-    "overwrite": "Substituir o arquivo \"{file}\" no Google Drive?"
+    "overwrite": "Substituir o arquivo \"{file}\" no Google Drive?",
+    "httpError": "Falha na solicitação ao Google Drive (HTTP {status}).",
+    "importedFromUrl": "Importado por URL"
   },
   "checklist": {
     "title": "Checklist de HPO",
@@ -794,12 +796,20 @@
     "emptyGedcom": "Nenhuma pessoa foi encontrada no arquivo GEDCOM.",
     "disconnected": "Heredograma não suportado: algumas partes do heredograma importado estão desconectadas entre si",
     "fhirDisconnected": "O heredograma FHIR contém um grupo desconectado. Confira os vínculos familiares ou exporte novamente o heredograma original com o OPX atualizado.",
-    "invalidGraph": "Não foi possível importar o heredograma."
+    "invalidGraph": "Não foi possível importar o heredograma.",
+    "pedPhenotypes": "Foram encontrados fenótipos com códigos diferentes de 0 e 1.",
+    "fhirFormat": "O JSON não está no formato esperado.",
+    "fhirParent": "Uma pessoa foi indicada como seu próprio genitor."
   },
   "importPrefix": {
     "xmlParser": "XML inválido - ",
     "columns": "A linha não tem colunas suficientes: ",
-    "duplicateId": "Várias pessoas têm o mesmo ID "
+    "duplicateId": "Várias pessoas têm o mesmo ID ",
+    "fhirJson": "JSON inválido. ",
+    "gedcomLevel": "O GEDCOM saltou um ou mais níveis na linha: ",
+    "gedcomChild": "O vínculo de filho aponta para uma pessoa inexistente: ",
+    "gedcomFather": "Uma pessoa registrada com sexo feminino também consta como pai ",
+    "gedcomMother": "Uma pessoa registrada com sexo masculino também consta como mãe "
   },
   "inheritance": {
     "AD": "Autossômica dominante",

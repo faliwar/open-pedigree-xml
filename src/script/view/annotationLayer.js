@@ -88,7 +88,6 @@ var AnnotationLayer = Class.create({
     var set = paper.set(rect, text);
     set.forEach(function(el) {
       el.node.setAttribute('data-opx-annotation', a.id);
-      el.node.setAttribute('data-no-translate', '1');
     });
     if (!this._readOnly()) {
       this._makeInteractive(set, rect, a);
@@ -164,7 +163,7 @@ var AnnotationLayer = Class.create({
     var note = id ? info.getAnnotation(id) : { id: null, x: position.x, y: position.y, text: '' };
     if (!note) return;
 
-    var box = new Element('div', { 'class': 'annotation-editor', 'data-no-translate': '1', 'role': 'dialog', 'aria-label': ui('annotation.dialog') });
+    var box = new Element('div', { 'class': 'annotation-editor', 'role': 'dialog', 'aria-label': ui('annotation.dialog') });
     box.insert(new Element('div', { 'class': 'annotation-editor-title' }).update(ui(id ? 'annotation.edit' : 'annotation.new')));
     var textarea = new Element('textarea', { 'class': 'annotation-editor-text', 'rows': 4, 'placeholder': ui('annotation.text') });
     textarea.value = note.text;

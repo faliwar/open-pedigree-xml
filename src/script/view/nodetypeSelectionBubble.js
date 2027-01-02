@@ -104,7 +104,7 @@ var NodetypeSelectionBubble = Class.create({
   initialize : function(siblingMode) {
     this._siblingMode = siblingMode;
 
-    this.element = new Element('div', {'class' : 'callout', 'data-no-translate': '1'});
+    this.element = new Element('div', {'class' : 'callout'});
     this.element.insert(new Element('span', {'class' : 'callout-handle'}));
 
     var container = new Element('div', {'class' : 'node-type-options'});

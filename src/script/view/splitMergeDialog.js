@@ -155,7 +155,7 @@ var SplitMergeDialog = Class.create({
     if (tab) this._tab = tab;
     this._incoming = null;
 
-    var content = new Element('div', { 'class': 'splitmerge-content', 'data-no-translate': '1' });
+    var content = new Element('div', { 'class': 'splitmerge-content' });
     var tabs = new Element('div', { 'class': 'splitmerge-tabs', 'role': 'tablist' });
     var mergeTab = new Element('button', { 'type': 'button', 'class': 'splitmerge-tab', 'role': 'tab' })
       .update('<i class="fas fa-object-group"></i> ' + ui('splitMerge.mergeTab'));

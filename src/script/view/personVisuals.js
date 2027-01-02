@@ -260,7 +260,7 @@ var PersonVisuals = Class.create(AbstractPersonVisuals, {
       } else {
         x = this.getX();
         y = this.getY() + radius / 1.4;
-        var text = (this.getNode().getGender() == 'M') ? 'Male' : 'Female';
+        var text = ui(this.getNode().getGender() == 'M' ? 'person.male' : 'person.female');
         var genderLabel = editor.getPaper().text(x, y, text).attr(PedigreeEditorParameters.attributes.label);
         this._genderGraphics = editor.getPaper().set(shape, genderLabel);
       }

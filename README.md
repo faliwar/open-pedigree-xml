@@ -97,9 +97,9 @@ Use `t('draft.people', { count: n })` with `_one` and `_other` entries for plura
 Webpack includes these resources for offline use and Apps Script.
 
 Keep clinical data, option values, gene symbols and variant notation separate
-from translation keys. Render free text with `textContent`. Once all labels in
-a component are explicit, set `data-no-translate="1"` on its container to keep
-the legacy DOM observer from translating the component again.
+from translation keys. Render free text with `textContent`. OPX only translates
+labels requested by the component. It leaves existing DOM text and attributes
+untouched, including content added by a host application.
 
 For presets supplied by a clinical model, use the matching field helper in
 [`clinicalLabels.js`](src/script/view/clinicalLabels.js). Its English catalogue
@@ -113,11 +113,7 @@ For native dialogs, translate the message before calling `alert`, `confirm` or
 after translation. Keep external error details separate from the translated
 message so a file name or identifier stays unchanged.
 
-The DOM observer still uses the
-[legacy Portuguese dictionary](src/script/locales/pt-BR.json) for unmarked
-content. Its fragment matcher depends on key order, punctuation and spaces.
-
-Run `npm test` for dictionary, export and risk checks. After `npm run build`,
+Run `npm test` for catalogue, export and risk checks. After `npm run build`,
 run `npm run test:i18n` to compare the two interfaces in headless Chrome.
 Set `CHROME_BIN` to the executable path to use a local Chromium installation.
 The browser tests use synthetic records and block external requests.

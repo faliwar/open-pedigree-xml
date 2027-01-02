@@ -316,7 +316,7 @@ GA4GHFHIRConverter.initFromFHIR = function (inputText) {
 
     let parentPedigreeIds = parentNodeIds.map(function (nid) { return nodeIdToPedigreeId[nid]; });
     if (parentPedigreeIds.indexOf(personID) !== -1) {
-      throw 'Unable to import pedigree: a person is declared to be his or hew own parent';
+      throw 'Unable to import pedigree: a person is listed as their own parent';
     }
 
     let chhubID;

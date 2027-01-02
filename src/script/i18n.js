@@ -1,7 +1,6 @@
 import { createInstance } from 'i18next';
 import en from './locales/ui/en.json' with { type: 'json' };
 import ptBR from './locales/ui/pt-BR.json' with { type: 'json' };
-import translations from './locales/pt-BR.json' with { type: 'json' };
 
 // Local resources must be ready for the first render, including offline and Apps Script.
 const ui = createInstance();
@@ -45,12 +44,6 @@ export function fileMessage(key, name) {
   return t(key).replace('{file}', () => name);
 }
 
-// Keep legacy message fragments in catalogue order. Exclude self-matches such as
-// "Consultand" in "Consultando(a)" so an observer pass cannot expand them forever.
-const fragments = Object.keys(translations).filter(key =>
-  key.length > 8 && !translations[key].includes(key)
-);
-
 // At startup only, a supported URL override takes precedence over the host page.
 export function getLanguage(requestedLanguage) {
   if (typeof requestedLanguage === 'string') {
@@ -60,72 +53,4 @@ export function getLanguage(requestedLanguage) {
   }
   var pageLanguage = document.documentElement.getAttribute('lang') || 'en';
   return pageLanguage.toLowerCase().indexOf('pt') === 0 ? 'pt-BR' : 'en';
-}
-
-/** Portuguese text for a key whatever the page language (for documents written in Portuguese) */
-export function toPortuguese(text) {
-  return Object.prototype.hasOwnProperty.call(translations, text) ? translations[text] : text;
-}
-
-// Use only for interface strings. Preserve free text in fields with preset choices.
-export function translateChoice(value, choices, localize = translate) {
-  return choices && choices.includes(value) ? localize(value) : value;
-}
-
-export function translate(text) {
-  if (typeof text !== 'string' || !text || getLanguage() !== 'pt-BR') return text;
-  if (Object.prototype.hasOwnProperty.call(translations, text)) return translations[text];
-  return fragments.filter(key => text.includes(key))
-    .reduce((result, key) => result.split(key).join(translations[key]), text);
-}
-
-// This legacy observer only handles UI outside explicitly localized components.
-// Editable content, implicit form values and text drawn on the pedigree are data.
-const protectedContent = '[data-no-translate], [translate="no"], [contenteditable], script, style, option:not([value]), svg text';
-
-function translateNode(node) {
-  if (!node) return;
-  // A mutation can target any descendant, including attributes of a newly inserted element.
-  const element = node.nodeType === 3 ? node.parentElement : node;
-  if (element && element.closest && element.closest(protectedContent)) return;
-  if (node.nodeType === 3) {
-    if (!element || element.tagName === 'TEXTAREA') return;
-    var translated = translate(node.nodeValue);
-    if (translated !== node.nodeValue) node.nodeValue = translated;
-    return;
-  }
-  if (node.nodeType !== 1 && node.nodeType !== 9) return;
-  if (node.nodeType === 1) {
-    // "value" is visible text only on buttons; on radios, checkboxes, options and text fields it
-    // is data (e.g. "alive", "Left", "Positive test") and must never be translated
-    var valueIsText = node.tagName === 'INPUT' && /^(button|submit|reset)$/i.test(node.getAttribute('type') || '');
-    ['title', 'aria-label', 'placeholder', 'value'].forEach(function (attribute) {
-      if (attribute === 'value' && !valueIsText) {
-        return;
-      }
-      if (node.hasAttribute(attribute)) {
-        var value = node.getAttribute(attribute);
-        var translatedValue = translate(value);
-        if (translatedValue !== value) node.setAttribute(attribute, translatedValue);
-      }
-    });
-  }
-  Array.prototype.slice.call(node.childNodes || []).forEach(translateNode);
-}
-
-export function observeTranslations(root) {
-  if (!root || getLanguage() !== 'pt-BR' || typeof MutationObserver === 'undefined') return;
-  translateNode(root);
-  // A menu can be rebuilt before the observer runs. Detached items have lost
-  // their data-no-translate ancestor and may still carry patient data.
-  function translateAttached(node) {
-    if (root.contains(node)) translateNode(node);
-  }
-  var observer = new MutationObserver(function (records) {
-    records.forEach(function (record) {
-      if (record.type === 'childList') Array.prototype.forEach.call(record.addedNodes, translateAttached);
-      else translateAttached(record.target);
-    });
-  });
-  observer.observe(root, { childList: true, characterData: true, attributes: true, subtree: true, attributeFilter: ['title', 'aria-label', 'placeholder', 'value'] });
 }

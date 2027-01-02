@@ -4,7 +4,13 @@ import { extractPedigreeXmlFromPdf } from 'pedigree/model/pdfEmbed';
 import { t as ui, fileMessage, importError, presetLabels } from 'pedigree/i18n';
 
 // Only translate complete OPX diagnostics. Google may include file names or IDs.
-const driveError = presetLabels('driveError');
+const knownDriveError = presetLabels('driveError');
+
+function driveError(detail) {
+  const http = /^Google Drive request failed \(HTTP (\d{3})\)\.$/.exec(detail);
+  if (http) return ui('drive.httpError').replace('{status}', http[1]);
+  return knownDriveError(detail);
+}
 
 /**
  * DriveFileSelector manages Google Drive file selection, loading, saving,
@@ -100,7 +106,6 @@ var DriveFileSelector = Class.create({
       if (hasFile) btn.classList.add('drive-connected');
       else btn.classList.remove('drive-connected');
     }
-    btn.setAttribute('data-no-translate', '1');
     btn.setAttribute('title', hasFile ? ('Google Drive: ' + this._file.name) : 'Google Drive');
   },
 
@@ -312,7 +317,7 @@ var DriveFileSelector = Class.create({
     var _this = this;
 
     // Build the modal content
-    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector' });
+    var mainDiv = new Element('div', { 'class': 'drive-file-selector' });
 
     // Header / description
     var header = new Element('div', { 'class': 'drive-selector-header' })
@@ -464,7 +469,7 @@ var DriveFileSelector = Class.create({
   _showDriveStateOpenDialog: function (fileId, userId) {
     this.hide();
     var _this = this;
-    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector drive-config-form' });
+    var mainDiv = new Element('div', { 'class': 'drive-file-selector drive-config-form' });
     mainDiv.insert(new Element('div', { 'class': 'drive-config-privacy' }).update(
       escapeHtml(ui('drive.launchMessage'))
     ));
@@ -600,7 +605,7 @@ var DriveFileSelector = Class.create({
     var suggested = this._suggestedSaveName ||
       (this._file && this._file.name ? baseNameAsXml(this._file.name) : ('pedigree-' + new Date().toISOString().slice(0, 10) + '.xml'));
 
-    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector drive-save-as-form' });
+    var mainDiv = new Element('div', { 'class': 'drive-file-selector drive-save-as-form' });
 
     // File name input
     var nameField = new Element('div', { 'class': 'drive-config-field' });
@@ -609,8 +614,7 @@ var DriveFileSelector = Class.create({
       id: 'drive-save-as-name',
       type: 'text',
       value: suggested,
-      'class': 'drive-config-input',
-      'data-no-translate': 'true'
+      'class': 'drive-config-input'
     });
     nameField.insert(nameInput);
     mainDiv.insert(nameField);
@@ -620,8 +624,7 @@ var DriveFileSelector = Class.create({
     folderField.insert(new Element('label').update(ui('drive.destination')));
     var folderRow = new Element('div', { 'class': 'drive-folder-picker-row' });
     var folderLabel = new Element('span', {
-      'class': 'drive-folder-label',
-      'data-no-translate': 'true'
+      'class': 'drive-folder-label'
     }).update(ui('drive.root'));
 
     var chooseFolderBtn = new Element('button', {
@@ -795,7 +798,7 @@ var DriveFileSelector = Class.create({
     var _this = this;
     var cfg = DriveBackend.getPickerConfig();
 
-    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector drive-config-form' });
+    var mainDiv = new Element('div', { 'class': 'drive-file-selector drive-config-form' });
 
     // Privacy notice
     var privacyDiv = new Element('div', { 'class': 'drive-config-privacy' }).update(
@@ -818,8 +821,7 @@ var DriveFileSelector = Class.create({
       placeholder: '123456789012-xxxx.apps.googleusercontent.com',
       'class': 'drive-config-input',
       autocomplete: 'off',
-      spellcheck: 'false',
-      'data-no-translate': 'true'
+      spellcheck: 'false'
     });
     clientIdField.insert(clientIdInput);
     mainDiv.insert(clientIdField);
@@ -834,8 +836,7 @@ var DriveFileSelector = Class.create({
       placeholder: 'AIza...',
       'class': 'drive-config-input',
       autocomplete: 'off',
-      spellcheck: 'false',
-      'data-no-translate': 'true'
+      spellcheck: 'false'
     });
     apiKeyField.insert(apiKeyInput);
     mainDiv.insert(apiKeyField);
@@ -850,8 +851,7 @@ var DriveFileSelector = Class.create({
       placeholder: ui('drive.autoAppId'),
       'class': 'drive-config-input',
       autocomplete: 'off',
-      spellcheck: 'false',
-      'data-no-translate': 'true'
+      spellcheck: 'false'
     });
     appIdField.insert(appIdInput);
     mainDiv.insert(appIdField);
@@ -1047,7 +1047,7 @@ var DriveFileSelector = Class.create({
     var row = new Element('tr', { 'class': 'drive-file-row' });
 
     // File name
-    var nameCell = new Element('td', { 'class': 'drive-file-name', 'data-no-translate': '1' });
+    var nameCell = new Element('td', { 'class': 'drive-file-name' });
     nameCell.insert(new Element('span', { 'class': 'fa fa-file-code drive-file-icon' }));
     nameCell.appendChild(document.createTextNode(' ' + file.name));
     row.insert(nameCell);

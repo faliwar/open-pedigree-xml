@@ -192,7 +192,7 @@ const { default: PedigreeEditorParameters } = await import('../src/script/pedigr
 const { default: PedigreeOverlay } = await import('../src/script/view/pedigreeOverlay.js');
 const { default: DisorderLegend } = await import('../src/script/view/disorderLegend.js');
 const { default: LabelOptionsSelector } = await import('../src/script/view/labelOptionsSelector.js');
-const { toPortuguese } = await import('../src/script/i18n.js');
+const { t: ui } = await import('../src/script/i18n.js');
 
 function createMockPaper() {
   const elements = [];
@@ -537,7 +537,7 @@ test('DisorderLegend hides conditions of collapsed or deleted/renumbered individ
   assert.equal(fabryItem.down('.disorder-cases').textContent, '1&nbsp;case');
 });
 
-test('LabelOptionsSelector supports Diagnoses chart display modes (all, cancers_only, none) and legacy migration', () => {
+test('LabelOptionsSelector supports Diagnoses chart display modes (all, cancers_only, none) and legacy migration', t => {
   domById.clear();
   storage.clear();
   const workArea = new FakeElement('div', { id: 'work-area' });
@@ -634,9 +634,10 @@ test('LabelOptionsSelector supports Diagnoses chart display modes (all, cancers_
   assert.equal(PedigreeEditorParameters.attributes.colorByDisorder, false);
 
   // Verify Portuguese translations
-  assert.equal(toPortuguese('All diagnoses'), 'Todos os diagnósticos');
-  assert.equal(toPortuguese('Cancers only'), 'Apenas cânceres');
-  assert.equal(toPortuguese('Hide'), 'Ocultar');
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  assert.equal(ui('labels.allDiagnoses'), 'Todos os diagnósticos');
+  assert.equal(ui('labels.cancersOnly'), 'Apenas cânceres');
+  assert.equal(ui('labels.hide'), 'Ocultar');
 });
 
 test('SearchPanel ("Find people") places "Name, ID or comment" first and selects it by default', async () => {
@@ -911,7 +912,7 @@ test('GeneLegend marks legend box as genes and SVG/PDF legend export italicizes 
   }
 });
 
-test('partitionDisordersByCancer separates cancer conditions from non-cancer disorders and LabelOptionsSelector toggles them independently', async () => {
+test('partitionDisordersByCancer separates cancer conditions from non-cancer disorders and LabelOptionsSelector toggles them independently', async t => {
   const { isCancer, partitionDisordersByCancer } = await import('../src/script/model/clinicalData.ts');
 
   assert.equal(isCancer('Breast cancer'), true);
@@ -954,13 +955,14 @@ test('partitionDisordersByCancer separates cancer conditions from non-cancer dis
   assert.ok(reloaded);
   assert.equal(PedigreeEditorParameters.attributes.disorderChartMode, 'cancers_only');
   assert.equal(PedigreeEditorParameters.attributes.showDisordersInLabel, false);
-  assert.equal(toPortuguese('Cancers'), 'Cânceres');
-  assert.equal(toPortuguese('Cancers only'), 'Apenas cânceres');
-  assert.equal(toPortuguese('All diagnoses'), 'Todos os diagnósticos');
-  assert.equal(toPortuguese('Hide'), 'Ocultar');
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  assert.equal(ui('condition.cancers'), 'Cânceres');
+  assert.equal(ui('labels.cancersOnly'), 'Apenas cânceres');
+  assert.equal(ui('labels.allDiagnoses'), 'Todos os diagnósticos');
+  assert.equal(ui('labels.hide'), 'Ocultar');
 });
 
-test('DisorderLegend groups cancer conditions into a separate Cancers legend section when enabled', () => {
+test('DisorderLegend groups cancer conditions into a separate Cancers legend section when enabled', t => {
   domById.clear();
   localStorage.clear();
   PedigreeEditorParameters.attributes.disorderChartMode = 'all';
@@ -1041,7 +1043,8 @@ test('DisorderLegend groups cancer conditions into a separate Cancers legend sec
   assert.equal(legend._cancerList.childElements().length, 0);
   assert.equal(legend._legendBox.visible(), true);
   assert.equal(legend._cancerLegendBox.visible(), false);
-  assert.equal(toPortuguese('Group cancers in legend'), 'Agrupar cânceres na legenda');
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  assert.equal(ui('labels.groupCancersLegend'), 'Agrupar cânceres na legenda');
 });
 
 

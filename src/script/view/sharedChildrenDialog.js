@@ -34,7 +34,7 @@ var SharedChildrenDialog = Class.create({
     var parentID = options.parentID;
     var childrenIDs = options.childrenIDs || [];
 
-    var mainDiv = new Element('div', { 'class': 'shared-children-dialog-content', 'data-no-translate': '1' });
+    var mainDiv = new Element('div', { 'class': 'shared-children-dialog-content' });
 
     // Header explanation
     var parentNode = editor.getView().getNode(parentID);

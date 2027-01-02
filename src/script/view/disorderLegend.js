@@ -32,7 +32,7 @@ var DisorgerLegend = Class.create(Legend, {
 
     this._cancerLegendBox = new Element('div', {
       'class': 'legend-box cancer-legend-box',
-      'data-legend-kind': 'cancers', 'data-no-translate': '1'
+      'data-legend-kind': 'cancers'
     });
     this._cancerLegendBox.hide();
     var legendContainer = $('legend-container');
@@ -137,7 +137,7 @@ var DisorgerLegend = Class.create(Legend, {
   _openPicker: function (disorderID, anchor) {
     this._closePicker();
     var _this = this;
-    var picker = new Element('div', { 'class': 'condition-color-picker', 'data-no-translate': '1' });
+    var picker = new Element('div', { 'class': 'condition-color-picker' });
 
     // name (free-text conditions and coded ones alike; 'affected' is the generic shading and keeps its name)
     if (disorderID !== 'affected') {

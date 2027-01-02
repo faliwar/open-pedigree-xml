@@ -41,7 +41,7 @@ var PedigreeHeader = Class.create({
     }
     var _this = this;
     if (!this._band) {
-      this._band = new Element('div', { 'class': 'pedigree-header', 'data-no-translate': '1' });
+      this._band = new Element('div', { 'class': 'pedigree-header' });
       this._band.observe('click', function() {
         if (!editor.isReadOnlyMode()) _this.show();
       });
@@ -75,7 +75,7 @@ var PedigreeHeader = Class.create({
       info.author = info.author || historyAuthor || '';
     }
 
-    var content = new Element('div', { 'class': 'pedigree-info-content', 'data-no-translate': '1' });
+    var content = new Element('div', { 'class': 'pedigree-info-content' });
     content.insert(new Element('p', { 'class': 'pedigree-info-intro' }).update(
       ui('header.intro')));
 

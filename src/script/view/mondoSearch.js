@@ -27,7 +27,6 @@ export function addMondoSearch(picker, { name, isUsed, link, close }) {
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-autocomplete', 'list');
   const list = element('div', 'condition-mondo-results');
-  list.setAttribute('data-no-translate', '');
   list.id = 'condition-mondo-results';
   list.setAttribute('role', 'listbox');
   label.id = 'condition-mondo-label';

@@ -25,7 +25,7 @@ const { default: PedigreeImport } = await import('../src/script/model/import.js'
 const { default: PositionedGraph } = await import('../src/script/model/positionedGraph.js');
 const { default: DynamicPositionedGraph } = await import('../src/script/model/dynamicGraph.js');
 const { checkCanRiskReadiness, exportAsCanRisk, CANRISK_COLUMNS } = await import('../src/script/model/canRiskExport.js');
-const { toPortuguese } = await import('../src/script/i18n.js');
+const { t: ui } = await import('../src/script/i18n.js');
 
 function setupMockEditor(pedLines, nodeMetaByExt = {}) {
   const baseG = PedigreeImport.initFromPED(pedLines.join('\n'), true, false, true);
@@ -94,7 +94,7 @@ test('checkCanRiskReadiness reports missing target age, cancer diagnosis age, br
   assert.ok(keys.includes('genetic_tests_reminder'), 'separately reminds about genetic tests');
 });
 
-test('checkCanRiskReadiness reports ready (no errors or warnings) when key CanRisk data is complete', () => {
+test('checkCanRiskReadiness reports ready (no errors or warnings) when key CanRisk data is complete', t => {
   const { idOf } = setupMockEditor(
     [
       'FAM prob dad mom 2 1',
@@ -134,9 +134,10 @@ test('checkCanRiskReadiness reports ready (no errors or warnings) when key CanRi
   assert.equal(report.items[0].key, 'canrisk_site_reminder');
 
   // Verify Portuguese translations exist
-  assert.equal(toPortuguese('Before exporting to CanRisk, check these items:'), 'Antes de exportar para o CanRisk, confira estes itens:');
-  assert.equal(toPortuguese('Ready for CanRisk export'), 'Pronto para exportação CanRisk');
-  assert.equal(toPortuguese('Add breast tumor receptors (ER, PR, HER2) in Clinical details'), 'Informe os receptores do tumor de mama (ER, PR, HER2) em Detalhes clínicos');
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  assert.equal(ui('canRisk.review'), 'Antes de exportar para o CanRisk, confira estes itens:');
+  assert.equal(ui('canRisk.ready'), 'Pronto para exportação CanRisk');
+  assert.equal(ui('canRiskCheck.missing_breast_receptors'), 'Informe os receptores do tumor de mama (ER, PR, HER2) em Detalhes clínicos');
 });
 
 test('CanRisk retains the diagnosis age and receptor warning while a MONDO label is unavailable', () => {
@@ -208,7 +209,6 @@ test('CanRisk warns about a biological ancestor without changing the selected ta
 });
 
 test('CanRisk localizes only the warnings and preserves literal diagnoses and file data', async t => {
-  const { t: ui } = await import('../src/script/i18n.js');
   const diagnosis = 'Consultand cancer $& {person} {{count}}';
   const { idOf } = setupMockEditor(['FAM prob dad mom 2 1', 'FAM dad 0 0 1 1', 'FAM mom 0 0 2 2'], {
     mom: { disorders: [diagnosis, 'Breast cancer in situ'] }

@@ -142,7 +142,7 @@ var LabelOptionsSelector = Class.create({
   show: function () {
     var _this = this;
 
-    var mainDiv = new Element('div', { 'class': 'label-options-dialog-content', 'data-no-translate': '1' });
+    var mainDiv = new Element('div', { 'class': 'label-options-dialog-content' });
 
     // Compact layout: short labels in two columns; the longer explanations are tooltips
     var optionsList = new Element('div', { 'class': 'label-options-list label-options-compact' });

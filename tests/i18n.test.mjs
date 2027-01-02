@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import catalogue from '../src/script/locales/pt-BR.json' with { type: 'json' };
 import en from '../src/script/locales/ui/en.json' with { type: 'json' };
 import ptBR from '../src/script/locales/ui/pt-BR.json' with { type: 'json' };
-import { getLanguage, importError, t as uiText, toPortuguese, translate, translateChoice } from '../src/script/i18n.js';
+import { getLanguage, importError, t as uiText, presetLabels, fileMessage } from '../src/script/i18n.js';
 
 test('only supported language parameters override the host page language', t => {
   const original = globalThis.document;
@@ -20,57 +19,40 @@ test('only supported language parameters override the host page language', t => 
   }
 });
 
-test('Portuguese lookup messages remain unchanged when the DOM observer translates them again', () => {
+test('Portuguese lookup, credit and risk messages resolve by key', ctx => {
+  const original = globalThis.document;
+  ctx.after(() => { globalThis.document = original; });
   globalThis.document = { documentElement: { getAttribute: () => 'pt-BR' } };
-
-  try {
-    for (const [english, portuguese] of [
-      ['Looking up ClinVar & MyVariant.info…', 'Consultando ClinVar e MyVariant.info…'],
-      ['Looking up ISCN, ClinGen & UCSC…', 'Consultando ISCN, ClinGen e UCSC…'],
-      ['Consultand', 'Consultando(a)'],
-      ['Maintained by Fabiano Poswar', 'Mantido por Fabiano Poswar'],
-      ['Based on ', 'Baseado no '],
-      [' by PhenoTips', ' da PhenoTips'],
-      ['Free and open-source', 'Software livre e de código aberto'],
-      ['Reproductive fitness in heterozygous females (%)', 'Fitness reprodutiva em mulheres heterozigotas (%)'],
-      ['XLD model assumes normal female fitness (100%): selection against heterozygous females is not applied', 'O modelo XLD assume fitness feminina normal (100%): seleção contra mulheres heterozigotas não está aplicada'],
-      ['Set female fitness…', 'Ajustar fitness feminina…'],
-      ['female fitness', 'fitness feminina'],
-      ['Hemizygous: typically unaffected (transmitting male)', 'Hemizigoto: geralmente não afetado (homem transmissor)'],
-      ['Heterozygous: at risk', 'Heterozigota: em risco']
-    ]) {
-      assert.equal(translate(english), portuguese);
-      assert.equal(translate(portuguese), portuguese);
-    }
-  } finally {
-    delete globalThis.document;
+  for (const [key, expected] of [
+    ['variantCard.lookingUpVariant', 'Consultando ClinVar e MyVariant.info…'],
+    ['variantCard.lookingUpIscn', 'Consultando ISCN, ClinGen e UCSC…'],
+    ['pdfSymbol.consultand', 'Consultando(a)'],
+    ['credits.maintainedBy', 'Mantido por '],
+    ['credits.basedOn', 'Baseado no '],
+    ['credits.byPhenoTips', ' da PhenoTips'],
+    ['credits.openSource', 'Software livre e de código aberto'],
+    ['cascade.femaleFitness', 'Fitness reprodutiva em mulheres heterozigotas (%)'],
+    ['cascade.normalFitness', 'O modelo XLD assume fitness feminina normal (100%): seleção contra mulheres heterozigotas não está aplicada'],
+    ['cascade.setFitness', 'Ajustar fitness feminina…'],
+    ['cascade.fitnessTerm', 'fitness feminina'],
+    ['cascadeMeaning.transmittingMale', 'Hemizigoto: geralmente não afetado (homem transmissor)'],
+    ['cascadeMeaning.atRiskFemale', 'Heterozigota: em risco']
+  ]) {
+    assert.equal(uiText(key), expected);
   }
 });
 
-test('translations are stable after a second pass and English preserves every key', t => {
-  let lang = 'en';
-  const original = globalThis.document;
-  t.after(() => { globalThis.document = original; });
-  globalThis.document = { documentElement: { getAttribute: () => lang } };
-  for (const [key, value] of Object.entries(catalogue)) {
-    assert.equal(typeof value, 'string', key);
-    assert.ok(value.trim(), key);
-    assert.equal(translate(key), key);
-    assert.equal(toPortuguese(key), value);
+test('preset labels only translate complete options belonging to the field', () => {
+  const diagnosis = presetLabels('diagnosisOption', 'pt-BR');
+  const ancestry = presetLabels('ancestryOption', 'pt-BR');
+  assert.equal(diagnosis('Left'), 'Esquerda');
+  assert.equal(ancestry('Left'), 'Left');
+  assert.equal(diagnosis('Positive test'), 'Positivo');
+  for (const literal of ['constructor', 'toString', '__proto__', 'RecNciI', 'HP:0001250',
+    'Consultand', 'Left breast', 'Positive test $&', 'person.male', 'Esquerda']) {
+    assert.equal(diagnosis(literal), literal);
+    assert.equal(ancestry(literal), literal);
   }
-
-  lang = 'pt-BR';
-  for (const [key, value] of Object.entries(catalogue)) {
-    assert.equal(translate(key), value, key);
-    assert.equal(translate(value), value, key);
-  }
-  for (const literal of ['constructor', 'toString', '__proto__', 'RecNciI', 'HP:0001250']) {
-    assert.equal(translate(literal), literal);
-    assert.equal(toPortuguese(literal), literal);
-  }
-  assert.equal(translateChoice('Left', ['Left', 'Right']), 'Esquerda');
-  assert.equal(translateChoice('Left', ['Positive test', 'Negative test']), 'Left');
-  assert.equal(translateChoice('Consultand'), 'Consultand');
 });
 
 test('English and Portuguese UI catalogues resolve the same keys and placeholders', ctx => {
@@ -95,16 +77,12 @@ test('English and Portuguese UI catalogues resolve the same keys and placeholder
   }
 });
 
-test('semantic keys never trigger legacy fragment replacement or translate data as labels', ctx => {
+test('file names are inserted literally after translation', ctx => {
   const original = globalThis.document;
   ctx.after(() => { globalThis.document = original; });
   globalThis.document = { documentElement: { getAttribute: () => 'pt-BR' } };
-  assert.equal(uiText('menu.tools'), 'Ferramentas');
-  assert.equal(uiText('draft.people', { count: 1 }), '1 pessoa');
-  assert.equal(uiText('draft.people', { count: 3 }), '3 pessoas');
-  for (const text of ['Left', 'Positive test', 'family - Consultand', 'Patient menu.tools']) {
-    assert.equal(uiText(text), text);
-  }
+  const name = 'Positive test · Consultand $& {file} menu.tools.xml';
+  assert.equal(fileMessage('drive.overwrite', name), 'Substituir o arquivo "' + name + '" no Google Drive?');
 });
 
 test('import and merge translate only known diagnostic messages or prefixes', ctx => {
@@ -120,6 +98,9 @@ test('import and merge translate only known diagnostic messages or prefixes', ct
     assert.equal(importError(prefix + literal), ptBR.importPrefix[key] + literal);
     assert.equal(importError(literal + prefix), literal + prefix);
   }
-  assert.equal(importError(en.importError.noData), ptBR.importError.noData);
+  for (const [key, message] of Object.entries(en.importError)) {
+    assert.equal(importError(message), ptBR.importError[key]);
+    assert.equal(importError(message + literal), message + literal);
+  }
   assert.equal(importError('Positive test'), 'Positive test');
 });

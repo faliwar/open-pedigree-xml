@@ -42,7 +42,7 @@ var NodeMenu = Class.create({
     if (otherCSSClass) {
       cssClass += ' ' + otherCSSClass;
     }
-    this.menuBox = new Element('div', {'class' : cssClass, 'data-no-translate': '1'});
+    this.menuBox = new Element('div', {'class' : cssClass});
 
     this.closeButton = new Element('span', {'class' : 'close-button'}).update('×');
     this.menuBox.insert({'top': this.closeButton});
@@ -394,8 +394,6 @@ var NodeMenu = Class.create({
             'listInsertionPosition' : 'after',
             'acceptFreeText' : true
           });
-          // These labels supply the original MONDO/HPO names when the selection changes.
-          item._suggestPicker.list.setAttribute('data-no-translate', '1');
           var termLink = item.hasClassName('suggest-hpo') ? createHpoLink :
             (item.hasClassName('suggest-omim') ? createMondoLink : null);
           if (termLink) {
@@ -431,7 +429,6 @@ var NodeMenu = Class.create({
         });
         document.observe('ms:suggest:containerCreated', function(event) {
           if (event.memo && event.memo.suggest === item._suggest) {
-            item._suggest.container.setAttribute('data-no-translate', '1');
             item._suggest.container.setStyle({
               'overflow': 'auto',
               'maxHeight': document.viewport.getHeight() - item._suggest.container.cumulativeOffset().top + 'px'
@@ -936,7 +933,7 @@ var NodeMenu = Class.create({
     'ancestry-picker' : function (data) {
       var result = this._generateEmptyField(data);
       var _this = this;
-      var chips = new Element('div', {'class' : 'ancestry-chips', 'data-no-translate' : '1'});
+      var chips = new Element('div', {'class' : 'ancestry-chips'});
       var select = new Element('select', {'class' : 'ancestry-add'});
       var other = new Element('input', {'type' : 'text', 'class' : 'ancestry-other', 'placeholder' : ui('person.ancestryInput')});
       other.hide();
@@ -982,7 +979,7 @@ var NodeMenu = Class.create({
       chips._onRemove = function(value) {
         commit(current().filter(function(a) { return a !== value; }));
       };
-      var suggestions = new Element('div', {'class' : 'ancestry-suggestions', 'data-no-translate' : '1'});
+      var suggestions = new Element('div', {'class' : 'ancestry-suggestions'});
       suggestions.hide();
       suggestions._onAdd = function(list) {
         if (list && list.length) {
@@ -1003,7 +1000,7 @@ var NodeMenu = Class.create({
     'clinical-summary' : function (data) {
       var result = this._generateEmptyField(data);
       var _this = this;
-      var summary = new Element('div', {'class' : 'clinical-summary', 'data-no-translate' : '1'});
+      var summary = new Element('div', {'class' : 'clinical-summary'});
       var edit = new Element('button', {'type' : 'button', 'class' : 'clinical-summary-edit'}).update(ui('person.edit'));
       edit.observe('click', function(e) {
         e.stop();

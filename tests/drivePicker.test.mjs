@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 globalThis.document = globalThis.document || { documentElement: { getAttribute: () => 'en' } };
 
 const { default: DriveBackend } = await import('../src/script/DriveBackend.js');
-const { translate } = await import('../src/script/i18n.js');
+const { t: ui } = await import('../src/script/i18n.js');
 
 function createMemoryStorage() {
   const store = new Map();
@@ -454,43 +454,37 @@ test('Apps Script takes precedence over Picker config and unconfigured browser f
   assert.equal(downloads.length, 2);
 });
 
-test('new Google Drive Picker PT-BR translations are idempotent under MutationObserver re-translation', () => {
-  const prevDoc = globalThis.document;
-  globalThis.document = { documentElement: { getAttribute: () => 'pt-BR' } };
-  try {
-    for (const [en, pt] of [
-      ['Open from Google Drive', 'Abrir do Google Drive'],
-      ['Open from Google Drive (Picker)', 'Abrir do Google Drive (Picker)'],
-      ['Save to Google Drive', 'Salvar no Google Drive'],
-      ['Save current file', 'Salvar arquivo aberto'],
-      ['Save as new in Drive', 'Salvar como novo no Drive'],
-      ['Rename in Drive', 'Renomear no Drive'],
-      ['Configure Google Drive', 'Configurar Google Drive'],
-      ['Google Drive configuration', 'Configuração do Google Drive'],
-      ['Save settings', 'Salvar configurações'],
-      ['Clear credentials', 'Limpar credenciais'],
-      ['Choose folder in Drive…', 'Escolher pasta no Drive…'],
-      ['My Drive (root)', 'Meu Drive (raiz)'],
-      ['My Drive', 'Meu Drive'],
-      ['Shared with me', 'Compartilhados comigo'],
-      ['Shared drives', 'Drives compartilhados'],
-      ['Maintained by ', 'Mantido por '],
-      ['Privacy', 'Privacidade'],
-      ['Terms', 'Termos'],
-      ['Open file from Google Drive', 'Abrir arquivo do Google Drive'],
-      ['Continue with Google Drive', 'Continuar com Google Drive'],
-      ['Google Drive integration is not enabled on this host.', 'A integração com o Google Drive não está ativada neste endereço.'],
-      ['OAuth Client ID', 'Client ID (OAuth)'],
-      ['API Key', 'API Key'],
-      ['App ID / Project Number (optional)', 'App ID / Nº do Projeto (opcional)'],
-      ['Your Google Drive session has expired. Click Save to Google Drive to sign in again and save your changes.',
-        'Sua sessão do Google Drive expirou. Clique em Salvar no Google Drive para autenticar novamente e salvar suas alterações.']
-    ]) {
-      assert.equal(translate(en), pt);
-      assert.equal(translate(pt), pt);
-    }
-  } finally {
-    globalThis.document = prevDoc;
+test('Google Drive Picker and credit labels resolve in Portuguese', t => {
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  for (const [key, expected] of [
+    ['drive.open', 'Abrir do Google Drive'],
+    ['drive.importedFromUrl', 'Importado por URL'],
+    ['drive.openPicker', 'Abrir do Google Drive (Picker)'],
+    ['drive.save', 'Salvar no Google Drive'],
+    ['drive.saveCurrent', 'Salvar arquivo aberto'],
+    ['drive.saveAs', 'Salvar como novo no Drive'],
+    ['drive.rename', 'Renomear no Drive'],
+    ['drive.configure', 'Configurar Google Drive'],
+    ['drive.settingsTitle', 'Configuração do Google Drive'],
+    ['drive.saveSettings', 'Salvar configurações'],
+    ['drive.clearCredentials', 'Limpar credenciais'],
+    ['drive.chooseFolder', 'Escolher pasta no Drive…'],
+    ['drive.root', 'Meu Drive (raiz)'],
+    ['drive.myDrive', 'Meu Drive'],
+    ['drive.sharedWithMe', 'Compartilhados comigo'],
+    ['drive.sharedDrives', 'Drives compartilhados'],
+    ['credits.maintainedBy', 'Mantido por '],
+    ['credits.privacy', 'Privacidade'],
+    ['credits.terms', 'Termos'],
+    ['drive.openFile', 'Abrir arquivo do Google Drive'],
+    ['drive.continue', 'Continuar com Google Drive'],
+    ['drive.disabled', 'A integração com o Google Drive não está ativada neste endereço.'],
+    ['drive.clientId', 'Client ID (OAuth)'],
+    ['drive.apiKey', 'API Key'],
+    ['drive.appId', 'App ID / Nº do Projeto (opcional)'],
+    ['drive.sessionExpired', 'Sua sessão do Google Drive expirou. Clique em Salvar no Google Drive para autenticar novamente e salvar suas alterações.']
+  ]) {
+    assert.equal(ui(key), expected);
   }
 });
 

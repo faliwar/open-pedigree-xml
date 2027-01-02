@@ -357,7 +357,7 @@ var PedigreeEditor = Class.create({
     }
 
     // Create the visual drop zone overlay
-    var dropOverlay = new Element('div', { 'id': 'drop-overlay', 'data-no-translate': '1' });
+    var dropOverlay = new Element('div', { 'id': 'drop-overlay' });
     dropOverlay.setStyle({
       position: 'fixed',
       top: '0',

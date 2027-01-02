@@ -257,5 +257,4 @@ export function showPhenotypeChecklist(ed, personId) {
     extraClassName: 'opx-hpo-checklist-modal', title: t('checklist.title'), displayCloseButton: false, removeOnClose: true
   });
   currentDialog.show();
-  currentDialog.dialog.setAttribute('data-no-translate', '1');
 }

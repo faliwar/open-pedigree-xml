@@ -596,7 +596,7 @@ var PedigreeOverlay = Class.create({
       return;
     }
     var _this = this;
-    var legend = new Element('div', { 'class': 'cascade-chart-legend', 'role': 'status', 'data-no-translate': '1' });
+    var legend = new Element('div', { 'class': 'cascade-chart-legend', 'role': 'status' });
     legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(ui('menu.cascade')));
     if (this._cascade.chanceKey) legend.insert(new Element('span').update(this._cascade.chanceKey.escapeHTML()));
     var items = [{ color: '#7C3AED', label: ui('cascade.chartIndex') }].concat(this._cascade.legendItems);
@@ -642,7 +642,7 @@ var PedigreeOverlay = Class.create({
     if (!workArea || !this._search) return;
     var _this = this;
     if (!this._searchLegend) {
-      var legend = new Element('div', { 'class': 'cascade-chart-legend search-chart-legend', 'role': 'status', 'data-no-translate': '1' });
+      var legend = new Element('div', { 'class': 'cascade-chart-legend search-chart-legend', 'role': 'status' });
       legend.insert(new Element('span', { 'class': 'cascade-chart-legend-swatch' }).setStyle({ borderColor: '#0284C7' }));
       legend.insert(new Element('span', { 'class': 'search-chart-legend-text' }));
       var editBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn' }).update(ui('overlay.editSearch'));
@@ -734,11 +734,11 @@ var PedigreeOverlay = Class.create({
       return (ga - gb) || (oa - ob) || (a - b);
     });
 
-    var legend = new Element('div', { 'class': 'cascade-chart-legend focus-chart-legend', 'role': 'status', 'data-no-translate': '1' });
+    var legend = new Element('div', { 'class': 'cascade-chart-legend focus-chart-legend', 'role': 'status' });
     legend.insert(new Element('span', { 'class': 'cascade-chart-legend-swatch focus-chart-legend-swatch' }).setStyle({ borderColor: '#0D9488' }));
     legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(ui('overlay.focus')));
 
-    var select = new Element('select', { 'class': 'focus-person-select', 'data-no-translate': '1', 'aria-label': ui('overlay.focused') });
+    var select = new Element('select', { 'class': 'focus-person-select', 'aria-label': ui('overlay.focused') });
     personIds.forEach(function(pid) {
       var props = graph.getProperties(pid) || {};
       var fullName = [props.fName || '', props.lName || ''].join(' ').trim();

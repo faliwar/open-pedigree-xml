@@ -399,7 +399,7 @@ var Workspace = Class.create({
      * @method generateTopMenu
      */
   generateTopMenu: function(showClose) {
-    var menu = new Element('div', {'id' : 'editor-menu', 'data-no-translate': '1'});
+    var menu = new Element('div', {'id' : 'editor-menu'});
 
     menu.insert(new Element('a', {'class': 'title', 'href': 'https://github.com/faliwar/open-pedigree-xml'})
         .update('Open Pedigree X'));
@@ -825,7 +825,7 @@ var Workspace = Class.create({
    */
   generateViewControls : function() {
     var _this = this;
-    this.__controls = new Element('div', {'class' : 'view-controls', 'data-no-translate': '1'});
+    this.__controls = new Element('div', {'class' : 'view-controls'});
 
     // Pan controls
     this.__pan = new Element('div', {'class' : 'view-controls-pan', title : t('viewControls.pan')});

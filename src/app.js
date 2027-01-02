@@ -1,6 +1,6 @@
 import PedigreeEditor from './script/pedigree';
 import DriveBackend from './script/DriveBackend';
-import { getLanguage, observeTranslations } from './script/i18n';
+import { getLanguage, t } from './script/i18n';
 
 import '@fortawesome/fontawesome-free/js/fontawesome'
 import '@fortawesome/fontawesome-free/js/solid'
@@ -20,13 +20,12 @@ document.observe('dom:loaded',function() {
   function initializeEditor(patientDataUrl, requestedLanguage) {
     // Resolve the language before translating dialogs or rendering the editor.
     document.documentElement.setAttribute('lang', getLanguage(requestedLanguage));
-    observeTranslations(document.body);
 
     var driveIdMatch = patientDataUrl ? patientDataUrl.match(/[-\w]{25,}/) : null;
 
     if (driveIdMatch && DriveBackend.isAppScriptEnvironment()) {
       editor = new PedigreeEditor();
-      editor.getDriveFileSelector().openFile(driveIdMatch[0], 'Imported from URL');
+      editor.getDriveFileSelector().openFile(driveIdMatch[0], t('drive.importedFromUrl'));
     } else {
       editor = new PedigreeEditor({
         patientDataUrl: patientDataUrl

@@ -29,7 +29,7 @@ var FamilySummaryDialog = Class.create({
     if (this.dialog) this.hide();
     var o = this._options;
 
-    var content = new Element('div', { 'class': 'summary-content', 'data-no-translate': '1' });
+    var content = new Element('div', { 'class': 'summary-content' });
     content.insert(new Element('p', { 'class': 'summary-intro' }).update(
       ui('summary.intro')));
 

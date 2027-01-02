@@ -115,7 +115,9 @@
     "loading": "Loading",
     "saved": "File \"{file}\" saved successfully!",
     "renamed": "File renamed successfully to \"{file}\"!",
-    "overwrite": "Overwrite file \"{file}\" on Google Drive?"
+    "overwrite": "Overwrite file \"{file}\" on Google Drive?",
+    "httpError": "Google Drive request failed (HTTP {status}).",
+    "importedFromUrl": "Imported from URL"
   },
   "checklist": {
     "title": "HPO checklist",
@@ -794,12 +796,20 @@
     "emptyGedcom": "Unable to create a pedigree from GEDCOM: no individuals are defined in the import data",
     "disconnected": "Unsupported pedigree: some components of the imported pedigree are disconnected from each other",
     "fhirDisconnected": "The FHIR pedigree contains a disconnected component. Check the family links or export the original pedigree again with the updated OPX.",
-    "invalidGraph": "Unable to import pedigree"
+    "invalidGraph": "Unable to import pedigree",
+    "pedPhenotypes": "Phenotypes with codes other than 0 or 1 were found",
+    "fhirFormat": "Unable to import pedigree: input is not expected JSON format",
+    "fhirParent": "Unable to import pedigree: a person is listed as their own parent"
   },
   "importPrefix": {
     "xmlParser": "Unable to import pedigree: invalid XML - ",
     "columns": "Input line has not enough columns: ",
-    "duplicateId": "Multiple persons with the same ID "
+    "duplicateId": "Multiple persons with the same ID ",
+    "fhirJson": "Unable to import pedigree: input is not a valid JSON string ",
+    "gedcomLevel": "Unable to import GEDCOM: a multi-level jump detected in line: ",
+    "gedcomChild": "Unable to import pedigree: child link does not point to an existing individual: ",
+    "gedcomFather": "Unable to import pedigree: a person declared as female is also declared as being a father ",
+    "gedcomMother": "Unable to import pedigree: a person declared as male is also declared as being a mother "
   },
   "inheritance": {
     "AD": "Autosomal dominant",

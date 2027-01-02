@@ -462,7 +462,7 @@ var KeyboardShortcuts = Class.create({
     var workArea = $('work-area');
     if (!workArea) return;
     if (!this._toast) {
-      this._toast = new Element('div', { 'class': 'shortcut-toast', 'data-no-translate': '1', 'role': 'status', 'aria-live': 'polite' });
+      this._toast = new Element('div', { 'class': 'shortcut-toast', 'role': 'status', 'aria-live': 'polite' });
       workArea.insert(this._toast);
     }
     this._toast.update(String(message).escapeHTML());
@@ -478,7 +478,7 @@ var KeyboardShortcuts = Class.create({
     if (this.dialog) {
       this.hide();
     }
-    var content = new Element('div', { 'class': 'shortcuts-dialog-content', 'data-no-translate': '1' });
+    var content = new Element('div', { 'class': 'shortcuts-dialog-content' });
     SHORTCUT_GROUPS.forEach(function(group) {
       var section = new Element('section', { 'class': 'shortcuts-group' });
       section.insert(new Element('h3').update(ui(group.title)));

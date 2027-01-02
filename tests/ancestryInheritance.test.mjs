@@ -28,7 +28,8 @@ const {
   suggestAncestryFromAncestors,
   formatAncestrySuggestionHint
 } = await import('../src/script/model/ancestryInheritance.ts');
-const { toPortuguese } = await import('../src/script/i18n.js');
+const { ancestrySource } = await import('../src/script/view/clinicalLabels.js');
+const { t: ui } = await import('../src/script/i18n.js');
 
 function buildFromPED(pedLines) {
   const baseG = PedigreeImport.initFromPED(pedLines.join('\n'), true, false, true);
@@ -163,17 +164,18 @@ test('suggestAncestryFromAncestors handles consanguinity (shared ancestor on bot
   assert.equal(suggestions[0].side, 'both');
 });
 
-test('formatAncestrySuggestionHint produces English and Portuguese provenance tooltips', () => {
+test('formatAncestrySuggestionHint produces English and Portuguese provenance tooltips', t => {
   assert.equal(formatAncestrySuggestionHint({ minDistance: 1, side: 'paternal' }), 'From father');
   assert.equal(formatAncestrySuggestionHint({ minDistance: 1, side: 'maternal' }), 'From mother');
   assert.equal(formatAncestrySuggestionHint({ minDistance: 1, side: 'both' }), 'From both parents');
   assert.equal(formatAncestrySuggestionHint({ minDistance: 2, side: 'paternal' }), 'From paternal grandparent');
   assert.equal(formatAncestrySuggestionHint({ minDistance: 3, side: 'both' }), 'From paternal and maternal ancestors');
 
-  assert.equal(formatAncestrySuggestionHint({ minDistance: 1, side: 'paternal' }, toPortuguese), 'Do pai');
-  assert.equal(formatAncestrySuggestionHint({ minDistance: 1, side: 'maternal' }, toPortuguese), 'Da mãe');
-  assert.equal(formatAncestrySuggestionHint({ minDistance: 2, side: 'maternal' }, toPortuguese), 'De avô/avó materno(a)');
-  assert.equal(formatAncestrySuggestionHint({ minDistance: 3, side: 'both' }, toPortuguese), 'De ancestrais paternos e maternos');
-  assert.equal(toPortuguese('From ancestors:'), 'Dos ancestrais:');
-  assert.equal(toPortuguese('Import all'), 'Importar tudo');
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  assert.equal(formatAncestrySuggestionHint({ minDistance: 1, side: 'paternal' }, ancestrySource), 'Do pai');
+  assert.equal(formatAncestrySuggestionHint({ minDistance: 1, side: 'maternal' }, ancestrySource), 'Da mãe');
+  assert.equal(formatAncestrySuggestionHint({ minDistance: 2, side: 'maternal' }, ancestrySource), 'De avô/avó materno(a)');
+  assert.equal(formatAncestrySuggestionHint({ minDistance: 3, side: 'both' }, ancestrySource), 'De ancestrais paternos e maternos');
+  assert.equal(ui('person.ancestors'), 'Dos ancestrais:');
+  assert.equal(ui('person.importAll'), 'Importar tudo');
 });

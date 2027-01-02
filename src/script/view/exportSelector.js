@@ -41,7 +41,7 @@ var ExportSelector = Class.create({
   initialize: function () {
     var _this = this;
 
-    var mainDiv = new Element('div', { 'class': 'import-selector', 'data-no-translate': '1' });
+    var mainDiv = new Element('div', { 'class': 'import-selector' });
 
     var _addTypeOption = function (checked, labelText, value) {
       var optionWrapper = new Element('tr');

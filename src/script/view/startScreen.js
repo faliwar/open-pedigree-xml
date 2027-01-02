@@ -101,7 +101,6 @@ var StartScreen = Class.create({
       removeOnClose: true
     });
     this.dialog.show();
-    this.dialog.dialog.setAttribute('data-no-translate', '1');
   },
 
   // after the first card closes: remember the welcome, then maybe show what's new
@@ -194,7 +193,7 @@ var StartScreen = Class.create({
     var _this = this;
     this.hideNews();
     store.set(VERSION_KEY, APP_VERSION);
-    var card = new Element('section', { 'class': 'news-card', 'data-no-translate': '1', 'role': 'dialog', 'aria-label': t('news.title') });
+    var card = new Element('section', { 'class': 'news-card', 'role': 'dialog', 'aria-label': t('news.title') });
     var head = new Element('div', { 'class': 'news-head' });
     head.insert(new Element('span', { 'class': 'news-badge' }).update(APP_VERSION));
     head.insert(new Element('h2', { 'class': 'news-title' }).update(t('news.title')));
