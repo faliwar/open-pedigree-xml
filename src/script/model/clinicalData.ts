@@ -1,4 +1,4 @@
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 import { checkChromosomalSexDiscordance } from 'pedigree/model/iscnLookup';
 import type { DiagnosisDetails, DiagnosisKey, GeneticTest, PedigreeGender } from './types';
 
@@ -592,7 +592,7 @@ var extractStrAlleles = function(variant: unknown) {
 var _molecularChartDescriptor = function(test: ChartTest, options?: ChartOptions): MolecularEntry {
   var shortProtein = !!(options && options.shortProtein);
   var info = classificationInfo(test.classification);
-  var shortTag: string = info.code === 'DECLINED' ? translate(info.short) : info.short;
+  var shortTag: string = info.code === 'DECLINED' ? ui('chart.declined') : info.short;
   var gene = _normGeneSymbol(test.gene);
   var variant = str(test.variant);
   var secondary = str(test.protein);
@@ -663,7 +663,7 @@ var testLabel = function(test: ChartTest | null | undefined, options?: ChartOpti
   test = test || {};
   var tt = str(test.testType).toLowerCase();
   var info = classificationInfo(test.classification);
-  var shortTag: string = info.code === 'DECLINED' ? translate(info.short) : info.short;
+  var shortTag: string = info.code === 'DECLINED' ? ui('chart.declined') : info.short;
   var variant = str(test.variant);
   var secondary = str(test.protein);
 
@@ -749,7 +749,7 @@ var formatPersonTestEntriesForChart = function(tests: ChartTests, options?: Char
     return { gene: g.locus, text: g.locus + ' ' + perAllele };
   }).filter(function(entry) { return !!entry.text; });
   if (summarizedCount) {
-    entries.push({ gene: '', text: summarizedCount + ' ' + translate('normal/negative tests') });
+    entries.push({ gene: '', text: ui('chart.negativeTests', { count: summarizedCount }) });
   }
   return entries;
 };

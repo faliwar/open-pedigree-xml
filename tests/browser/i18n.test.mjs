@@ -514,3 +514,47 @@ test('Portuguese import prompts preserve the literal file name and malformed inp
   assert.equal(error.message(), 'Erro ao importar o heredograma: A linha não tem colunas suficientes: [Consultand Positive test]');
   assert.deepEqual(errors, []);
 });
+
+test('cascade controls, model import and chart legend use localized labels and stable data', async t => {
+  const browser = await launch(t);
+  const finding = 'GBA1 RecNciI · Positive test';
+  let englishState;
+  for (const lang of ['en', 'pt-BR']) {
+    const pt = lang === 'pt-BR';
+    const { page, errors } = await openTrio(browser, lang);
+    await page.evaluate(() => editor.getCascadeTestingDialog().show());
+    const mode = page.locator('#cascade-mode');
+    assert.equal(await mode.locator('[value="AR"]').textContent(), pt ? 'Autossômica recessiva' : 'Autosomal recessive');
+    await mode.selectOption('AR');
+    await page.locator('#cascade-finding').fill(finding);
+    await page.locator('#cascade-genotype').selectOption('biallelic');
+    await page.locator('.cascade-fit-head .cascade-help').click();
+    assert.match(await page.locator('.cascade-help-bubble').innerText(),
+      pt ? /Cada padrão tem o mesmo peso/ : /Each mode has equal weight/);
+    await page.locator('.cascade-topline span').first().click();
+    const categories = await page.locator('#cascade-preset-select optgroup').evaluateAll(groups => groups.map(g => g.label));
+    assert.ok(categories.includes(pt ? 'Câncer hereditário' : 'Hereditary cancer'));
+    assert.ok(categories.every(label => !label.startsWith('cascadeCategory.')));
+
+    const message = page.waitForEvent('dialog');
+    await page.locator('.cascade-model-file-input').setInputFiles({
+      name: 'model.json', mimeType: 'application/json', buffer: Buffer.from('{')
+    });
+    const warning = await message;
+    await warning.dismiss();
+    assert.match(warning.message(), pt ? /JSON inválido/ : /not valid JSON/);
+
+    const state = await page.evaluate(() => editor.getCascadeTestingDialog().getPedigreeState());
+    assert.equal(state.mode, 'AR');
+    assert.equal(state.indexGenotype, 'biallelic');
+    assert.equal(state.finding, finding);
+    if (pt) assert.deepEqual(state, englishState);
+    else englishState = state;
+    await page.locator('.cascade-primary').click();
+    const legend = await page.locator('.cascade-chart-legend').innerText();
+    assert.match(legend, pt ? /Caso índice/ : /Index/);
+    assert.match(legend, pt ? /1º grau/ : /1st degree/);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});

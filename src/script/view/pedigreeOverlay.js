@@ -1,7 +1,7 @@
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { romanize } from 'pedigree/model/helpers';
-import { getLanguage, translate } from 'pedigree/i18n';
+import { getLanguage, translate, t as ui } from 'pedigree/i18n';
 import { makeInbreeding, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { moveTextFast } from 'pedigree/view/graphicHelpers';
 import Controller from 'pedigree/controller';
@@ -596,21 +596,21 @@ var PedigreeOverlay = Class.create({
       return;
     }
     var _this = this;
-    var legend = new Element('div', { 'class': 'cascade-chart-legend', 'role': 'status' });
-    legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(translate('Cascade testing')));
+    var legend = new Element('div', { 'class': 'cascade-chart-legend', 'role': 'status', 'data-no-translate': '1' });
+    legend.insert(new Element('span', { 'class': 'cascade-chart-legend-title' }).update(ui('menu.cascade')));
     if (this._cascade.chanceKey) legend.insert(new Element('span').update(this._cascade.chanceKey.escapeHTML()));
-    var items = [{ color: '#7C3AED', label: translate('Index') }].concat(this._cascade.legendItems);
+    var items = [{ color: '#7C3AED', label: ui('cascade.chartIndex') }].concat(this._cascade.legendItems);
     items.forEach(function(item) {
       var entry = new Element('span', { 'class': 'cascade-chart-legend-item' });
       entry.insert(new Element('span', { 'class': 'cascade-chart-legend-swatch' }).setStyle({ borderColor: item.color }));
       entry.insert(new Element('span').update(item.label.escapeHTML()));
       legend.insert(entry);
     });
-    var openBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn' }).update(translate('List'));
+    var openBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn' }).update(ui('cascade.list'));
     openBtn.observe('click', function() {
       editor.getCascadeTestingDialog && editor.getCascadeTestingDialog().show();
     });
-    var closeBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn', 'title': translate('Clear highlight'), 'aria-label': translate('Clear highlight') }).update('&times;');
+    var closeBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn', 'title': ui('cascade.clearHighlight'), 'aria-label': ui('cascade.clearHighlight') }).update('&times;');
     closeBtn.observe('click', function() {
       _this.clearCascadeHighlight();
     });
@@ -649,7 +649,7 @@ var PedigreeOverlay = Class.create({
       editBtn.observe('click', function() {
         editor.getSearchPanel && editor.getSearchPanel().show();
       });
-      var closeBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn', 'title': translate('Clear highlight'), 'aria-label': translate('Clear highlight') }).update('&times;');
+      var closeBtn = new Element('button', { 'type': 'button', 'class': 'cascade-chart-legend-btn', 'title': ui('cascade.clearHighlight'), 'aria-label': ui('cascade.clearHighlight') }).update('&times;');
       closeBtn.observe('click', function() {
         if (editor.getSearchPanel) {
           editor.getSearchPanel().clear();
