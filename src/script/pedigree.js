@@ -1,6 +1,6 @@
 import LabelOptionsSelector from 'pedigree/view/labelOptionsSelector';
 import Controller from 'pedigree/controller';
-import { t as ui, translate, alertLocalized, confirmLocalized, fileMessage } from 'pedigree/i18n';
+import { t as ui, alertLocalized, confirmLocalized, fileMessage } from 'pedigree/i18n';
 import SaveLoadEngine from 'pedigree/saveLoadEngine';
 import View from 'pedigree/view';
 import DynamicPositionedGraph from 'pedigree/model/dynamicGraph';
@@ -167,7 +167,7 @@ var PedigreeEditor = Class.create({
     var expandAllButton = $('action-expand-all');
     expandAllButton && expandAllButton.on('click', function (event) {
       if (!Controller.expandAll()) {
-        alert(translate('No branch is hidden.'));
+        alertLocalized(ui('chartTools.noHidden'));
       }
     });
 
@@ -294,7 +294,7 @@ var PedigreeEditor = Class.create({
         if (await editor.getSaveLoadEngine().canClose(patientDataUrl, enableAutosave)) {
           window.location.assign(returnUrl);
         } else {
-          alert(translate('Could not confirm that the latest changes were saved. Please try again before closing.'));
+          alertLocalized(ui('common.saveUnconfirmed'));
         }
       } finally {
         closing = false;

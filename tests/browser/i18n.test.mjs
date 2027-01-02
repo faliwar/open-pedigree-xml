@@ -666,3 +666,90 @@ test('split and merge localize previews and errors without rewriting names or im
     await page.close();
   }
 });
+
+test('chart headers and notes preserve literal text through history restore and CSV export', async t => {
+  const browser = await launch(t);
+  const title = 'Consultand $& {p}';
+  const note = 'Positive test · GBA1 RecNciI';
+  for (const lang of ['en', 'pt-BR']) {
+    const pt = lang === 'pt-BR';
+    const { page, errors } = await openTrio(browser, lang);
+    await page.evaluate(() => {
+      editor.getHistory().setAuthor('Left');
+      editor.getPedigreeHeader().show();
+    });
+    const fields = page.locator('.pedigree-info-input');
+    assert.equal(await page.locator('.pedigree-info-label').first().textContent(), pt ? 'Título' : 'Title');
+    await fields.nth(0).fill(title);
+    await fields.nth(1).fill('Positive test');
+    assert.equal(await fields.nth(2).inputValue(), 'Left');
+    await fields.nth(3).fill('2026-10-29');
+    await fields.nth(4).fill('Family history summary');
+    await page.getByRole('button', { name: pt ? 'Salvar' : 'Save', exact: true }).click();
+    assert.equal(await page.locator('.pedigree-header-title').textContent(), title);
+    assert.equal(await page.locator('.pedigree-header-sub').textContent(), pt
+      ? 'Família: Positive test · 29/10/2026 · Left' : 'Family: Positive test · 29 Oct 2026 · Left');
+    assert.equal(await page.locator('.pedigree-header-notes').textContent(), 'Family history summary');
+
+    await page.evaluate(() => editor.getAnnotationLayer().addNote());
+    assert.equal(await page.locator('.annotation-editor-title').textContent(), pt ? 'Nova nota' : 'New note');
+    const text = page.locator('.annotation-editor-text');
+    await text.fill(note);
+    await text.press('Control+Enter');
+    assert.equal(await page.locator('text[data-opx-annotation]').textContent(), note);
+    await page.evaluate(() => editor.getAnnotationLayer().openEditor(editor.getPedigreeInfo().get().annotations[0].id));
+    assert.equal(await text.inputValue(), note);
+    await text.fill('Consultand');
+    await page.locator('.annotation-editor-btn.is-primary').click();
+    await page.evaluate(() => editor.getHistory().show());
+    const added = pt ? 'Adicionou uma nota no heredograma' : 'Added a note on the chart';
+    const item = page.locator('.history-item').filter({ hasText: added });
+    await item.getByRole('button', { name: pt ? 'Restaurar' : 'Restore' }).click();
+    assert.equal(await page.evaluate(() => editor.getPedigreeInfo().get().annotations[0].text), note);
+    assert.equal(await page.locator('.pedigree-header-title').textContent(), title);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.locator('.history-buttons .secondary').click()
+    ]);
+    const csv = (await readFile(await download.path(), 'utf8')).trimStart();
+    assert.ok(csv.startsWith(pt ? 'Data,Hora,Autor,Ação,Alteração' : 'Date,Time,Author,Action,Change'));
+    assert.ok(csv.includes(',Left,' + (pt ? 'alteração' : 'change') + ',' + added));
+    assert.match(csv, pt ? /,Left,restauração,Restaurou a versão de/ : /,Left,restore,Restored the version from/);
+    assert.ok(!csv.includes(note));
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test('family summaries, history and relative controls keep clinical data separate from labels', async t => {
+  const browser = await launch(t);
+  for (const lang of ['en', 'pt-BR']) {
+    const pt = lang === 'pt-BR';
+    const { page, errors } = await openTrio(browser, lang);
+    const history = await page.evaluate(() => {
+      const nodeID = editor.getGraph().getProbandId();
+      const change = properties => document.fire('pedigree:node:setproperty', { nodeID, properties });
+      change({ setFirstName: 'Consultand $& {f}' });
+      change({ setAncestry: ['Ashkenazi Jewish', 'Left'] });
+      change({ setComments: 'Positive test' });
+      editor.getFamilySummaryDialog().show();
+      return editor.getHistory().getEntries().map(entry => entry.text);
+    });
+    const ancestry = pt ? 'Judaica asquenaze, Left' : 'Ashkenazi Jewish, Left';
+    const changed = pt ? 'Alterou ancestralidade de' : 'Changed ancestry of';
+    assert.ok(history.some(line => line.startsWith(changed + ' Consultand $& {f}') && line.endsWith(ancestry)));
+    assert.ok(history.every(line => !line.includes('Positive test')));
+    assert.equal(await page.locator('.summary-label').textContent(), pt ? 'Parentes' : 'Relatives');
+    await page.locator('.summary-select').selectOption('99');
+    const include = page.getByRole('checkbox', { name: pt ? 'Incluir o probando' : 'Include the proband' });
+    await include.check();
+    const text = await page.locator('.summary-text').inputValue();
+    assert.ok(text.includes('Consultand $& {f}, ' + ancestry + ', Positive test'));
+    await include.uncheck();
+    assert.ok(!(await page.locator('.summary-text').inputValue()).includes('Consultand'));
+    assert.equal(await page.locator('.node-type-M').first().getAttribute('title'),
+      pt ? 'Criar uma pessoa do sexo masculino' : 'Create a person of male gender');
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});

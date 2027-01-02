@@ -23,9 +23,11 @@ export function t(key, { count } = {}) {
 
 // Models expose English labels alongside stored codes. Only match a
 // complete preset within its own group. Never use a record value as an i18next key.
-export function presetLabels(group) {
+export function presetLabels(group, language) {
+  // A report may be produced in a different language from the interface.
+  const localize = language ? ui.getFixedT(language) : t;
   const keys = new Map(Object.entries(en[group]).map(([key, label]) => [label, group + '.' + key]));
-  return value => keys.has(value) ? t(keys.get(value)) : value;
+  return value => keys.has(value) ? localize(keys.get(value)) : value;
 }
 
 const knownImportError = presetLabels('importError');

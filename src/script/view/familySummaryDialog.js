@@ -1,5 +1,5 @@
 import { buildFamilySummary } from 'pedigree/model/familySummary';
-import { getLanguage, translate } from 'pedigree/i18n';
+import { getLanguage, t as ui } from 'pedigree/i18n';
 
 /**
  * "Family history summary": the pedigree as one clinical paragraph (English or Portuguese),
@@ -11,7 +11,7 @@ var FamilySummaryDialog = Class.create({
 
   initialize: function() {
     this.dialog = null;
-    this._options = { lang: getLanguage() === 'pt-BR' ? 'pt-BR' : 'en', maxDegree: 3, listUnaffected: true, includeName: true, includeProband: false };
+    this._options = { lang: getLanguage(), maxDegree: 3, listUnaffected: true, includeName: true, includeProband: false };
     try {
       var saved = JSON.parse(localStorage.getItem('openpedigree_summary_v2') || '{}');
       ['maxDegree', 'listUnaffected', 'includeName', 'includeProband'].forEach(function(k) {
@@ -29,17 +29,17 @@ var FamilySummaryDialog = Class.create({
     if (this.dialog) this.hide();
     var o = this._options;
 
-    var content = new Element('div', { 'class': 'summary-content' });
+    var content = new Element('div', { 'class': 'summary-content', 'data-no-translate': '1' });
     content.insert(new Element('p', { 'class': 'summary-intro' }).update(
-      translate('One line per relative with ages, conditions, test results and comments, ready to paste into the medical record. Review it before use.')));
+      ui('summary.intro')));
 
     var controls = new Element('div', { 'class': 'summary-controls' });
     var select = function(label, options, value, onChange) {
       var wrap = new Element('label', { 'class': 'summary-field' });
-      wrap.insert(new Element('span', { 'class': 'summary-label' }).update(translate(label)));
+      wrap.insert(new Element('span', { 'class': 'summary-label' }).update(ui(label)));
       var sel = new Element('select', { 'class': 'summary-select' });
       options.forEach(function(op) {
-        var opt = new Element('option', { 'value': op[0] }).update(op[2] ? op[1] : translate(op[1]));
+        var opt = new Element('option', { 'value': op[0] }).update(ui(op[1]));
         if (String(op[0]) === String(value)) opt.selected = true;
         sel.insert(opt);
       });
@@ -52,19 +52,19 @@ var FamilySummaryDialog = Class.create({
       var cb = new Element('input', { 'type': 'checkbox' });
       cb.checked = !!value;
       cb.observe('change', function() { onChange(cb.checked); });
-      wrap.insert(cb).insert(new Element('span').update(translate(label)));
+      wrap.insert(cb).insert(new Element('span').update(ui(label)));
       controls.insert(wrap);
     };
     // the text is written in the language of the interface
-    o.lang = getLanguage() === 'pt-BR' ? 'pt-BR' : 'en';
-    select('Relatives', [[1, 'First-degree relatives'], [2, 'Up to 2nd degree'], [3, 'Up to 3rd degree'], [99, 'All blood relatives']], o.maxDegree,
+    o.lang = getLanguage();
+    select('cascade.relatives', [[1, 'cascade.firstOnly'], [2, 'cascade.upToSecond'], [3, 'cascade.upToThird'], [99, 'summary.all']], o.maxDegree,
       function(v) { o.maxDegree = parseInt(v, 10); refresh(); });
-    check('List relatives without conditions', o.listUnaffected, function(v) { o.listUnaffected = v; refresh(); });
-    check('Include first names', o.includeName, function(v) { o.includeName = v; refresh(); });
-    check('Include the proband', o.includeProband, function(v) { o.includeProband = v; refresh(); });
+    check('summary.unaffected', o.listUnaffected, function(v) { o.listUnaffected = v; refresh(); });
+    check('summary.names', o.includeName, function(v) { o.includeName = v; refresh(); });
+    check('summary.proband', o.includeProband, function(v) { o.includeProband = v; refresh(); });
     content.insert(controls);
 
-    var text = new Element('textarea', { 'class': 'summary-text', 'rows': 14, 'readonly': 'readonly', 'aria-label': translate('Family history summary') });
+    var text = new Element('textarea', { 'class': 'summary-text', 'rows': 14, 'readonly': 'readonly', 'aria-label': ui('menu.familySummary') });
     content.insert(text);
 
     var refresh = function() {
@@ -80,15 +80,15 @@ var FamilySummaryDialog = Class.create({
 
     var buttons = new Element('div', { 'class': 'summary-buttons' });
     var mk = function(label, cls, handler) {
-      var b = new Element('input', { 'type': 'button', 'value': translate(label), 'class': 'button ' + (cls || '') });
+      var b = new Element('input', { 'type': 'button', 'value': ui(label), 'class': 'button ' + (cls || '') });
       b.observe('click', function() { handler(b); });
       buttons.insert(new Element('span', { 'class': 'buttonwrapper' }).insert(b));
       return b;
     };
-    mk('Copy', '', function(b) {
+    mk('summary.copy', '', function(b) {
       var done = function() {
         var old = b.value;
-        b.value = translate('Copied!');
+        b.value = ui('importDialog.copied');
         setTimeout(function() { b.value = old; }, 1500);
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -98,14 +98,14 @@ var FamilySummaryDialog = Class.create({
         try { document.execCommand('copy'); done(); } catch (e) {}
       }
     });
-    mk('Close', 'secondary', function() { _this.hide(); });
+    mk('common.close', 'secondary', function() { _this.hide(); });
     content.insert(buttons);
 
     this.dialog = new PhenoTips.widgets.ModalPopup(content, {
       close: { method: function() { _this.hide(); }, keys: ['Esc'] }
     }, {
       extraClassName: 'summary-modal-box',
-      title: translate('Family history summary'),
+      title: ui('menu.familySummary'),
       displayCloseButton: true,
       removeOnClose: true
     });

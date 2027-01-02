@@ -1,4 +1,4 @@
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 
 var KEY = 'openpedigree_draft_v1';
 
@@ -116,7 +116,7 @@ var DraftStore = Class.create({
 
   _label: function(info) {
     if (info && info.title) return info.title;
-    if (info && info.family) return translate('Family') + ' ' + info.family;
+    if (info && info.family) return ui('pdf.family') + ' ' + info.family;
     try {
       var proband = editor.getNode(editor.getGraph().getProbandId());
       var name = proband && proband.getName && proband.getName();

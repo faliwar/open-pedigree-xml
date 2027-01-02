@@ -1,7 +1,7 @@
 import { Timer } from 'pedigree/model/helpers';
 import AbstractHoverbox from 'pedigree/view/abstractHoverbox';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 import Controller from 'pedigree/controller';
 
 /**
@@ -26,8 +26,8 @@ var showArtChoices = function(personID, left, top) {
   var old = document.querySelector('.art-choices');
   old && old.parentNode.removeChild(old);
 
-  var box = new Element('div', { 'class': 'art-choices twin-of-list' });
-  box.insert(new Element('div', { 'class': 'twin-of-title' }).update(translate('Assisted reproduction')));
+  var box = new Element('div', { 'class': 'art-choices twin-of-list', 'data-no-translate': '1' });
+  box.insert(new Element('div', { 'class': 'twin-of-title' }).update(ui('person.assistedReproduction')));
   // touch screens do not send "mousedown" when the canvas takes the touch (it cancels the default
   // action to pan and zoom), so the list also closes on pointer and touch events
   var OUTSIDE_EVENTS = ['mousedown', 'pointerdown', 'touchstart'];
@@ -38,8 +38,8 @@ var showArtChoices = function(personID, left, top) {
   };
   var onOutside = function(e) { if (!box.contains(e.target)) close(); };
   var onKey = function(e) { if (e.key === 'Escape') close(); };
-  [['sperm', 'Sperm donor (D)'], ['egg', 'Egg donor (D)'], ['surrogate', 'Surrogate (S)']].forEach(function(choice) {
-    var button = new Element('button', { 'type': 'button', 'class': 'twin-of-choice' }).update(translate(choice[1]));
+  [['sperm', 'chartTools.sperm'], ['egg', 'chartTools.egg'], ['surrogate', 'person.surrogate']].forEach(function(choice) {
+    var button = new Element('button', { 'type': 'button', 'class': 'twin-of-choice' }).update(ui(choice[1]));
     button.observe('click', function() {
       close();
       document.fire('pedigree:person:newartparent', { 'personID': personID, 'kind': choice[0] });
@@ -99,7 +99,7 @@ var PersonHoverbox = Class.create(AbstractHoverbox, {
 
     // sibling handle
     this.generateHandle('sibling', x-PedigreeEditorParameters.attributes.personSiblingHandleLengthX+strokeWidth/3, splitLocationY, x-PedigreeEditorParameters.attributes.personSiblingHandleLengthX+strokeWidth/2, splitLocationY+PedigreeEditorParameters.attributes.personSiblingHandleLengthY,
-      'Click to create a sibling or drag to an existing parentless person (valid choices will be highlighted in green)');
+      ui('chartTools.linkSibling'));
 
     var graph = editor.getGraph();
     var parentRel = graph.getParentRelationship(node.getID());
@@ -116,7 +116,7 @@ var PersonHoverbox = Class.create(AbstractHoverbox, {
     if (!hasHiddenRealParent && (parentRel === null || graph.isParentlessRelationship(parentRel) || graph.isSingleParentRelationship(parentRel))) {
       // parent handle
       this.generateHandle('parent', x, splitLocationY, x, y - PedigreeEditorParameters.attributes.personHandleLength,
-        'Click to create new nodes for the parents or drag to an existing person or partnership (valid choices will be highlighted in green). Dragging to a person will create a new relationship.');
+        ui('chartTools.linkParents'));
     }
 
     // donor / surrogate handle (assisted reproduction): diagonal, up and to the right, like the
@@ -127,7 +127,7 @@ var PersonHoverbox = Class.create(AbstractHoverbox, {
       var artLength = PedigreeEditorParameters.attributes.personHandleLength * diagonal;
       editor.getPaper().path([['M', x, y], ['L', x + artBreak, y - artBreak]]).attr({'stroke-width': strokeWidth, stroke: 'gray'}).insertBefore(nodeShapes);
       this.generateHandle('art', x + artBreak - 1, y - artBreak + 1, x + artLength, y - artLength,
-        'Assisted reproduction: click to add a gamete donor or a surrogate with a line of descent to this person, or drag to an existing person');
+        ui('chartTools.linkDonor'));
     }
 
     if (!node.isFetus()) {
@@ -138,7 +138,7 @@ var PersonHoverbox = Class.create(AbstractHoverbox, {
         var path = [['M', x, y],['L', x, y+PedigreeEditorParameters.attributes.personHandleBreakX]];
         editor.getPaper().path(path).attr({'stroke-width': strokeWidth, stroke: 'gray'}).insertBefore(nodeShapes);
         this.generateHandle('child', x, y+PedigreeEditorParameters.attributes.personHandleBreakX-2, x, y+PedigreeEditorParameters.attributes.personHandleLength,
-          'Click to create a new child node or drag to an existing parentless person (valid choices will be highlighted in green)');
+          ui('chartTools.linkChild'));
       }
 
       // partner handle
@@ -147,7 +147,7 @@ var PersonHoverbox = Class.create(AbstractHoverbox, {
       var path = [['M', x, vertPosForPartnerHandles],['L', x + PedigreeEditorParameters.attributes.personHandleBreakX, vertPosForPartnerHandles]];
       editor.getPaper().path(path).attr({'stroke-width': strokeWidth, stroke: 'gray'}).insertBefore(nodeShapes);
       this.generateHandle('partnerR', x + PedigreeEditorParameters.attributes.personHandleBreakX - 2, vertPosForPartnerHandles, x + PedigreeEditorParameters.attributes.personHandleLength, vertPosForPartnerHandles,
-        'Click to create a new partner node or drag to an existing node (valid choices will be highlighted in green)');
+        ui('chartTools.linkPartner'));
     }
 
     this._currentHandles.push( editor.getPaper().setFinish() );
@@ -208,7 +208,7 @@ var PersonHoverbox = Class.create(AbstractHoverbox, {
     var x = this.getX() + 6;
     var y = this.getY() + this.getHeight() - 20;
     this.createButton(x, y, icon, { x: 0, y: 0, width: 14, height: 14 }, attributes, action, 'branch-toggle',
-      collapsed ? 'Show the hidden branch' : 'Hide this person\'s branch');
+      ui(collapsed ? 'chartTools.showBranch' : 'chartTools.hideBranch'));
   },
 
   /**
@@ -248,7 +248,7 @@ var PersonHoverbox = Class.create(AbstractHoverbox, {
     var x = this.getX() + this.getWidth() - 20;
     var y = this.getY() + this.getHeight() - 20;
     this.createButton(x, y, icon, { x: 0, y: 0, width: 14, height: 14 }, attributes, action, 'focus-toggle',
-      translate(isCurrentFocus ? 'Exit focus mode' : 'Focus on this person'));
+      ui(isCurrentFocus ? 'overlay.exit' : 'chartTools.focus'));
   },
 
   generateNodeShapeBtn: function() {

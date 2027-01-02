@@ -1,5 +1,5 @@
 import { formatInfoDate, todayISO } from 'pedigree/model/pedigreeInfo';
-import { getLanguage, translate } from 'pedigree/i18n';
+import { getLanguage, t as ui } from 'pedigree/i18n';
 
 /**
  * Header of the pedigree on screen (title; family · date · author; notes) and the dialog that
@@ -23,7 +23,7 @@ var PedigreeHeader = Class.create({
   /** "Família Silva · 29/10/2026 · Dra. Ana" */
   subtitle: function(info) {
     var parts = [];
-    if (info.family) parts.push(translate('Family') + ': ' + info.family);
+    if (info.family) parts.push(ui('pdf.family') + ': ' + info.family);
     if (info.date) parts.push(formatInfoDate(info.date, getLanguage()));
     if (info.author) parts.push(info.author);
     return parts.join(' · ');
@@ -50,7 +50,7 @@ var PedigreeHeader = Class.create({
     var band = this._band;
     band.update('');
     if (!editor.isReadOnlyMode()) {
-      band.writeAttribute('title', translate('Edit the pedigree information'));
+      band.writeAttribute('title', ui('header.edit'));
       band.addClassName('is-editable');
     }
     if (info.title) band.insert(new Element('div', { 'class': 'pedigree-header-title' }).update(info.title.escapeHTML()));
@@ -75,14 +75,14 @@ var PedigreeHeader = Class.create({
       info.author = info.author || historyAuthor || '';
     }
 
-    var content = new Element('div', { 'class': 'pedigree-info-content' });
+    var content = new Element('div', { 'class': 'pedigree-info-content', 'data-no-translate': '1' });
     content.insert(new Element('p', { 'class': 'pedigree-info-intro' }).update(
-      translate('Shown above the chart and printed as the header and footer of the PDF.')));
+      ui('header.intro')));
 
     var inputs = {};
     var field = function(key, label, type, attrs) {
       var wrap = new Element('label', { 'class': 'pedigree-info-field' + (type === 'textarea' ? ' is-wide' : '') });
-      wrap.insert(new Element('span', { 'class': 'pedigree-info-label' }).update(translate(label)));
+      wrap.insert(new Element('span', { 'class': 'pedigree-info-label' }).update(ui(label)));
       var input = type === 'textarea'
         ? new Element('textarea', Object.extend({ 'class': 'pedigree-info-input', 'rows': 3 }, attrs || {}))
         : new Element('input', Object.extend({ 'type': type, 'class': 'pedigree-info-input' }, attrs || {}));
@@ -92,39 +92,39 @@ var PedigreeHeader = Class.create({
       inputs[key] = input;
     };
     var grid = content;
-    field('title', 'Title', 'text', { 'placeholder': translate('e.g. Hereditary cancer evaluation'), 'maxlength': 120 });
-    field('family', 'Family (name or ID)', 'text', { 'maxlength': 80 });
-    field('author', 'Author', 'text', { 'maxlength': 80 });
-    field('date', 'Date', 'date');
-    field('notes', 'Notes (printed at the bottom of the PDF)', 'textarea', { 'maxlength': 600 });
+    field('title', 'header.title', 'text', { 'placeholder': ui('header.example'), 'maxlength': 120 });
+    field('family', 'header.family', 'text', { 'maxlength': 80 });
+    field('author', 'pdf.author', 'text', { 'maxlength': 80 });
+    field('date', 'pdf.date', 'date');
+    field('notes', 'header.notes', 'textarea', { 'maxlength': 600 });
     grid.addClassName('pedigree-info-grid');
 
     var buttons = new Element('div', { 'class': 'pedigree-info-buttons' });
     var mk = function(label, cls, handler) {
-      var b = new Element('input', { 'type': 'button', 'value': translate(label), 'class': 'button ' + (cls || '') });
+      var b = new Element('input', { 'type': 'button', 'value': ui(label), 'class': 'button ' + (cls || '') });
       b.observe('click', handler);
       buttons.insert(new Element('span', { 'class': 'buttonwrapper' }).insert(b));
     };
-    mk('Save', '', function() {
+    mk('common.save', '', function() {
       var data = {};
       Object.keys(inputs).forEach(function(k) { data[k] = inputs[k].value; });
-      editor.getPedigreeInfo().update(data, translate('Edited the pedigree information'));
+      editor.getPedigreeInfo().update(data, ui('header.edited'));
       _this.hide();
     });
     if (!isNew) {
-      mk('Remove header', 'secondary', function() {
-        editor.getPedigreeInfo().update({ title: '', family: '', author: '', date: '', notes: '' }, translate('Removed the pedigree information'));
+      mk('header.remove', 'secondary', function() {
+        editor.getPedigreeInfo().update({ title: '', family: '', author: '', date: '', notes: '' }, ui('header.removed'));
         _this.hide();
       });
     }
-    mk('Cancel', 'secondary', function() { _this.hide(); });
+    mk('common.cancel', 'secondary', function() { _this.hide(); });
     content.insert(buttons);
 
     this.dialog = new PhenoTips.widgets.ModalPopup(content, {
       close: { method: function() { _this.hide(); }, keys: ['Esc'] }
     }, {
       extraClassName: 'pedigree-info-modal-box',
-      title: translate('Pedigree information'),
+      title: ui('header.dialog'),
       displayCloseButton: true,
       removeOnClose: true
     });

@@ -1,6 +1,6 @@
 import { cloneObject, Timer } from 'pedigree/model/helpers';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
-import { translate } from 'pedigree/i18n';
+import { t as ui, alertLocalized, confirmLocalized } from 'pedigree/i18n';
 import { sexOf, sexOfProperties, canShareSex, sharedSex, sexAtBirthFor } from 'pedigree/model/twinSex';
 
 /**
@@ -47,7 +47,7 @@ var Controller = Class.create({
     }
     var parents = graph.DG.GG.getParents(childID).filter(function(p) { return !graph.isVirtualParent(p); });
     if (parents.length === 0) {
-      alert(translate('Add the parents first: the donor or surrogate is drawn beside them.'));
+      alertLocalized(ui('chartTools.parentsFirst'));
       return;
     }
     // beside the woman who carries the pregnancy when there is one, as in the standard figures
@@ -125,7 +125,7 @@ var Controller = Class.create({
     graph.setProperties(childID, child.getProperties());
 
     if (!event.memo.noUndoRedo) {
-      event.memo._opxDesc = translate('Deleted a donor / surrogate line of descent');
+      event.memo._opxDesc = ui('chartTools.removedLink');
       editor.getActionStack().addState( event );
     }
   },
@@ -213,7 +213,7 @@ var Controller = Class.create({
     };
 
     // ...and display a OK/Cancel dialogue, calling "removeSelected()" on OK and "unhighlightSelected" on Cancel
-    if (window.confirm('All highlighted nodes will be removed. Do you want to proceed?')) {
+    if (confirmLocalized(ui('chartTools.confirmRemoval'))) {
       removeSelected();
     } else {
       unhighlightSelected();

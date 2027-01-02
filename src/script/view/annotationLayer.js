@@ -1,4 +1,4 @@
-import { translate } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 
 var PAD = 9;
 var FONT_SIZE = 16;          // not 19/20px: the SVG export uses those sizes to find names for privacy
@@ -134,7 +134,7 @@ var AnnotationLayer = Class.create({
       }
       return a;
     });
-    info.update({ annotations: list }, translate('Moved a note on the chart'));
+    info.update({ annotations: list }, ui('annotation.moved'));
   },
 
   // -------------------------------------------------------------------------------------------
@@ -164,12 +164,12 @@ var AnnotationLayer = Class.create({
     var note = id ? info.getAnnotation(id) : { id: null, x: position.x, y: position.y, text: '' };
     if (!note) return;
 
-    var box = new Element('div', { 'class': 'annotation-editor', 'role': 'dialog', 'aria-label': translate('Note on the chart') });
-    box.insert(new Element('div', { 'class': 'annotation-editor-title' }).update(translate(id ? 'Edit note' : 'New note')));
-    var textarea = new Element('textarea', { 'class': 'annotation-editor-text', 'rows': 4, 'placeholder': translate('Text shown on the chart') });
+    var box = new Element('div', { 'class': 'annotation-editor', 'data-no-translate': '1', 'role': 'dialog', 'aria-label': ui('annotation.dialog') });
+    box.insert(new Element('div', { 'class': 'annotation-editor-title' }).update(ui(id ? 'annotation.edit' : 'annotation.new')));
+    var textarea = new Element('textarea', { 'class': 'annotation-editor-text', 'rows': 4, 'placeholder': ui('annotation.text') });
     textarea.value = note.text;
     box.insert(textarea);
-    box.insert(new Element('div', { 'class': 'annotation-editor-hint' }).update(translate('Drag the note to move it. Ctrl+Enter saves.')));
+    box.insert(new Element('div', { 'class': 'annotation-editor-hint' }).update(ui('annotation.hint')));
 
     var buttons = new Element('div', { 'class': 'annotation-editor-buttons' });
     var save = function() {
@@ -178,29 +178,29 @@ var AnnotationLayer = Class.create({
       if (!id) {
         if (!text) return _this.closeEditor();
         list.push({ id: info.newAnnotationId(), x: note.x, y: note.y, text: text });
-        info.update({ annotations: list }, translate('Added a note on the chart'));
+        info.update({ annotations: list }, ui('annotation.added'));
       } else if (!text) {
-        info.update({ annotations: list.filter(function(a) { return a.id !== id; }) }, translate('Removed a note from the chart'));
+        info.update({ annotations: list.filter(function(a) { return a.id !== id; }) }, ui('annotation.removed'));
       } else {
         list.forEach(function(a) { if (a.id === id) a.text = text; });
-        info.update({ annotations: list }, translate('Edited a note on the chart'));
+        info.update({ annotations: list }, ui('annotation.edited'));
       }
       _this.closeEditor();
     };
     var mk = function(label, cls, handler) {
-      var b = new Element('button', { 'type': 'button', 'class': 'annotation-editor-btn ' + (cls || '') }).update(translate(label));
+      var b = new Element('button', { 'type': 'button', 'class': 'annotation-editor-btn ' + (cls || '') }).update(ui(label));
       b.observe('click', handler);
       buttons.insert(b);
       return b;
     };
     if (id) {
-      mk('Delete', 'is-danger', function() {
-        info.update({ annotations: info.get().annotations.filter(function(a) { return a.id !== id; }) }, translate('Removed a note from the chart'));
+      mk('annotation.delete', 'is-danger', function() {
+        info.update({ annotations: info.get().annotations.filter(function(a) { return a.id !== id; }) }, ui('annotation.removed'));
         _this.closeEditor();
       });
     }
-    mk('Cancel', '', function() { _this.closeEditor(); });
-    mk('Save', 'is-primary', save);
+    mk('common.cancel', '', function() { _this.closeEditor(); });
+    mk('common.save', 'is-primary', save);
     box.insert(buttons);
 
     box.observe('keydown', function(e) {

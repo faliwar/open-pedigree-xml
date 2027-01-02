@@ -1,83 +1,50 @@
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { ANCESTRY_OPTIONS } from 'pedigree/model/clinicalData';
-import { getLanguage, translate, translateChoice } from 'pedigree/i18n';
+import { t as ui, presetLabels } from 'pedigree/i18n';
+import { ancestryLabel, lifeStatusLabel } from 'pedigree/view/clinicalLabels';
 
-var TEMPLATES = {
-  en: {
-    clear: 'Cleared the pedigree',
-    remove: 'Removed {p}',
-    set: 'Changed {f} of {p}',
-    addTwin: 'Added a twin to {p}',
-    modify: 'Modified {p}',
-    newParents: 'Added parents of {p}',
-    dragParent: 'Linked {p} to existing parents',
-    newSibling: 'Added a sibling of {p}',
-    dragSibling: 'Linked {p} and {q} as siblings',
-    newPartnerChild: 'Added a partner and child of {p}',
-    newChild: 'Added a child of {p}',
-    dragPartner: 'Linked {p} and {q} as partners',
-    coupleChild: 'Added a child to a couple',
-    reorder: 'Reordered siblings',
-    relayout: 'Re-arranged the layout',
-    load: 'Loaded or imported a pedigree',
-    generic: 'Updated the pedigree',
-    undo: 'Undo: {d}',
-    redo: 'Redo: {d}',
-    restore: 'Restored the version from {t}',
-    couple: 'a couple',
-    yes: 'yes',
-    no: 'no',
-    cleared: 'cleared'
-  },
-  pt: {
-    clear: 'Limpou o heredograma',
-    remove: 'Removeu {p}',
-    set: 'Alterou {f} de {p}',
-    addTwin: 'Adicionou um gêmeo a {p}',
-    modify: 'Modificou {p}',
-    newParents: 'Adicionou os pais de {p}',
-    dragParent: 'Ligou {p} a pais existentes',
-    newSibling: 'Adicionou irmão(ã) de {p}',
-    dragSibling: 'Ligou {p} e {q} como irmãos',
-    newPartnerChild: 'Adicionou parceiro(a) e filho(a) de {p}',
-    newChild: 'Adicionou filho(a) de {p}',
-    dragPartner: 'Ligou {p} e {q} como parceiros',
-    coupleChild: 'Adicionou filho(a) a um casal',
-    reorder: 'Reordenou irmãos',
-    relayout: 'Reorganizou o layout',
-    load: 'Carregou ou importou um heredograma',
-    generic: 'Atualizou o heredograma',
-    undo: 'Desfez: {d}',
-    redo: 'Refez: {d}',
-    restore: 'Restaurou a versão de {t}',
-    couple: 'um casal',
-    yes: 'sim',
-    no: 'não',
-    cleared: 'removido'
-  }
-};
-
-var FIELDS = {
-  setGender: ['sex', 'sexo'], setAdoptionStatus: ['adoption', 'adoção'], setName: ['name', 'nome'], setFirstName: ['name', 'nome'], setLastName: ['name', 'nome'],
-  setExternalID: ['identifier', 'identificador'], setCarrierStatus: ['carrier status', 'status de portador'],
-  setEvaluated: ['evaluation', 'avaliação'], setDisorders: ['disorders', 'condições'], setGenes: ['candidate genes', 'genes candidatos'],
-  setHPO: ['phenotypes', 'fenótipos'], setHPOAbsent: ['absent phenotypes', 'fenótipos ausentes'], setAgeInput: ['age', 'idade'], setBirthDate: ['date of birth', 'data de nascimento'],
-  setDeathDate: ['date of death', 'data de óbito'], setLifeStatus: ['life status', 'status vital'],
-  setGestationAge: ['gestation age', 'idade gestacional'], setChildlessStatus: ['heredity options', 'opções de hereditariedade'],
-  setAdopted: ['adoption', 'adoção'], setMonozygotic: ['monozygotic twin', 'gêmeo monozigótico'],
-  setLostContact: ['contact with proband', 'contato com o probando'], setProband: ['proband', 'probando'],
-  makePlaceholder: ['placeholder', 'marcador'], setComments: ['comments', 'comentários'],
-  setConsanguinity: ['consanguinity', 'consanguinidade'], setBrokenStatus: ['separation', 'separação'],
-  setNumPersons: ['group size', 'tamanho do grupo'], setDobApprox: ['approximate date of birth', 'data de nascimento aproximada'],
-  setGeneticTests: ['genetic test results', 'resultados de testes genéticos'],
-  setAncestry: ['ancestry', 'ancestralidade'], setAshkenazi: ['Ashkenazi ancestry', 'ascendência asquenaze'], setAgeAtDeath: ['age at death', 'idade no óbito'],
-  setDisorderDetails: ['diagnosis details', 'detalhes do diagnóstico'],
-  setSexAtBirth: ['sex assigned at birth', 'sexo designado ao nascer'], setArtRole: ['assisted reproduction', 'reprodução assistida'],
-  setHistoryUnknown: ['family history availability', 'disponibilidade da história familiar'],
-  setChildlessReason: ['reason for no children', 'motivo de não ter filhos'],
-  setRelationDegree: ['degree of relationship', 'grau de parentesco'],
-  setCollapsed: ['hidden branch', 'ramo oculto'], setConsultand: ['consultand', 'consulente'],
-  setZygosityUnknown: ['twin zygosity', 'zigosidade dos gêmeos']
+const actionLabel = presetLabels('historyAction');
+const FIELDS = {
+  setGender: 'historyField.sex',
+  setAdoptionStatus: 'historyField.adoption',
+  setName: 'historyField.name',
+  setFirstName: 'historyField.name',
+  setLastName: 'historyField.name',
+  setExternalID: 'historyField.identifier',
+  setCarrierStatus: 'historyField.carrierStatus',
+  setEvaluated: 'historyField.evaluation',
+  setDisorders: 'historyField.disorders',
+  setGenes: 'historyField.candidateGenes',
+  setHPO: 'historyField.phenotypes',
+  setHPOAbsent: 'historyField.absentPhenotypes',
+  setAgeInput: 'historyField.age',
+  setBirthDate: 'historyField.dateOfBirth',
+  setDeathDate: 'historyField.dateOfDeath',
+  setLifeStatus: 'historyField.lifeStatus',
+  setGestationAge: 'historyField.gestationAge',
+  setChildlessStatus: 'historyField.heredityOptions',
+  setAdopted: 'historyField.adoption',
+  setMonozygotic: 'historyField.monozygoticTwin',
+  setLostContact: 'historyField.contactWithProband',
+  setProband: 'historyField.proband',
+  makePlaceholder: 'historyField.placeholder',
+  setComments: 'historyField.comments',
+  setConsanguinity: 'historyField.consanguinity',
+  setBrokenStatus: 'historyField.separation',
+  setNumPersons: 'historyField.groupSize',
+  setDobApprox: 'historyField.approximateDateOfBirth',
+  setGeneticTests: 'historyField.geneticTestResults',
+  setAncestry: 'historyField.ancestry',
+  setAshkenazi: 'historyField.ashkenaziAncestry',
+  setAgeAtDeath: 'historyField.ageAtDeath',
+  setDisorderDetails: 'historyField.diagnosisDetails',
+  setSexAtBirth: 'historyField.sexAssignedAtBirth',
+  setArtRole: 'historyField.assistedReproduction',
+  setHistoryUnknown: 'historyField.familyHistoryAvailability',
+  setChildlessReason: 'historyField.reasonForNoChildren',
+  setRelationDegree: 'historyField.degreeOfRelationship',
+  setCollapsed: 'historyField.hiddenBranch',
+  setConsultand: 'historyField.consultand',
+  setZygosityUnknown: 'historyField.twinZygosity'
 };
 
 // Values that would leak free text into a short summary are not shown (only the field name is)
@@ -130,12 +97,9 @@ var ModificationHistory = Class.create({
   // -------------------------------------------------------------------------------------------
   // Descriptions
 
-  _lang: function() {
-    return getLanguage() === 'pt-BR' ? 'pt' : 'en';
-  },
-
+  // Substitute once after translation so names and previous descriptions stay literal.
   _t: function(key, vars) {
-    var text = TEMPLATES[this._lang()][key] || key;
+    var text = ui('historyEvent.' + key);
     vars = vars || {};
     return text.replace(/\{(\w)\}/g, function(m, k) { return vars.hasOwnProperty(k) ? vars[k] : ''; });
   },
@@ -169,10 +133,11 @@ var ModificationHistory = Class.create({
       if (!value.length) return t('cleared');
       return value.map(function(v) {
         if (v && typeof v === 'object') return v.name || v.gene || v.id || '';
-        return setter === 'setAncestry' ? translateChoice(String(v), ANCESTRY_OPTIONS) : String(v);
+        return setter === 'setAncestry' ? ancestryLabel(String(v)) : String(v);
       }).filter(Boolean).join(', ');
     }
     if (typeof value === 'object') return '';
+    if (setter === 'setLifeStatus') return lifeStatusLabel(String(value));
     var s = String(value);
     if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
       var d = new Date(s);
@@ -190,9 +155,8 @@ var ModificationHistory = Class.create({
       case 'pedigree:node:remove':
         return this._t('remove', { p: p });
       case 'pedigree:node:setproperty':
-        var langIdx = this._lang() === 'pt' ? 1 : 0;
         var parts = Object.keys(memo.properties || {}).map(function(fn) {
-          var field = FIELDS[fn] ? FIELDS[fn][langIdx] : fn.replace(/^set/, '');
+          var field = Object.prototype.hasOwnProperty.call(FIELDS, fn) ? ui(FIELDS[fn]) : fn.replace(/^set/, '');
           var text = _this._t('set', { f: field, p: p });
           var value = HIDE_VALUE[fn] ? '' : _this._formatValue(memo.properties[fn], fn);
           return value ? text + ': ' + value : text;
@@ -310,13 +274,13 @@ var ModificationHistory = Class.create({
     if (this.dialog) {
       this.hide();
     }
-    var content = new Element('div', { 'class': 'history-dialog-content' });
+    var content = new Element('div', { 'class': 'history-dialog-content', 'data-no-translate': '1' });
     content.insert(new Element('p', { 'class': 'history-intro' }).update(
-      translate('Timeline of changes made in this session. Restore any earlier version still available; restoring is also recorded.')));
+      ui('history.intro')));
 
     var authorRow = new Element('label', { 'class': 'history-author' });
-    authorRow.insert(new Element('span').update(translate('Your name or initials (recorded with each change)')));
-    var authorInput = new Element('input', { 'type': 'text', 'class': 'history-author-input', 'maxlength': 40, 'value': this._author, 'placeholder': translate('e.g. FP') });
+    authorRow.insert(new Element('span').update(ui('history.author')));
+    var authorInput = new Element('input', { 'type': 'text', 'class': 'history-author-input', 'maxlength': 40, 'value': this._author, 'placeholder': ui('history.example') });
     authorInput.observe('change', function() { _this.setAuthor(authorInput.value); });
     authorInput.observe('blur', function() { _this.setAuthor(authorInput.value); });
     authorRow.insert(authorInput);
@@ -327,9 +291,9 @@ var ModificationHistory = Class.create({
     this._renderList();
 
     var buttons = new Element('div', { 'class': 'history-buttons' });
-    var exportBtn = new Element('input', { 'type': 'button', 'class': 'button secondary', 'value': translate('Export log (CSV)') });
+    var exportBtn = new Element('input', { 'type': 'button', 'class': 'button secondary', 'value': ui('history.export') });
     exportBtn.observe('click', function() { _this.exportCSV(); });
-    var closeBtn = new Element('input', { 'type': 'button', 'class': 'button history-close-btn', 'value': translate('Close') });
+    var closeBtn = new Element('input', { 'type': 'button', 'class': 'button history-close-btn', 'value': ui('common.close') });
     closeBtn.observe('click', function() { _this.hide(); });
     buttons.insert(new Element('span', { 'class': 'buttonwrapper' }).insert(exportBtn));
     buttons.insert(new Element('span', { 'class': 'buttonwrapper' }).insert(closeBtn));
@@ -339,7 +303,7 @@ var ModificationHistory = Class.create({
       close: { method: function() { _this.hide(); }, keys: ['Esc'] }
     }, {
       extraClassName: 'history-modal-box',
-      title: translate('Modification history'),
+      title: ui('shortcut.history'),
       displayCloseButton: true,
       removeOnClose: true
     });
@@ -372,7 +336,7 @@ var ModificationHistory = Class.create({
     var currentState = states[stack.getCurrentIndex()];
 
     if (!this._entries.length) {
-      this._list.insert(new Element('li', { 'class': 'history-empty' }).update(translate('No changes yet.')));
+      this._list.insert(new Element('li', { 'class': 'history-empty' }).update(ui('history.empty')));
       return;
     }
 
@@ -391,12 +355,12 @@ var ModificationHistory = Class.create({
         var idx = states.indexOf(entry.state);
         if (entry.state && entry.state === currentState) {
           li.addClassName('is-current');
-          li.insert(new Element('span', { 'class': 'history-badge' }).update(translate('Current')));
+          li.insert(new Element('span', { 'class': 'history-badge' }).update(ui('history.current')));
         } else if (idx >= 0) {
           if (idx > stack.getCurrentIndex()) {
             li.addClassName('is-undone');
           }
-          var btn = new Element('button', { 'type': 'button', 'class': 'history-restore' }).update(translate('Restore'));
+          var btn = new Element('button', { 'type': 'button', 'class': 'history-restore' }).update(ui('draft.restore'));
           btn.observe('click', function() {
             if (_this.restore(entry)) {
               _this._renderList();
@@ -414,9 +378,9 @@ var ModificationHistory = Class.create({
       v = (v === undefined || v === null) ? '' : String(v);
       return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
     };
-    var lines = [[translate('Date'), translate('Time'), translate('Author'), translate('Action'), translate('Change')].map(cell).join(',')];
+    var lines = [[ui('pdf.date'), ui('history.time'), ui('pdf.author'), ui('history.action'), ui('history.change')].map(cell).join(',')];
     this._entries.forEach(function(e) {
-      lines.push([e.time.toLocaleDateString(), e.time.toLocaleTimeString(), e.author || '', translate(e.kind), e.text].map(cell).join(','));
+      lines.push([e.time.toLocaleDateString(), e.time.toLocaleTimeString(), e.author || '', actionLabel(e.kind), e.text].map(cell).join(','));
     });
     var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     var fileName = 'pedigree-history.csv';
