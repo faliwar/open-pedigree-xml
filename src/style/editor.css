@@ -1412,6 +1412,9 @@ body,
 
   .msdialog-box .buttons.import-block-bottom input.button#copy_button,
   .xdialog-box .buttons.import-block-bottom input.button#copy_button {
+    white-space: normal !important;
+    height: auto !important;
+    line-height: 1.25 !important;
     background: #f1f5f9 !important;
     color: #1e293b !important;
     border: 1px solid #cbd5e1 !important;
@@ -2147,6 +2150,42 @@ a.ontology-term-link:any-link:focus-visible {
 .import-config-label {
   float: left;
   margin: 0 1em 0 2.5em;
+}
+
+.export-file-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.export-file-field label {
+  font-weight: 600;
+}
+
+.export-file-field input[type="text"] {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  color: #1e293b;
+  font: inherit;
+}
+
+.export-file-field input[type="text"]:focus {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+#export-extension {
+  color: #475569;
+}
+
+@media (max-width: 480px) {
+  .export-file-field label { width: 100%; }
+  .export-file-field input[type="text"] { font-size: 16px; }
 }
 
 .export-config-header {

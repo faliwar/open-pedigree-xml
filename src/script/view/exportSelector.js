@@ -1,7 +1,9 @@
 import PedigreeExport from 'pedigree/model/export';
 import { exportAsCanRisk, checkCanRiskReadiness } from 'pedigree/model/canRiskExport';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { translate } from 'pedigree/i18n';
+import { t as ui, translate } from 'pedigree/i18n';
+import { todayISO } from 'pedigree/model/pedigreeInfo';
+import { exportBaseName, exportExtensions } from 'pedigree/model/exportFileName';
 
 /**
  * Helper to save a text string as a file download.
@@ -218,6 +220,16 @@ var ExportSelector = Class.create({
     dataSection3.insert(promptConfig).insert(configListElementPED).insert(configListElementPrivacy).insert(configListElementCanRisk).insert(configListElementSVG).insert(configListElementPDF);
     mainDiv.insert(dataSection3);
 
+    var fileField = new Element('div', { 'class': 'export-file-field', 'data-no-translate': '1' });
+    fileField.insert(new Element('label', { 'for': 'export-file-name' }).update(ui('common.fileName')));
+    this.fileInput = new Element('input', {
+      type: 'text', id: 'export-file-name', autocomplete: 'off', spellcheck: 'false',
+      'aria-describedby': 'export-extension', enterkeyhint: 'done'
+    });
+    fileField.insert(this.fileInput);
+    fileField.insert(new Element('span', { id: 'export-extension', 'aria-live': 'polite' }));
+    mainDiv.insert(fileField);
+
     var buttons = new Element('div', { 'class': 'buttons import-block-bottom' });
     buttons.insert(new Element('input', { type: 'button', name: 'export', 'value': 'Export', 'class': 'button', 'id': 'export_button' }).wrap('span', { 'class': 'buttonwrapper' }));
     buttons.insert(new Element('input', { type: 'button', name: 'copy', 'value': 'Copy to clipboard', 'class': 'button', 'id': 'copy_button' }).wrap('span', { 'class': 'buttonwrapper' }));
@@ -241,6 +253,12 @@ var ExportSelector = Class.create({
       }
       _this._onExportStarted(false);
     };
+    this.fileInput.observe('keydown', function (event) {
+      if (event.key === 'Enter' && !event.isComposing) onExport(event);
+    });
+    this.fileInput.observe('change', function () {
+      this.value = exportBaseName(this.value);
+    });
     exportButton.observe('click', onExport);
     exportButton.observe('touchend', onExport);
 
@@ -264,6 +282,7 @@ var ExportSelector = Class.create({
   disableEnableOptions: function () {
     var exportType = $$('input:checked[type=radio][name="export-type"]')[0].value;
 
+    $('export-extension').textContent = exportExtensions[exportType];
     var pedOptionsTable = $('pedOptions');
     var privacyOptionsTable = $('privacyOptions');
     var pdfOptionsTable = $('pdfOptions');
@@ -299,23 +318,15 @@ var ExportSelector = Class.create({
     }
   },
 
-  /**
-     * Loads the template once it has been selected
-     *
-     * @param event
-     * @param pictureBox
-     * @private
-     */
   _onExportStarted: function (isCopy) {
-    this.hide();
-
     var exportType = $$('input:checked[type=radio][name="export-type"]')[0].value;
+    var fileName = isCopy ? null :
+      (exportBaseName(this.fileInput.value) || this.fileInput.placeholder) + exportExtensions[exportType];
+    this.hide();
 
     if (exportType == 'ped') {
       var idGenerationSetting = $$('input:checked[type=radio][name="ped-options"]')[0].value;
       var exportString = PedigreeExport.exportAsPED(editor.getGraph().DG, idGenerationSetting);
-      var fileName = 'open-pedigree.ped';
-      var mimeType = 'text/plain';
       if (isCopy) {
         navigator.clipboard.writeText(exportString);
       } else {
@@ -326,8 +337,6 @@ var ExportSelector = Class.create({
       if (exportType == 'GA4GH') {
         try {
           var exportString = PedigreeExport.exportAsGA4GH(editor.getGraph().DG, privacySetting);
-          var fileName = 'open-pedigree-GA4GH-fhir.json';
-          var mimeType = 'application/fhir+json';
           if (isCopy) {
             navigator.clipboard.writeText(exportString);
           } else {
@@ -350,7 +359,7 @@ var ExportSelector = Class.create({
         if (isCopy) {
           navigator.clipboard.writeText(result.text);
         } else {
-          downloadTextFile(result.text, 'canrisk-pedigree.txt');
+          downloadTextFile(result.text, fileName);
         }
         if (result.warnings.length) {
           window.alert(translate('CanRisk file created with the following notes:') + '\n\n• ' +
@@ -358,7 +367,6 @@ var ExportSelector = Class.create({
         }
       } else if (exportType == 'invitae') {
         var exportString = PedigreeExport.exportAsInvitae(editor.getGraph().DG, privacySetting);
-        var fileName = 'open-pedigree-invitae.xml';
         if (isCopy) {
           navigator.clipboard.writeText(exportString);
         } else {
@@ -372,8 +380,6 @@ var ExportSelector = Class.create({
           legendPos: $$('select[name="svg-legend-pos"]')[0].value,
           blackAndWhite: $$('input[type=checkbox][name="svg-black-white"]')[0].checked
         });
-        var fileName = 'open-pedigree.svg';
-        var mimeType = 'image/svg+xml';
         if (isCopy) {
           navigator.clipboard.writeText(exportString);
         } else {
@@ -387,7 +393,7 @@ var ExportSelector = Class.create({
           legendPos: $$('select[name="svg-legend-pos"]')[0].value,
           blackAndWhite: $$('input[type=checkbox][name="svg-black-white"]')[0].checked
         };
-        ExportSelector.exportPNG(privacySetting, pngOptions, isCopy);
+        ExportSelector.exportPNG(privacySetting, pngOptions, isCopy, fileName);
       } else if (exportType == 'pdf') {
         var pageSize = $$('select[name="pdf-page-size"]')[0].value;
         var layout = $$('select[name="pdf-page-orientation"]')[0].value;
@@ -398,7 +404,7 @@ var ExportSelector = Class.create({
         var blackAndWhite = $$('input[type=checkbox][name="pdf-black-white"]')[0].checked;
         var symLegendEl = $$('input[type=checkbox][name="pdf-symbol-legend"]')[0];
         var includeSymbolLegend = !!(symLegendEl && symLegendEl.checked);
-        let pdf = PedigreeExport.exportAsPDF(editor.getGraph().DG, privacySetting, pageSize, layout, legendPos, embedXML, showNumbers, includeHeader, blackAndWhite, includeSymbolLegend);
+        PedigreeExport.exportAsPDF(editor.getGraph().DG, privacySetting, pageSize, layout, legendPos, embedXML, showNumbers, includeHeader, blackAndWhite, includeSymbolLegend, fileName);
         if (embedXML) {
           document.fire('pedigree:exported');
         }
@@ -412,13 +418,15 @@ var ExportSelector = Class.create({
      * @method show
      */
   show: function () {
-    ExportSelector.fillCanRiskTargets();
+    // Do not carry a family identifier from an earlier export into the next one.
+    this.fileInput.value = this.fileInput.placeholder = 'OPX-' + todayISO();
     if (this.dialog) {
       if (this.dialog.dialog) {
         this.dialog.dialog.removeClassName('hidden');
         this.dialog.dialog.setStyle({ display: '' });
       }
       this.dialog.show();
+      this.disableEnableOptions();
     }
   },
 
@@ -533,7 +541,7 @@ ExportSelector.notify = function(message) {
  * Downloads the pedigree as PNG, or copies it to the clipboard as an image.
  * @param {Object} options { dpi, transparent, includeLegend, legendPos, blackAndWhite }
  */
-ExportSelector.exportPNG = function(privacySetting, options, isCopy) {
+ExportSelector.exportPNG = function(privacySetting, options, isCopy, fileName) {
   var pedigree = editor.getGraph().DG;
   var sizeNote = function(r) {
     return r.width + ' × ' + r.height + ' px, ' + r.dpi + ' DPI' + (r.reduced ? ' — ' + translate('reduced to fit the browser limit') : '');
@@ -550,12 +558,12 @@ ExportSelector.exportPNG = function(privacySetting, options, isCopy) {
   }
   PedigreeExport.exportAsPNG(pedigree, privacySetting, options).then(function(r) {
     if (typeof window.saveAs === 'function') {
-      window.saveAs(r.blob, 'open-pedigree.png');
+      window.saveAs(r.blob, fileName);
     } else {
       var url = URL.createObjectURL(r.blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download = 'open-pedigree.png';
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

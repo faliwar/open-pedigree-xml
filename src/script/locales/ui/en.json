@@ -59,7 +59,6 @@
     "continue": "Continue with Google Drive",
     "loadingFile": "Loading file from Google Drive…",
     "openFile": "Open file from Google Drive",
-    "fileName": "File name:",
     "destination": "Destination folder:",
     "root": "My Drive (root)",
     "chooseFolder": "Choose folder in Drive…",
@@ -159,6 +158,7 @@
     "exportsDescription": "FHIR preserves the transcript and test method. CanRisk flags missing information on Ashkenazi Jewish ancestry."
   },
   "common": {
+    "fileName": "File name:",
     "close": "Close",
     "none": "None",
     "yes": "Yes",

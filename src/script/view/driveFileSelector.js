@@ -606,7 +606,7 @@ var DriveFileSelector = Class.create({
 
     // File name input
     var nameField = new Element('div', { 'class': 'drive-config-field' });
-    nameField.insert(new Element('label', { 'for': 'drive-save-as-name' }).update(ui('drive.fileName')));
+    nameField.insert(new Element('label', { 'for': 'drive-save-as-name' }).update(ui('common.fileName')));
     var nameInput = new Element('input', {
       id: 'drive-save-as-name',
       type: 'text',

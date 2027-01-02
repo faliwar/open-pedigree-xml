@@ -59,7 +59,6 @@
     "continue": "Continuar com Google Drive",
     "loadingFile": "Carregando arquivo do Google Drive…",
     "openFile": "Abrir arquivo do Google Drive",
-    "fileName": "Nome do arquivo:",
     "destination": "Pasta de destino:",
     "root": "Meu Drive (raiz)",
     "chooseFolder": "Escolher pasta no Drive…",
@@ -159,6 +158,7 @@
     "exportsDescription": "O FHIR preserva o transcrito e o método do teste. O CanRisk avisa quando faltam dados sobre ancestralidade judaica asquenaze."
   },
   "common": {
+    "fileName": "Nome do arquivo:",
     "close": "Fechar",
     "none": "Nenhum",
     "yes": "Sim",

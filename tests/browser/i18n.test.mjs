@@ -387,3 +387,46 @@ test('Drive dialogs translate their labels and leave file names intact', async t
     await page.close();
   }
 });
+
+test('the export dialog keeps the chosen name and downloads each format with its own extension', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openTrio(browser, 'pt-BR');
+  const input = page.getByLabel('Nome do arquivo:', { exact: true });
+  const name = 'Família 1.2 - Positive test';
+  for (const [type, extension] of [
+    ['invitae', '.xml'], ['ped', '.ped'], ['GA4GH', '.json'], ['canrisk', '.txt'],
+    ['svg', '.svg'], ['png', '.png'], ['pdf', '.pdf']
+  ]) {
+    await page.evaluate(() => editor.getExportSelector().show());
+    assert.match(await input.inputValue(), /^OPX-\d{4}-\d{2}-\d{2}$/);
+    await input.fill(name + '.XML');
+    await page.locator('input[name="export-type"][value="' + type + '"]').click();
+    assert.equal(await input.inputValue(), name);
+    assert.equal(await page.locator('#export-extension').textContent(), extension);
+    if (type === 'canrisk') await page.locator('#canrisk-target').selectOption({ index: 0 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      type === 'invitae' ? input.press('Enter') : page.locator('#export_button').click()
+    ]);
+    assert.equal(download.suggestedFilename(), name + extension);
+    assert.equal(await download.failure(), null);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test('mobile export starts fresh after cancellation and uses the suggested name when blank', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openTrio(browser, 'en');
+  await page.setViewportSize({ width: 375, height: 740 });
+  const input = page.getByLabel('File name:', { exact: true });
+  await page.evaluate(() => editor.getExportSelector().show());
+  const suggested = await input.inputValue();
+  await input.fill('Previous family');
+  await page.locator('.import-selector:visible input[name="cancel"]').click();
+  await page.evaluate(() => editor.getExportSelector().show());
+  assert.equal(await input.inputValue(), suggested);
+  await input.fill('  ');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#export_button').click()]);
+  assert.equal(download.suggestedFilename(), suggested + '.xml');
+  assert.deepEqual(errors, []);
+});

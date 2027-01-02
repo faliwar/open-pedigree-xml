@@ -1144,7 +1144,7 @@ PedigreeExport.copyAsPNG = function (pedigree, privacySetting = 'all', options =
 
 registerPdfStandardFonts(registerStdFonts);
 
-PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSize = 'A4', layout = 'landscape', legendPos = 'TopRight', embedXML = false, showNumbers = false, includeHeader = true, blackAndWhite = false, includeSymbolLegend = false) {
+PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSize = 'A4', layout = 'landscape', legendPos = 'TopRight', embedXML = false, showNumbers = false, includeHeader = true, blackAndWhite = false, includeSymbolLegend = false, fileName = 'OPX.pdf') {
   var pedigreeImage = PedigreeExport.exportAsSVG(pedigree, privacySetting);
   pedigreeImage = PedigreeExport._processPdfSvg(pedigreeImage, showNumbers);
 
@@ -1171,9 +1171,9 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
     if (embeddedXml !== null) {
       // legacy copy as a trailing comment, read by earlier versions of the editor
       let finalBlob = new Blob([blob, '\n% PedigreeXML: ', toBase64Utf8(embeddedXml)], { type: 'application/pdf' });
-      saveAs(finalBlob, 'open-pedigree.pdf');
+      saveAs(finalBlob, fileName);
     } else {
-      saveAs(blob, 'open-pedigree.pdf');
+      saveAs(blob, fileName);
     }
   }).catch(function (err) {
     console.error('Could not create the PDF:', err);
