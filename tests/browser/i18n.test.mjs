@@ -351,3 +351,39 @@ test('dynamic clinical fields, ISCN cards and diagnosis details preserve the ori
   }
   assert.deepEqual(records[0], records[1]);
 });
+
+test('Drive dialogs translate their labels and leave file names intact', async t => {
+  const browser = await launch(t);
+  const name = 'Positive test & <Consultand> $&.xml';
+  for (const lang of ['en', 'pt-BR']) {
+    const { page, errors } = await openTrio(browser, lang);
+    const pt = lang === 'pt-BR';
+    const form = page.locator('.drive-file-selector');
+    await page.evaluate(() => editor.getDriveFileSelector()._showDriveStateOpenDialog('test-id', ''));
+    assert.equal(await form.locator('[name="continue-drive"]').inputValue(),
+      pt ? 'Continuar com Google Drive' : 'Continue with Google Drive');
+    assert.equal(await form.locator('[name="cancel"]').inputValue(), pt ? 'Cancelar' : 'Cancel');
+    await form.locator('[name="cancel"]').click();
+    assert.equal(page.url(), origin + '/?lang=' + lang);
+
+    await page.evaluate(name => {
+      const drive = editor.getDriveFileSelector();
+      drive.setCurrentFile('test-id', name);
+      drive.showConfigDialog();
+    }, name);
+    const status = await form.locator('.drive-config-status').textContent();
+    assert.ok(status.includes((pt ? 'Arquivo aberto: ' : 'Active file: ') + name), status);
+    await form.locator('[name="close"]').click();
+
+    const dialog = page.waitForEvent('dialog');
+    const save = page.evaluate(() => editor.getDriveFileSelector().saveCurrentPedigree());
+    const confirmation = await dialog;
+    await confirmation.dismiss();
+    await save;
+    assert.equal(confirmation.message(), pt
+      ? 'Substituir o arquivo "' + name + '" no Google Drive?'
+      : 'Overwrite file "' + name + '" on Google Drive?');
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});

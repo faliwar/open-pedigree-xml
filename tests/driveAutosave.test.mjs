@@ -314,3 +314,19 @@ test('failed Drive JSON imports never report success or overwrite the current gr
   assert.equal(f.drive._suggestedSaveName, 'good.xml');
   assert.equal(f.drive.getCurrentFileId(), null);
 });
+
+test('Portuguese Drive save and rename notices preserve literal file names', t => {
+  const f = fixture(t);
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  t.mock.method(Drive, 'isAppScriptEnvironment', () => true);
+  t.mock.method(Drive, 'renameFile', (id, name, ok) => ok());
+  const name = 'Positive test $&.xml';
+  f.drive.setCurrentFile('id', name);
+  f.drive.saveCurrentPedigree();
+  f.writes[0].ok();
+  assert.equal(f.alerts.at(-1), 'Arquivo "' + name + '" salvo com sucesso!');
+  globalThis.prompt = () => 'Consultand.xml';
+  f.drive.renameCurrentPedigree();
+  assert.equal(f.alerts.at(-1), 'Arquivo renomeado com sucesso para "Consultand.xml"!');
+  assert.equal(f.drive.getCurrentFileName(), 'Consultand.xml');
+});

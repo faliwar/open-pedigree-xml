@@ -102,10 +102,22 @@ export function observeTranslations(root) {
   observer.observe(root, { childList: true, characterData: true, attributes: true, subtree: true, attributeFilter: ['title', 'aria-label', 'placeholder', 'value'] });
 }
 
+// Already-localized dialogs may contain literal file names. Skip the legacy
+// fragment matcher so that those names are displayed exactly as supplied.
+let originalAlert, originalConfirm;
+
+export function alertLocalized(message) {
+  return (originalAlert || window.alert).call(window, message);
+}
+
+export function confirmLocalized(message) {
+  return (originalConfirm || window.confirm).call(window, message);
+}
+
 export function installNativeDialogTranslations() {
-  if (getLanguage() !== 'pt-BR') return;
-  var originalAlert = window.alert;
-  var originalConfirm = window.confirm;
+  if (getLanguage() !== 'pt-BR' || originalAlert) return;
+  originalAlert = window.alert;
+  originalConfirm = window.confirm;
   var originalPrompt = window.prompt;
   window.alert = function (message) { return originalAlert.call(window, translate(String(message))); };
   window.confirm = function (message) { return originalConfirm.call(window, translate(String(message))); };

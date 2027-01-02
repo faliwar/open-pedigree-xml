@@ -1,7 +1,7 @@
 import DriveBackend from 'pedigree/DriveBackend';
 import PedigreeExport from 'pedigree/model/export';
 import { extractPedigreeXmlFromPdf } from 'pedigree/model/pdfEmbed';
-import { translate } from 'pedigree/i18n';
+import { t as ui, alertLocalized, confirmLocalized } from 'pedigree/i18n';
 
 /**
  * DriveFileSelector manages Google Drive file selection, loading, saving,
@@ -24,6 +24,11 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+// Insert file names literally after translation, including any '$' replacement patterns.
+function fileMessage(key, name) {
+  return ui(key).replace('{file}', () => name);
 }
 
 function toXmlFileName(name) {
@@ -68,7 +73,7 @@ var DriveFileSelector = Class.create({
           var stack = editor.getActionStack();
           if (stack.getStates().indexOf(file.start) > stack.getCurrentIndex()) {
             _this.clearCurrentFile();
-            alert('You returned to a different pedigree. Drive autosave has been disconnected.');
+            alert(ui('drive.autosaveDisconnected'));
             return;
           }
         }
@@ -97,16 +102,17 @@ var DriveFileSelector = Class.create({
       if (hasFile) btn.classList.add('drive-connected');
       else btn.classList.remove('drive-connected');
     }
+    btn.setAttribute('data-no-translate', '1');
     btn.setAttribute('title', hasFile ? ('Google Drive: ' + this._file.name) : 'Google Drive');
   },
 
   _canLeaveCurrentFile: function () {
     if (this._file && (this._file.scheduled || this._file.saving)) {
-      alert('Wait for Drive to finish saving before opening another file.');
+      alert(ui('drive.waitForSave'));
       return false;
     }
     if (this._file && this._file.failed &&
-        !confirm('Drive could not confirm the last save. Open another file and risk losing changes?')) {
+        !confirm(ui('drive.leaveUnsaved'))) {
       return false;
     }
     return true;
@@ -151,7 +157,7 @@ var DriveFileSelector = Class.create({
     if (DriveBackend.shouldShowConfigUi()) {
       this.showConfigDialog();
     } else {
-      alert(translate('Google Drive integration is not enabled on this host.'));
+      alert(ui('drive.disabled'));
     }
   },
 
@@ -195,11 +201,11 @@ var DriveFileSelector = Class.create({
       return;
     }
     DriveBackend.pickXmlFile({
-      title: translate('Select a pedigree file from Google Drive'),
+      title: ui('drive.pickFile'),
       labels: {
-        myDrive: translate('My Drive'),
-        sharedWithMe: translate('Shared with me'),
-        sharedDrives: translate('Shared drives')
+        myDrive: ui('drive.myDrive'),
+        sharedWithMe: ui('drive.sharedWithMe'),
+        sharedDrives: ui('drive.sharedDrives')
       }
     }).then(function (picked) {
       if (!picked || !picked.id) return;
@@ -217,7 +223,7 @@ var DriveFileSelector = Class.create({
       }
     }).catch(function (err) {
       if (err && err.code === 'AUTH_CANCELLED') return;
-      alert(translate('Error opening Google Picker: ') + ((err && err.message) || String(err)));
+      alert(ui('drive.pickerError') + ((err && err.message) || String(err)));
     });
   },
 
@@ -230,7 +236,7 @@ var DriveFileSelector = Class.create({
       extractPedigreeXmlFromPdf(buffer).then(function (xml) {
         if (_this._fileRequest !== request) return;
         if (!xml || !xml.trim()) {
-          alert(translate('This PDF does not contain embedded Pedigree data.'));
+          alert(ui('drive.pdfNoData'));
           return;
         }
         _this.clearCurrentFile();
@@ -241,17 +247,17 @@ var DriveFileSelector = Class.create({
           );
           if (imported) {
             _this._suggestedSaveName = baseNameAsXml(fileName);
-            alert(translate('PDF imported from Drive. Use "Save as new in Drive" to save changes as XML.'));
+            alert(ui('drive.pdfImported'));
           }
         } catch (err) {
-          alert('Error importing XML file: ' + err);
+          alert(ui('drive.importError') + err);
         }
       }).catch(function (err) {
-        alert('Error importing XML file: ' + err);
+        alert(ui('drive.importError') + err);
       });
     }, function (errMsg) {
       if (_this._fileRequest !== request) return;
-      alert('Error loading file from Drive: ' + errMsg);
+      alert(ui('drive.loadError') + errMsg);
     }, { asArrayBuffer: true, interactive: true });
   },
 
@@ -265,7 +271,7 @@ var DriveFileSelector = Class.create({
       try {
         var parsed = JSON.parse(content);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          alert(translate('Invalid pedigree JSON file.'));
+          alert(ui('drive.invalidJson'));
           return;
         }
         var engine = editor.getSaveLoadEngine();
@@ -288,14 +294,14 @@ var DriveFileSelector = Class.create({
         }
         if (imported) {
           _this._suggestedSaveName = baseNameAsXml(fileName);
-          alert(translate('JSON imported from Drive. Use "Save as new in Drive" to save changes as XML.'));
+          alert(ui('drive.jsonImported'));
         }
       } catch (err) {
-        alert(translate('Invalid pedigree JSON file.'));
+        alert(ui('drive.invalidJson'));
       }
     }, function (errMsg) {
       if (_this._fileRequest !== request) return;
-      alert('Error loading file from Drive: ' + errMsg);
+      alert(ui('drive.loadError') + errMsg);
     }, { interactive: true });
   },
 
@@ -308,16 +314,16 @@ var DriveFileSelector = Class.create({
     var _this = this;
 
     // Build the modal content
-    var mainDiv = new Element('div', { 'class': 'drive-file-selector' });
+    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector' });
 
     // Header / description
     var header = new Element('div', { 'class': 'drive-selector-header' })
-      .update('Select an XML file from Google Drive:');
+      .update(ui('drive.selectXml'));
     mainDiv.insert(header);
 
     // Loading indicator
     var loadingDiv = new Element('div', { 'class': 'drive-selector-loading' })
-      .update('<span class="fa fa-spinner fa-spin"></span> Loading files...');
+      .update('<span class="fa fa-spinner fa-spin"></span> ' + escapeHtml(ui('drive.loadingFiles')));
     mainDiv.insert(loadingDiv);
 
     // File list container (initially hidden)
@@ -337,7 +343,7 @@ var DriveFileSelector = Class.create({
     // Buttons
     var buttons = new Element('div', { 'class': 'buttons import-block-bottom' });
     buttons.insert(new Element('input', {
-      type: 'button', name: 'cancel', value: 'Cancel', 'class': 'button secondary'
+      type: 'button', name: 'cancel', value: ui('common.cancel'), 'class': 'button secondary'
     }).wrap('span', { 'class': 'buttonwrapper' }));
     mainDiv.insert(buttons);
 
@@ -357,7 +363,7 @@ var DriveFileSelector = Class.create({
       close: { method: this.hide.bind(this), keys: closeShortcut }
     }, {
       extraClassName: 'pedigree-import-chooser pedigree-drive-chooser',
-      title: 'Open XML from Drive',
+      title: ui('drive.openXmlTitle'),
       displayCloseButton: true,
       removeOnClose: true
     });
@@ -426,7 +432,7 @@ var DriveFileSelector = Class.create({
       if (state.folderId) {
         this._defaultFolder = {
           id: state.folderId,
-          name: translate('Google Drive folder selected for saving')
+          name: ui('drive.launchFolder')
         };
       }
       this._stripDriveStateFromUrl();
@@ -460,9 +466,9 @@ var DriveFileSelector = Class.create({
   _showDriveStateOpenDialog: function (fileId, userId) {
     this.hide();
     var _this = this;
-    var mainDiv = new Element('div', { 'class': 'drive-file-selector drive-config-form' });
+    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector drive-config-form' });
     mainDiv.insert(new Element('div', { 'class': 'drive-config-privacy' }).update(
-      escapeHtml(translate('Google Drive requested to open a pedigree file in Open Pedigree X. Click below to sign in and load it directly in your browser.'))
+      escapeHtml(ui('drive.launchMessage'))
     ));
     var statusDiv = new Element('div', {
       'class': 'drive-config-status',
@@ -474,13 +480,13 @@ var DriveFileSelector = Class.create({
     var openBtn = new Element('input', {
       type: 'button',
       name: 'continue-drive',
-      value: translate('Continue with Google Drive'),
+      value: ui('drive.continue'),
       'class': 'button'
     });
     var cancelBtn = new Element('input', {
       type: 'button',
       name: 'cancel',
-      value: translate('Cancel'),
+      value: ui('common.cancel'),
       'class': 'button secondary'
     });
     buttons.insert(openBtn.wrap('span', { 'class': 'buttonwrapper' }));
@@ -490,7 +496,7 @@ var DriveFileSelector = Class.create({
     openBtn.observe('click', function (ev) {
       if (ev) { try { ev.stop(); } catch (e) {} }
       openBtn.disabled = true;
-      statusDiv.update('<span class="fa fa-spinner fa-spin"></span> ' + escapeHtml(translate('Loading file from Google Drive…')));
+      statusDiv.update('<span class="fa fa-spinner fa-spin"></span> ' + escapeHtml(ui('drive.loadingFile')));
       statusDiv.show();
       _this._openDriveFileById(fileId, function () {
         openBtn.disabled = false;
@@ -514,7 +520,7 @@ var DriveFileSelector = Class.create({
       }
     }, {
       extraClassName: 'pedigree-import-chooser pedigree-drive-chooser',
-      title: translate('Open file from Google Drive'),
+      title: ui('drive.openFile'),
       displayCloseButton: true,
       removeOnClose: true
     });
@@ -544,7 +550,7 @@ var DriveFileSelector = Class.create({
       if (_this._fileRequest !== request) return;
       _this._fileRequest = null;
       if (errCode !== 'AUTH_CANCELLED') {
-        alert('Error loading file from Drive: ' + (errMsg || 'Unknown error'));
+        alert(ui('drive.loadError') + (errMsg || ui('drive.unknownError')));
       }
       if (onError) onError(errMsg, errCode);
     }, { interactive: true, loginHint: userId });
@@ -562,7 +568,7 @@ var DriveFileSelector = Class.create({
   saveAsNewPedigree: function () {
     if (DriveBackend.isAppScriptEnvironment()) {
       var defaultName = this._suggestedSaveName || ('pedigree-' + new Date().toISOString().slice(0, 10) + '.xml');
-      var name = prompt('Enter a name for the new file:', defaultName);
+      var name = prompt(ui('drive.newFilePrompt'), defaultName);
       if (!name || !name.trim()) return;
       this._createNewAndAttach(toXmlFileName(name), '');
       return;
@@ -585,7 +591,7 @@ var DriveFileSelector = Class.create({
     }
 
     if (this._file && (this._file.scheduled || this._file.saving)) {
-      alert('Wait for Drive to finish saving before opening another file.');
+      alert(ui('drive.waitForSave'));
       return;
     }
 
@@ -596,11 +602,11 @@ var DriveFileSelector = Class.create({
     var suggested = this._suggestedSaveName ||
       (this._file && this._file.name ? baseNameAsXml(this._file.name) : ('pedigree-' + new Date().toISOString().slice(0, 10) + '.xml'));
 
-    var mainDiv = new Element('div', { 'class': 'drive-file-selector drive-save-as-form' });
+    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector drive-save-as-form' });
 
     // File name input
     var nameField = new Element('div', { 'class': 'drive-config-field' });
-    nameField.insert(new Element('label', { 'for': 'drive-save-as-name' }).update(translate('File name:')));
+    nameField.insert(new Element('label', { 'for': 'drive-save-as-name' }).update(ui('drive.fileName')));
     var nameInput = new Element('input', {
       id: 'drive-save-as-name',
       type: 'text',
@@ -613,30 +619,30 @@ var DriveFileSelector = Class.create({
 
     // Optional destination folder picker
     var folderField = new Element('div', { 'class': 'drive-config-field' });
-    folderField.insert(new Element('label').update(translate('Destination folder:')));
+    folderField.insert(new Element('label').update(ui('drive.destination')));
     var folderRow = new Element('div', { 'class': 'drive-folder-picker-row' });
     var folderLabel = new Element('span', {
       'class': 'drive-folder-label',
       'data-no-translate': 'true'
-    }).update(translate('My Drive (root)'));
+    }).update(ui('drive.root'));
 
     var chooseFolderBtn = new Element('button', {
       type: 'button',
       'class': 'button secondary drive-folder-btn'
-    }).update('<span class="fa fa-folder"></span> ' + escapeHtml(translate('Choose folder in Drive…')));
+    }).update('<span class="fa fa-folder"></span> ' + escapeHtml(ui('drive.chooseFolder')));
 
     var clearFolderBtn = new Element('button', {
       type: 'button',
       'class': 'button secondary drive-folder-clear-btn',
       style: 'display:none'
-    }).update(translate('Clear folder'));
+    }).update(ui('drive.clearFolder'));
 
     var syncFolderUi = function () {
       if (selectedFolder) {
         folderLabel.update('<span class="fa fa-folder"></span> ' + escapeHtml(selectedFolder.name));
         clearFolderBtn.show();
       } else {
-        folderLabel.update(translate('My Drive (root)'));
+        folderLabel.update(ui('drive.root'));
         clearFolderBtn.hide();
       }
     };
@@ -644,11 +650,11 @@ var DriveFileSelector = Class.create({
     chooseFolderBtn.observe('click', function (ev) {
       if (ev) { try { ev.stop(); } catch (e) {} }
       DriveBackend.pickFolder({
-        title: translate('Select a destination folder in Google Drive'),
+        title: ui('drive.pickFolder'),
         labels: {
-          myDrive: translate('My Drive'),
-          sharedWithMe: translate('Shared with me'),
-          sharedDrives: translate('Shared drives')
+          myDrive: ui('drive.myDrive'),
+          sharedWithMe: ui('drive.sharedWithMe'),
+          sharedDrives: ui('drive.sharedDrives')
         }
       }).then(function (folder) {
         if (!folder) return;
@@ -656,7 +662,7 @@ var DriveFileSelector = Class.create({
         syncFolderUi();
       }).catch(function (err) {
         if (err && err.code === 'AUTH_CANCELLED') return;
-        alert(translate('Error opening Google Picker: ') + ((err && err.message) || String(err)));
+        alert(ui('drive.pickerError') + ((err && err.message) || String(err)));
       });
     });
 
@@ -682,13 +688,13 @@ var DriveFileSelector = Class.create({
     var saveBtn = new Element('input', {
       type: 'button',
       name: 'save-new',
-      value: translate('Save to Drive'),
+      value: ui('drive.saveToDrive'),
       'class': 'button'
     });
     var cancelBtn = new Element('input', {
       type: 'button',
       name: 'cancel',
-      value: translate('Cancel'),
+      value: ui('common.cancel'),
       'class': 'button secondary'
     });
     buttons.insert(saveBtn.wrap('span', { 'class': 'buttonwrapper' }));
@@ -699,13 +705,13 @@ var DriveFileSelector = Class.create({
       if (ev) { try { ev.stop(); } catch (e) {} }
       var rawName = nameInput.value ? nameInput.value.trim() : '';
       if (!rawName) {
-        alert(translate('Please enter a file name.'));
+        alert(ui('drive.missingName'));
         return;
       }
       var finalName = toXmlFileName(rawName);
       var folderId = selectedFolder ? selectedFolder.id : '';
       saveBtn.disabled = true;
-      statusDiv.update('<span class="fa fa-spinner fa-spin"></span> ' + escapeHtml(translate('Saving to Drive…')));
+      statusDiv.update('<span class="fa fa-spinner fa-spin"></span> ' + escapeHtml(ui('drive.saving')));
       statusDiv.show();
       _this._createNewAndAttach(finalName, folderId, function () {
         _this.hide();
@@ -724,7 +730,7 @@ var DriveFileSelector = Class.create({
       close: { method: this.hide.bind(this), keys: ['Esc'] }
     }, {
       extraClassName: 'pedigree-import-chooser pedigree-drive-chooser',
-      title: translate('Save as new in Drive'),
+      title: ui('drive.saveAs'),
       displayCloseButton: true,
       removeOnClose: true
     });
@@ -738,7 +744,7 @@ var DriveFileSelector = Class.create({
     try {
       xml = this._exportValidatedXml();
     } catch (err) {
-      alert('Drive could not confirm the save. Keep this tab open, export a separate XML copy and retry saving.');
+      alert(ui('drive.saveUnconfirmed'));
       if (onError) onError(err);
       return;
     }
@@ -749,7 +755,7 @@ var DriveFileSelector = Class.create({
       if (_this._fileRequest !== request) return;
       _this._fileRequest = null;
       if (!info || !info.id) {
-        alert('Drive could not confirm the save. Keep this tab open, export a separate XML copy and retry saving.');
+        alert(ui('drive.saveUnconfirmed'));
         if (onError) onError();
         return;
       }
@@ -757,7 +763,7 @@ var DriveFileSelector = Class.create({
       var stack = editor.getActionStack();
       _this._file.start = stack.getStates()[stack.getCurrentIndex()];
       document.fire('pedigree:exported');
-      alert('File "' + _this._file.name + '" saved successfully!');
+      alertLocalized(fileMessage('drive.saved', _this._file.name));
       if (onDone) onDone(info);
     }, function (errMsg, errCode) {
       if (_this._fileRequest !== request) return;
@@ -767,9 +773,9 @@ var DriveFileSelector = Class.create({
         return;
       }
       if (errCode === 'AUTH_EXPIRED') {
-        alert(translate('Your Google Drive session has expired. Click Save to Google Drive to sign in again and save your changes.'));
+        alert(ui('drive.sessionExpired'));
       } else {
-        alert(translate('Error saving file to Drive: ') + (errMsg || 'Unknown error'));
+        alert(ui('drive.saveError') + (errMsg || ui('drive.unknownError')));
       }
       if (onError) onError();
     }, {
@@ -791,12 +797,12 @@ var DriveFileSelector = Class.create({
     var _this = this;
     var cfg = DriveBackend.getPickerConfig();
 
-    var mainDiv = new Element('div', { 'class': 'drive-file-selector drive-config-form' });
+    var mainDiv = new Element('div', { 'data-no-translate': '1', 'class': 'drive-file-selector drive-config-form' });
 
     // Privacy notice
     var privacyDiv = new Element('div', { 'class': 'drive-config-privacy' }).update(
       '<span class="fa fa-check-circle"></span> ' +
-      escapeHtml(translate('Settings stay in this browser. OPX requests drive.file for files you select or create and drive.install for the Open with menu. Your browser connects directly to Google without a client secret.'))
+      escapeHtml(ui('drive.settingsPrivacy'))
     );
     mainDiv.insert(privacyDiv);
 
@@ -806,7 +812,7 @@ var DriveFileSelector = Class.create({
 
     // Client ID
     var clientIdField = new Element('div', { 'class': 'drive-config-field' });
-    clientIdField.insert(new Element('label', { 'for': 'drive-config-client-id' }).update(translate('OAuth Client ID')));
+    clientIdField.insert(new Element('label', { 'for': 'drive-config-client-id' }).update(ui('drive.clientId')));
     var clientIdInput = new Element('input', {
       id: 'drive-config-client-id',
       type: 'text',
@@ -822,7 +828,7 @@ var DriveFileSelector = Class.create({
 
     // API Key
     var apiKeyField = new Element('div', { 'class': 'drive-config-field' });
-    apiKeyField.insert(new Element('label', { 'for': 'drive-config-api-key' }).update(translate('API Key')));
+    apiKeyField.insert(new Element('label', { 'for': 'drive-config-api-key' }).update(ui('drive.apiKey')));
     var apiKeyInput = new Element('input', {
       id: 'drive-config-api-key',
       type: 'text',
@@ -838,12 +844,12 @@ var DriveFileSelector = Class.create({
 
     // Optional App ID
     var appIdField = new Element('div', { 'class': 'drive-config-field' });
-    appIdField.insert(new Element('label', { 'for': 'drive-config-app-id' }).update(translate('App ID / Project Number (optional)')));
+    appIdField.insert(new Element('label', { 'for': 'drive-config-app-id' }).update(ui('drive.appId')));
     var appIdInput = new Element('input', {
       id: 'drive-config-app-id',
       type: 'text',
       value: cfg.appId,
-      placeholder: translate('Auto-detected from Client ID'),
+      placeholder: ui('drive.autoAppId'),
       'class': 'drive-config-input',
       autocomplete: 'off',
       spellcheck: 'false',
@@ -861,17 +867,17 @@ var DriveFileSelector = Class.create({
 
     // Quick actions row (visible when configured)
     var quickSection = new Element('div', { 'class': 'drive-config-quick-actions' });
-    quickSection.insert(new Element('div', { 'class': 'drive-config-quick-title' }).update(translate('Quick actions')));
+    quickSection.insert(new Element('div', { 'class': 'drive-config-quick-title' }).update(ui('drive.quickActions')));
     var quickRow = new Element('div', { 'class': 'drive-config-quick-buttons' });
 
     var openBtn = new Element('button', { type: 'button', 'class': 'button' })
-      .update('<span class="fa fa-folder-open"></span> ' + escapeHtml(translate('Open from Google Drive (Picker)')));
+      .update('<span class="fa fa-folder-open"></span> ' + escapeHtml(ui('drive.openPicker')));
     var saveCurrentBtn = new Element('button', { type: 'button', 'class': 'button secondary' })
-      .update('<span class="fa fa-save"></span> ' + escapeHtml(translate('Save current file')));
+      .update('<span class="fa fa-save"></span> ' + escapeHtml(ui('drive.saveCurrent')));
     var saveAsBtn = new Element('button', { type: 'button', 'class': 'button secondary' })
-      .update('<span class="fa fa-copy"></span> ' + escapeHtml(translate('Save as new in Drive')));
+      .update('<span class="fa fa-copy"></span> ' + escapeHtml(ui('drive.saveAs')));
     var signOutBtn = new Element('button', { type: 'button', 'class': 'button secondary' })
-      .update('<span class="fa fa-sign-out-alt"></span> ' + escapeHtml(translate('Sign out')));
+      .update('<span class="fa fa-sign-out-alt"></span> ' + escapeHtml(ui('drive.signOut')));
 
     quickRow.insert(openBtn).insert(saveCurrentBtn).insert(saveAsBtn).insert(signOutBtn);
     quickSection.insert(quickRow);
@@ -888,12 +894,12 @@ var DriveFileSelector = Class.create({
       var activeFile = _this._file && _this._file.id ? _this._file.name : '';
 
       var lines = [];
-      lines.push('<strong>' + escapeHtml(translate('Status:')) + '</strong> ' +
-        escapeHtml(translate(configured ? 'Configured' : 'Not configured')));
-      lines.push('<strong>' + escapeHtml(translate('Session:')) + '</strong> ' +
-        escapeHtml(translate(connected ? 'Signed in' : 'Not signed in')));
-      lines.push('<strong>' + escapeHtml(translate('Active file:')) + '</strong> ' +
-        escapeHtml(activeFile || translate('No Drive file open')));
+      lines.push('<strong>' + escapeHtml(ui('drive.status')) + '</strong> ' +
+        escapeHtml(configured ? ui('drive.configured') : ui('drive.notConfigured')));
+      lines.push('<strong>' + escapeHtml(ui('drive.session')) + '</strong> ' +
+        escapeHtml(connected ? ui('drive.signedIn') : ui('drive.notSignedIn')));
+      lines.push('<strong>' + escapeHtml(ui('drive.activeFile')) + '</strong> ' +
+        escapeHtml(activeFile || ui('drive.noActiveFile')));
       statusBanner.update(lines.join(' &nbsp;|&nbsp; '));
 
       if (configured) quickSection.show();
@@ -921,7 +927,7 @@ var DriveFileSelector = Class.create({
       if (ev) { try { ev.stop(); } catch (e) {} }
       DriveBackend.clearAccessToken(true);
       refreshStatus();
-      showFeedback(translate('Signed out from Google Drive.'));
+      showFeedback(ui('drive.signedOut'));
     });
 
     // Bottom buttons
@@ -929,19 +935,19 @@ var DriveFileSelector = Class.create({
     var saveSettingsBtn = new Element('input', {
       type: 'button',
       name: 'save-config',
-      value: translate('Save settings'),
+      value: ui('drive.saveSettings'),
       'class': 'button'
     });
     var clearBtn = new Element('input', {
       type: 'button',
       name: 'clear-config',
-      value: translate('Clear credentials'),
+      value: ui('drive.clearCredentials'),
       'class': 'button secondary'
     });
     var closeBtn = new Element('input', {
       type: 'button',
       name: 'close',
-      value: translate('Close'),
+      value: ui('common.close'),
       'class': 'button secondary'
     });
     buttons.insert(saveSettingsBtn.wrap('span', { 'class': 'buttonwrapper' }));
@@ -955,13 +961,13 @@ var DriveFileSelector = Class.create({
       var apiKey = apiKeyInput.value ? apiKeyInput.value.trim() : '';
       var appId = appIdInput.value ? appIdInput.value.trim() : '';
       if (!clientId || !apiKey) {
-        showFeedback(translate('Please enter both Client ID and API Key.'));
+        showFeedback(ui('drive.missingCredentials'));
         return;
       }
       DriveBackend.setPickerConfig({ clientId: clientId, apiKey: apiKey, appId: appId });
       document.fire('pedigree:drive:config');
       refreshStatus();
-      showFeedback(translate('Settings saved locally in this browser.'));
+      showFeedback(ui('drive.settingsSaved'));
     });
 
     clearBtn.observe('click', function (ev) {
@@ -972,7 +978,7 @@ var DriveFileSelector = Class.create({
       apiKeyInput.value = '';
       appIdInput.value = '';
       refreshStatus();
-      showFeedback(translate('Credentials cleared from this browser.'));
+      showFeedback(ui('drive.credentialsCleared'));
     });
 
     closeBtn.observe('click', function (ev) {
@@ -986,7 +992,7 @@ var DriveFileSelector = Class.create({
       close: { method: this.hide.bind(this), keys: ['Esc'] }
     }, {
       extraClassName: 'pedigree-import-chooser pedigree-drive-chooser',
-      title: translate('Google Drive configuration'),
+      title: ui('drive.settingsTitle'),
       displayCloseButton: true,
       removeOnClose: true
     });
@@ -1007,7 +1013,7 @@ var DriveFileSelector = Class.create({
     container.update(''); // clear
 
     if (!files || files.length === 0) {
-      errorDiv.update('<span class="fa fa-info-circle"></span> No XML files found in the configured folder.');
+      errorDiv.update('<span class="fa fa-info-circle"></span> ' + escapeHtml(ui('drive.emptyFolder')));
       errorDiv.show();
       return;
     }
@@ -1018,8 +1024,8 @@ var DriveFileSelector = Class.create({
     var table = new Element('table', { 'class': 'drive-file-table' });
     var thead = new Element('thead');
     var headerRow = new Element('tr');
-    headerRow.insert(new Element('th').update('File'));
-    headerRow.insert(new Element('th').update('Last modified'));
+    headerRow.insert(new Element('th').update(ui('drive.file')));
+    headerRow.insert(new Element('th').update(ui('drive.lastModified')));
     headerRow.insert(new Element('th').update(''));
     thead.insert(headerRow);
     table.insert(thead);
@@ -1064,7 +1070,7 @@ var DriveFileSelector = Class.create({
     var actionCell = new Element('td', { 'class': 'drive-file-action' });
     var openBtn = new Element('input', {
       type: 'button',
-      value: 'Open',
+      value: ui('drive.openButton'),
       'class': 'button drive-open-btn',
       'data-file-id': file.id,
       'data-file-name': file.name
@@ -1109,7 +1115,7 @@ var DriveFileSelector = Class.create({
     this._fileRequest = request;
     if (this._fileListContainer) {
       this._fileListContainer.update(
-        '<div class="drive-selector-loading"><span class="fa fa-spinner fa-spin"></span> Loading ' + escapeHtml(fileName) + '...</div>'
+        '<div class="drive-selector-loading"><span class="fa fa-spinner fa-spin"></span> ' + escapeHtml(ui('drive.loading')) + ' ' + escapeHtml(fileName) + '...</div>'
       );
     }
 
@@ -1117,7 +1123,7 @@ var DriveFileSelector = Class.create({
       if (_this._fileRequest !== request) return;
       _this.hide();
       if (typeof xmlContent !== 'string' || !xmlContent.trim()) {
-        alert('Drive returned no XML. Check the file version history in Google Drive. The file was not opened.');
+        alert(ui('drive.emptyXml'));
         return;
       }
       _this.clearCurrentFile();
@@ -1132,12 +1138,12 @@ var DriveFileSelector = Class.create({
         _this._file.start = stack.getStates()[stack.getCurrentIndex()];
       } catch (err) {
         _this.clearCurrentFile();
-        alert('Error importing XML file: ' + err);
+        alert(ui('drive.importError') + err);
       }
     }, function (errMsg) {
       if (_this._fileRequest !== request) return;
       _this.hide();
-      alert('Error loading file from Drive: ' + errMsg);
+      alert(ui('drive.loadError') + errMsg);
     }, { interactive: true });
   },
 
@@ -1162,10 +1168,10 @@ var DriveFileSelector = Class.create({
     }
     var file = this._file;
     if (!file || !file.id) {
-      alert('No file currently loaded from Drive to rename.');
+      alert(ui('drive.noFileToRename'));
       return;
     }
-    var newName = prompt('Enter new file name:', file.name);
+    var newName = prompt(ui('drive.renamePrompt'), file.name);
     if (!newName || newName.trim() === '' || newName.trim() === file.name) {
       return;
     }
@@ -1177,11 +1183,11 @@ var DriveFileSelector = Class.create({
         if (_this._file !== file) return;
         file.name = newName.trim();
         _this._syncDriveIndicator();
-        alert('File renamed successfully to "' + newName.trim() + '"!');
+        alertLocalized(fileMessage('drive.renamed', file.name));
       },
       function (errMsg, errCode) {
         if (errCode === 'AUTH_CANCELLED') return;
-        alert('Error renaming file: ' + errMsg);
+        alert(ui('drive.renameError') + errMsg);
       },
       { interactive: true }
     );
@@ -1202,12 +1208,12 @@ var DriveFileSelector = Class.create({
         this.saveAsNewPedigree();
         return;
       }
-      var name = prompt('No file loaded from Drive.\nEnter a name for the new file:',
+      var name = prompt(ui('drive.noFilePrompt'),
         'pedigree-' + new Date().toISOString().slice(0, 10) + '.xml');
       if (!name || !name.trim()) return;
       this.setCurrentFile(null, name.trim());
       file = this._file;
-    } else if (!silent && file.id && !confirm('Overwrite file "' + file.name + '" on Google Drive?')) {
+    } else if (!silent && file.id && !confirmLocalized(fileMessage('drive.overwrite', file.name))) {
       return;
     }
 
@@ -1234,9 +1240,9 @@ var DriveFileSelector = Class.create({
   _saveFailed: function (file, silent, errMsg, errCode) {
     if (!file.failed || !silent) {
       if (errCode === 'AUTH_EXPIRED') {
-        alert(translate('Your Google Drive session has expired. Click Save to Google Drive to sign in again and save your changes.'));
+        alert(ui('drive.sessionExpired'));
       } else {
-        alert('Drive could not confirm the save. Keep this tab open, export a separate XML copy and retry saving.');
+        alert(ui('drive.saveUnconfirmed'));
       }
     }
     file.failed = true;
@@ -1257,7 +1263,7 @@ var DriveFileSelector = Class.create({
         _this._saveFailed(file, snapshot.silent, errMsg, errCode);
       } else if (_this._file === file && !file.failed) {
         document.fire('pedigree:exported');
-        if (!snapshot.silent) alert('File "' + file.name + '" saved successfully!');
+        if (!snapshot.silent) alertLocalized(fileMessage('drive.saved', file.name));
       }
     };
     var fail = function (errMsg, errCode) { finish(false, errMsg, errCode); };

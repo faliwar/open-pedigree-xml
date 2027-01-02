@@ -85,7 +85,7 @@ test('English and Portuguese UI catalogues resolve the same keys and placeholder
       const key = group + '.' + name.replace(/_(zero|one|other)$/, '');
       const count = name.endsWith('_zero') ? 0 : name.endsWith('_one') ? 1 : 2;
       const portuguese = ptBR[group][name];
-      assert.deepEqual(english.match(/{{.*?}}/g), portuguese.match(/{{.*?}}/g), key);
+      assert.deepEqual(english.match(/{{?\w+}}?/g), portuguese.match(/{{?\w+}}?/g), key);
       for (const [locale, value] of [['en', english], ['pt-BR', portuguese]]) {
         lang = locale;
         assert.ok(value.trim(), key);
