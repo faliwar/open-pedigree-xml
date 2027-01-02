@@ -1,7 +1,10 @@
 import DriveBackend from 'pedigree/DriveBackend';
 import PedigreeExport from 'pedigree/model/export';
 import { extractPedigreeXmlFromPdf } from 'pedigree/model/pdfEmbed';
-import { t as ui, alertLocalized, confirmLocalized, fileMessage } from 'pedigree/i18n';
+import { t as ui, fileMessage, importError, presetLabels } from 'pedigree/i18n';
+
+// Only translate complete OPX diagnostics. Google may include file names or IDs.
+const driveError = presetLabels('driveError');
 
 /**
  * DriveFileSelector manages Google Drive file selection, loading, saving,
@@ -218,7 +221,7 @@ var DriveFileSelector = Class.create({
       }
     }).catch(function (err) {
       if (err && err.code === 'AUTH_CANCELLED') return;
-      alert(ui('drive.pickerError') + ((err && err.message) || String(err)));
+      alert(ui('drive.pickerError') + driveError((err && err.message) || String(err)));
     });
   },
 
@@ -245,14 +248,14 @@ var DriveFileSelector = Class.create({
             alert(ui('drive.pdfImported'));
           }
         } catch (err) {
-          alert(ui('drive.importError') + err);
+          alert(ui('drive.importError') + importError(String(err)));
         }
       }).catch(function (err) {
-        alert(ui('drive.importError') + err);
+        alert(ui('drive.importError') + importError(String(err)));
       });
     }, function (errMsg) {
       if (_this._fileRequest !== request) return;
-      alert(ui('drive.loadError') + errMsg);
+      alert(ui('drive.loadError') + driveError(errMsg));
     }, { asArrayBuffer: true, interactive: true });
   },
 
@@ -296,7 +299,7 @@ var DriveFileSelector = Class.create({
       }
     }, function (errMsg) {
       if (_this._fileRequest !== request) return;
-      alert(ui('drive.loadError') + errMsg);
+      alert(ui('drive.loadError') + driveError(errMsg));
     }, { interactive: true });
   },
 
@@ -373,7 +376,7 @@ var DriveFileSelector = Class.create({
       },
       function (errMsg) {
         loadingDiv.hide();
-        errorDiv.update('<span class="fa fa-exclamation-triangle"></span> ' + escapeHtml(errMsg));
+        errorDiv.update('<span class="fa fa-exclamation-triangle"></span> ' + escapeHtml(driveError(errMsg)));
         errorDiv.show();
       }
     );
@@ -545,7 +548,7 @@ var DriveFileSelector = Class.create({
       if (_this._fileRequest !== request) return;
       _this._fileRequest = null;
       if (errCode !== 'AUTH_CANCELLED') {
-        alert(ui('drive.loadError') + (errMsg || ui('drive.unknownError')));
+        alert(ui('drive.loadError') + (driveError(errMsg) || ui('drive.unknownError')));
       }
       if (onError) onError(errMsg, errCode);
     }, { interactive: true, loginHint: userId });
@@ -657,7 +660,7 @@ var DriveFileSelector = Class.create({
         syncFolderUi();
       }).catch(function (err) {
         if (err && err.code === 'AUTH_CANCELLED') return;
-        alert(ui('drive.pickerError') + ((err && err.message) || String(err)));
+        alert(ui('drive.pickerError') + driveError((err && err.message) || String(err)));
       });
     });
 
@@ -758,7 +761,7 @@ var DriveFileSelector = Class.create({
       var stack = editor.getActionStack();
       _this._file.start = stack.getStates()[stack.getCurrentIndex()];
       document.fire('pedigree:exported');
-      alertLocalized(fileMessage('drive.saved', _this._file.name));
+      window.alert(fileMessage('drive.saved', _this._file.name));
       if (onDone) onDone(info);
     }, function (errMsg, errCode) {
       if (_this._fileRequest !== request) return;
@@ -770,7 +773,7 @@ var DriveFileSelector = Class.create({
       if (errCode === 'AUTH_EXPIRED') {
         alert(ui('drive.sessionExpired'));
       } else {
-        alert(ui('drive.saveError') + (errMsg || ui('drive.unknownError')));
+        alert(ui('drive.saveError') + (driveError(errMsg) || ui('drive.unknownError')));
       }
       if (onError) onError();
     }, {
@@ -1133,12 +1136,12 @@ var DriveFileSelector = Class.create({
         _this._file.start = stack.getStates()[stack.getCurrentIndex()];
       } catch (err) {
         _this.clearCurrentFile();
-        alert(ui('drive.importError') + err);
+        alert(ui('drive.importError') + importError(String(err)));
       }
     }, function (errMsg) {
       if (_this._fileRequest !== request) return;
       _this.hide();
-      alert(ui('drive.loadError') + errMsg);
+      alert(ui('drive.loadError') + driveError(errMsg));
     }, { interactive: true });
   },
 
@@ -1178,11 +1181,11 @@ var DriveFileSelector = Class.create({
         if (_this._file !== file) return;
         file.name = newName.trim();
         _this._syncDriveIndicator();
-        alertLocalized(fileMessage('drive.renamed', file.name));
+        window.alert(fileMessage('drive.renamed', file.name));
       },
       function (errMsg, errCode) {
         if (errCode === 'AUTH_CANCELLED') return;
-        alert(ui('drive.renameError') + errMsg);
+        alert(ui('drive.renameError') + driveError(errMsg));
       },
       { interactive: true }
     );
@@ -1208,7 +1211,7 @@ var DriveFileSelector = Class.create({
       if (!name || !name.trim()) return;
       this.setCurrentFile(null, name.trim());
       file = this._file;
-    } else if (!silent && file.id && !confirmLocalized(fileMessage('drive.overwrite', file.name))) {
+    } else if (!silent && file.id && !window.confirm(fileMessage('drive.overwrite', file.name))) {
       return;
     }
 
@@ -1258,7 +1261,7 @@ var DriveFileSelector = Class.create({
         _this._saveFailed(file, snapshot.silent, errMsg, errCode);
       } else if (_this._file === file && !file.failed) {
         document.fire('pedigree:exported');
-        if (!snapshot.silent) alertLocalized(fileMessage('drive.saved', file.name));
+        if (!snapshot.silent) window.alert(fileMessage('drive.saved', file.name));
       }
     };
     var fail = function (errMsg, errCode) { finish(false, errMsg, errCode); };

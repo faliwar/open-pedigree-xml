@@ -1,6 +1,6 @@
 import LabelOptionsSelector from 'pedigree/view/labelOptionsSelector';
 import Controller from 'pedigree/controller';
-import { t as ui, alertLocalized, confirmLocalized, fileMessage } from 'pedigree/i18n';
+import { t as ui, fileMessage } from 'pedigree/i18n';
 import SaveLoadEngine from 'pedigree/saveLoadEngine';
 import View from 'pedigree/view';
 import DynamicPositionedGraph from 'pedigree/model/dynamicGraph';
@@ -167,7 +167,7 @@ var PedigreeEditor = Class.create({
     var expandAllButton = $('action-expand-all');
     expandAllButton && expandAllButton.on('click', function (event) {
       if (!Controller.expandAll()) {
-        alertLocalized(ui('chartTools.noHidden'));
+        window.alert(ui('chartTools.noHidden'));
       }
     });
 
@@ -294,7 +294,7 @@ var PedigreeEditor = Class.create({
         if (await editor.getSaveLoadEngine().canClose(patientDataUrl, enableAutosave)) {
           window.location.assign(returnUrl);
         } else {
-          alertLocalized(ui('common.saveUnconfirmed'));
+          window.alert(ui('common.saveUnconfirmed'));
         }
       } finally {
         closing = false;
@@ -303,10 +303,7 @@ var PedigreeEditor = Class.create({
 
     var unsupportedBrowserButton = $('action-readonlymessage');
     unsupportedBrowserButton && unsupportedBrowserButton.on('click', function (event) {
-      alert('Your browser does not support all the features required for ' +
-        'Pedigree Editor, so pedigree is displayed in read-only mode (and may have quirks).\n\n' +
-        'Supported browsers include Firefox v3.5+, Internet Explorer v9+, ' +
-        'Chrome, Safari v4+, Opera v10.5+ and most mobile browsers.');
+      alert(ui('common.readOnlyBrowser'));
     });
 
     const autosave = this.autosave(patientDataUrl, enableAutosave);
@@ -438,19 +435,19 @@ var PedigreeEditor = Class.create({
       // Check for compatible file extensions
       var compatibleExtensions = ['.xml', '.json', '.ped', '.gedcom', '.ged', '.boadicea', '.txt', '.pdf'];
       if (compatibleExtensions.indexOf(ext) === -1) {
-        alertLocalized(ui('importDialog.unsupported') + ext + ui('importDialog.compatible') + compatibleExtensions.join(', '));
+        window.alert(ui('importDialog.unsupported') + ext + ui('importDialog.compatible') + compatibleExtensions.join(', '));
         return;
       }
 
       // Confirm before replacing current pedigree
-      if (!confirmLocalized(fileMessage('importDialog.replace', file.name))) {
+      if (!window.confirm(fileMessage('importDialog.replace', file.name))) {
         return;
       }
 
       var fr = new FileReader();
       var handleContent = function (content) {
         if (!content || !content.trim()) {
-          alertLocalized(ui('importDialog.emptyFile'));
+          window.alert(ui('importDialog.emptyFile'));
           return;
         }
 
@@ -487,12 +484,12 @@ var PedigreeEditor = Class.create({
           );
         } catch (err) {
           console.error('[DRAG-DROP] Error importing file:', err);
-          alertLocalized(fileMessage('importDialog.fileError', file.name) + err);
+          window.alert(fileMessage('importDialog.fileError', file.name) + err);
         }
       };
 
       fr.onerror = function () {
-        alertLocalized(fileMessage('importDialog.readError', file.name));
+        window.alert(fileMessage('importDialog.readError', file.name));
       };
 
       if (ext === '.pdf') {
@@ -500,7 +497,7 @@ var PedigreeEditor = Class.create({
         fr.onload = function (event) {
           extractPedigreeXmlFromPdf(event.target.result).then(function (xml) {
             if (!xml) {
-              alertLocalized(ui('importDialog.pdfNoData'));
+              window.alert(ui('importDialog.pdfNoData'));
               return;
             }
             ext = '.xml';
@@ -713,10 +710,7 @@ var PedigreeEditor = Class.create({
       //       => at that point all browsers which suport SVG but are treated as unsupported
       //          should theoreticaly start working (FF 3.0, Safari 3 & Opera 9/10 - need to test).
       //          IE7 does not support SVG and JSON and is completely out of the running;
-      alert('Your browser is not supported and is unable to load and display any pedigrees.\n\n' +
-        'Suported browsers include Internet Explorer version 9 and higher, Safari version 4 and higher, ' +
-        'Firefox version 3.6 and higher, Opera version 10.5 and higher, any version of Chrome and most ' +
-        'other modern browsers (including mobile). IE8 is able to display pedigrees in read-only mode.');
+      alert(ui('common.unsupportedBrowser'));
       window.stop && window.stop();
       return true;
     }

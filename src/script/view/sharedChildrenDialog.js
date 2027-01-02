@@ -1,3 +1,5 @@
+import { t as ui } from 'pedigree/i18n';
+
 /**
  * SharedChildrenDialog allows the user to select which children of a single parent
  * are shared (common children) when adding a partner to that parent.
@@ -32,7 +34,7 @@ var SharedChildrenDialog = Class.create({
     var parentID = options.parentID;
     var childrenIDs = options.childrenIDs || [];
 
-    var mainDiv = new Element('div', { 'class': 'shared-children-dialog-content' });
+    var mainDiv = new Element('div', { 'class': 'shared-children-dialog-content', 'data-no-translate': '1' });
 
     // Header explanation
     var parentNode = editor.getView().getNode(parentID);
@@ -40,24 +42,24 @@ var SharedChildrenDialog = Class.create({
     if (parentNode) {
       parentName = (parentNode.getName ? parentNode.getName() : (parentNode.getFirstName() + ' ' + parentNode.getLastName())).trim();
       if (!parentName) {
-        parentName = 'Individual ' + parentID;
+        parentName = ui('sharedChildren.individual') + ' ' + parentID;
       }
     } else {
-      parentName = 'Parent ' + parentID;
+      parentName = ui('sharedChildren.parent') + ' ' + parentID;
     }
 
     var headerDiv = new Element('div', { 'class': 'shared-children-header' });
     var headerTitle = new Element('p', { 'class': 'shared-children-intro' }).update(
-      '<strong>' + parentName + '</strong> has multiple children. Please select which children are shared with this partner:'
+      '<strong>' + parentName.escapeHTML() + '</strong> ' + ui('sharedChildren.intro')
     );
     headerDiv.insert(headerTitle);
     mainDiv.insert(headerDiv);
 
     // Toolbar with Select All / Deselect All
     var toolbar = new Element('div', { 'class': 'shared-children-toolbar' });
-    var selectAllBtn = new Element('button', { type: 'button', 'class': 'shared-children-link-btn' }).update('Select All');
-    var deselectAllBtn = new Element('button', { type: 'button', 'class': 'shared-children-link-btn' }).update('Deselect All');
-    var countSpan = new Element('span', { 'class': 'shared-children-count' }).update(childrenIDs.length + ' children');
+    var selectAllBtn = new Element('button', { type: 'button', 'class': 'shared-children-link-btn' }).update(ui('sharedChildren.selectAll'));
+    var deselectAllBtn = new Element('button', { type: 'button', 'class': 'shared-children-link-btn' }).update(ui('sharedChildren.deselectAll'));
+    var countSpan = new Element('span', { 'class': 'shared-children-count' }).update(ui('sharedChildren.count', { count: childrenIDs.length }));
 
     toolbar.insert(selectAllBtn);
     toolbar.insert(new Element('span', { 'class': 'shared-children-sep' }).update('|'));
@@ -72,7 +74,7 @@ var SharedChildrenDialog = Class.create({
       var childID = childrenIDs[i];
       var childNode = editor.getView().getNode(childID);
       var gender = 'U';
-      var childLabel = 'Individual ' + childID;
+      var childLabel = ui('sharedChildren.individual') + ' ' + childID;
       var ageText = '';
 
       if (childNode) {
@@ -83,7 +85,7 @@ var SharedChildrenDialog = Class.create({
         }
         var age = childNode.getAgeInput ? childNode.getAgeInput() : '';
         if (age) {
-          ageText = 'Age: ' + age;
+          ageText = ui('person.age') + ': ' + age;
         }
       }
 
@@ -98,17 +100,17 @@ var SharedChildrenDialog = Class.create({
 
       var iconSpan = new Element('span', { 'class': 'shared-child-icon gender-' + gender.toLowerCase() });
       if (gender == 'M') {
-        iconSpan.update('&#9632; <span class="gender-label">Male</span>'); // square
+        iconSpan.update('&#9632; <span class="gender-label">' + ui('person.male') + '</span>'); // square
       } else if (gender == 'F') {
-        iconSpan.update('&#9679; <span class="gender-label">Female</span>'); // circle
+        iconSpan.update('&#9679; <span class="gender-label">' + ui('person.female') + '</span>'); // circle
       } else {
-        iconSpan.update('&#9670; <span class="gender-label">Unknown</span>'); // diamond
+        iconSpan.update('&#9670; <span class="gender-label">' + ui('person.unknown') + '</span>'); // diamond
       }
 
       var infoSpan = new Element('span', { 'class': 'shared-child-info' });
-      infoSpan.insert(new Element('span', { 'class': 'shared-child-name' }).update(childLabel));
+      infoSpan.insert(new Element('span', { 'class': 'shared-child-name' }).update(childLabel.escapeHTML()));
       if (ageText) {
-        infoSpan.insert(new Element('span', { 'class': 'shared-child-meta' }).update(' &bull; ' + ageText));
+        infoSpan.insert(new Element('span', { 'class': 'shared-child-meta' }).update(' &bull; ' + ageText.escapeHTML()));
       }
 
       row.insert(checkbox);
@@ -155,12 +157,12 @@ var SharedChildrenDialog = Class.create({
     var buttons = new Element('div', { 'class': 'buttons shared-children-buttons' });
     var confirmBtn = new Element('input', {
       type: 'button',
-      value: 'Confirm',
+      value: ui('sharedChildren.confirm'),
       'class': 'button shared-children-confirm-btn'
     });
     var cancelBtn = new Element('input', {
       type: 'button',
-      value: 'Cancel',
+      value: ui('common.cancel'),
       'class': 'button secondary shared-children-cancel-btn'
     });
 
@@ -207,7 +209,7 @@ var SharedChildrenDialog = Class.create({
       },
       {
         extraClassName: 'shared-children-modal-box',
-        title: 'Choose Common Children',
+        title: ui('sharedChildren.title'),
         displayCloseButton: true,
         removeOnClose: true
       }

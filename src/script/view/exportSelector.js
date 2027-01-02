@@ -1,7 +1,7 @@
 import PedigreeExport from 'pedigree/model/export';
 import { exportAsCanRisk, checkCanRiskReadiness } from 'pedigree/model/canRiskExport';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { t as ui, alertLocalized } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 import { todayISO } from 'pedigree/model/pedigreeInfo';
 import { exportBaseName, exportExtensions } from 'pedigree/model/exportFileName';
 
@@ -343,7 +343,7 @@ var ExportSelector = Class.create({
             downloadTextFile(exportString, fileName);
           }
         } catch (err) {
-          alertLocalized(ui('exportDialog.fhirError') + err.message + "\n" + err.stack);
+          window.alert(ui('exportDialog.fhirError') + err.message + "\n" + err.stack);
           console.error("GA4GH Export Error", err);
         }
       } else if (exportType == 'canrisk') {
@@ -353,7 +353,7 @@ var ExportSelector = Class.create({
         try {
           result = exportAsCanRisk({ targetId: targetId, message: key => ui('canRiskWarning.' + key) });
         } catch (err) {
-          alertLocalized(ui('canRisk.failed') + String(err));
+          window.alert(ui('canRisk.failed') + String(err));
           return;
         }
         if (isCopy) {
@@ -362,7 +362,7 @@ var ExportSelector = Class.create({
           downloadTextFile(result.text, fileName);
         }
         if (result.warnings.length) {
-          alertLocalized(ui('canRisk.notes') + '\n\n• ' +
+          window.alert(ui('canRisk.notes') + '\n\n• ' +
             result.warnings.join('\n• '));
         }
       } else if (exportType == 'invitae') {
@@ -533,7 +533,7 @@ ExportSelector.notify = function(message) {
   if (shortcuts && shortcuts.toast) {
     shortcuts.toast(message);
   } else {
-    alertLocalized(message);
+    window.alert(message);
   }
 };
 
@@ -552,7 +552,7 @@ ExportSelector.exportPNG = function(privacySetting, options, isCopy, fileName) {
     PedigreeExport.copyAsPNG(pedigree, privacySetting, copyOptions).then(function(r) {
       ExportSelector.notify(ui('exportDialog.copied') + ' (' + sizeNote(r) + ')');
     }, function(err) {
-      alertLocalized(ui('exportDialog.copyFailed') + ' ' + (err && err.message ? err.message : String(err)));
+      window.alert(ui('exportDialog.copyFailed') + ' ' + (err && err.message ? err.message : String(err)));
     });
     return;
   }
@@ -571,7 +571,7 @@ ExportSelector.exportPNG = function(privacySetting, options, isCopy, fileName) {
     }
     ExportSelector.notify(ui('exportDialog.saved') + ' (' + sizeNote(r) + ')');
   }, function(err) {
-    alertLocalized(ui('exportDialog.imageFailed') + ' ' + (err && err.message ? err.message : String(err)));
+    window.alert(ui('exportDialog.imageFailed') + ' ' + (err && err.message ? err.message : String(err)));
   });
 };
 

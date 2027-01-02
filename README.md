@@ -107,9 +107,15 @@ entries must match the model labels exactly. Keep the original value in the
 record and translate only the displayed label. For example, `Left` is a
 laterality option but can also be a literal name or a laboratory's free text.
 
-Unmigrated components still use `translate()`, `translateChoice()` and the
-[legacy Portuguese dictionary](src/script/locales/pt-BR.json). Its fragment
-matcher depends on key order, punctuation and spaces.
+For native dialogs, translate the message before calling `alert`, `confirm` or
+`prompt`. OPX leaves the host page's dialog functions intact. Use
+`fileMessage('drive.overwrite', file.name)` to insert a literal file name
+after translation. Keep external error details separate from the translated
+message so a file name or identifier stays unchanged.
+
+The DOM observer still uses the
+[legacy Portuguese dictionary](src/script/locales/pt-BR.json) for unmarked
+content. Its fragment matcher depends on key order, punctuation and spaces.
 
 Run `npm test` for dictionary, export and risk checks. After `npm run build`,
 run `npm run test:i18n` to compare the two interfaces in headless Chrome.

@@ -1,4 +1,4 @@
-import { t as ui, alertLocalized, importError, presetLabels } from 'pedigree/i18n';
+import { t as ui, importError, presetLabels } from 'pedigree/i18n';
 import PedigreeImport from 'pedigree/model/import';
 import PedigreeExport from 'pedigree/model/export';
 import InvitaeConverter from 'pedigree/InvitaeConverter';
@@ -545,13 +545,13 @@ var SplitMergeDialog = Class.create({
       try {
         merged = mergePedigrees(_this._currentGG(), _this._incoming, link).gg;
       } catch (err) {
-        alertLocalized(ui('splitMerge.mergeError') + splitMergeError(String(err)));
+        window.alert(ui('splitMerge.mergeError') + splitMergeError(String(err)));
         return;
       }
       try {
         editor.getSaveLoadEngine().createGraphFromSplitMerge(merged);
       } catch (err) {
-        alertLocalized(ui('splitMerge.mergeError') + splitMergeError(String(err)));
+        window.alert(ui('splitMerge.mergeError') + splitMergeError(String(err)));
         return;
       }
       _this.hide();
@@ -646,7 +646,7 @@ var SplitMergeDialog = Class.create({
       try {
         editor.getSaveLoadEngine().createGraphFromSplitMerge(current);
       } catch (err) {
-        alertLocalized(ui('splitMerge.splitError') + splitMergeError(String(err)));
+        window.alert(ui('splitMerge.splitError') + splitMergeError(String(err)));
         return;
       }
       _this.hide();
@@ -656,7 +656,7 @@ var SplitMergeDialog = Class.create({
       try {
         downloadText(_this._partAsXML(current), 'open-pedigree-part.xml', 'application/xml;charset=utf-8');
       } catch (err) {
-        alertLocalized(ui('splitMerge.splitError') + splitMergeError(String(err)));
+        window.alert(ui('splitMerge.splitError') + splitMergeError(String(err)));
       }
     }));
     pane.insert(actions);

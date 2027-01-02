@@ -1,3 +1,5 @@
+import { t as ui } from 'pedigree/i18n';
+
 /**
  * modalPatch.js
  * Enhances PhenoTips and XWiki ModalPopup widgets for:
@@ -42,6 +44,7 @@
         if (this.dialogBox) {
           var closeBtn = this.dialogBox.down('.msdialog-close');
           if (closeBtn && !closeBtn._opxTouchPatched) {
+            closeBtn.title = ui('common.close');
             closeBtn._opxTouchPatched = true;
             var _this = this;
             var onTouchClose = function (ev) {
@@ -134,6 +137,7 @@
         if (this.dialogBox) {
           var closeBtn = this.dialogBox.down('.xdialog-close');
           if (closeBtn && !closeBtn._opxTouchPatched) {
+            closeBtn.title = ui('common.close');
             closeBtn._opxTouchPatched = true;
             var _this = this;
             var onTouchClose = function (ev) {

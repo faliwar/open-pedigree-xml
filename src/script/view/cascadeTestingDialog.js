@@ -1,6 +1,6 @@
 import { findBloodRelatives, relationshipName, isRealPerson, getGeneticSex, getBiologicalParents, inbreedingOf, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { getLanguage, t as ui, presetLabels, alertLocalized } from 'pedigree/i18n';
+import { getLanguage, t as ui, presetLabels } from 'pedigree/i18n';
 import { chartAge, lifeStatusLabel } from 'pedigree/view/clinicalLabels';
 import getAge from 'pedigree/view/ageCalc';
 import { logAdd } from 'pedigree/model/inheritance';
@@ -1479,13 +1479,13 @@ var CascadeTestingDialog = Class.create({
       reader.onload = function() {
         var r = parsePreset(reader.result);
         if (r.problems) {
-          alertLocalized(ui('cascade.invalidModel') + ' ' + r.problems.map(modelProblem).join('; '));
+          window.alert(ui('cascade.invalidModel') + ' ' + r.problems.map(modelProblem).join('; '));
           return;
         }
         var unmatched = _this._applyPreset(r.preset);
         _this.show(); // rebuild the dialog with the imported settings
         if (unmatched.length) {
-          alertLocalized(ui('cascade.unmatchedConditions') + '\n\n' + unmatched.join('\n') +
+          window.alert(ui('cascade.unmatchedConditions') + '\n\n' + unmatched.join('\n') +
             '\n\n' + ui('cascade.otherSettings'));
         }
       };
@@ -2261,10 +2261,10 @@ var CascadeTestingDialog = Class.create({
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, function() {
-        alertLocalized(ui('cascade.copyFailed'));
+        window.alert(ui('cascade.copyFailed'));
       });
     } else {
-      alertLocalized(ui('cascade.copyFailed'));
+      window.alert(ui('cascade.copyFailed'));
     }
   }
 });

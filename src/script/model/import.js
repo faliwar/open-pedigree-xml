@@ -1,3 +1,4 @@
+import { t as ui } from 'pedigree/i18n';
 import { isInt } from 'pedigree/model/helpers';
 import BaseGraph from 'pedigree/model/baseGraph';
 import GA4GHFHIRConverter from 'pedigree/GA4GHFHIRConverter';
@@ -750,13 +751,10 @@ PedigreeImport.initFromGEDCOM = function(inputText, markEvaluated, saveIDAsExter
   var gedcom = convertToObject(inputLines);
   console.log('GEDCOM object: ' + JSON.stringify(gedcom));
 
-  if (gedcom.header.hasOwnProperty('GEDC')) {
-    if (gedcom.header.GEDC.hasOwnProperty('VERS')) {
-      if (gedcom.header.GEDC.VERS != '5.5' && gedcom.header.GEDC.VERS != '5.5.1') {
-        alert('Unsupported GEDCOM version detected: [' + gedcom.header.GEDC.VERS + ']. '+
-                     'Import will continue but the correctness is not guaranteed. Supportede versions are 5.5 and 5.5.1');
-      }
-    }
+  // GEDC and VERS are arrays of records, just like the individual fields below.
+  var version = gedcom.header.GEDC?.[0]?.VERS?.[0]?.value;
+  if (version && version !== '5.5' && version !== '5.5.1') {
+    alert(ui('importDialog.gedcomVersion').replace('{version}', () => version));
   }
 
   if (gedcom.individuals.length == 0) {
@@ -986,7 +984,7 @@ PedigreeImport.initFromGEDCOM = function(inputText, markEvaluated, saveIDAsExter
 
   if (noChildFamilies.length > 0) {
     // JSON.stringify(noChildFamilies)
-    alert('Some families with no children were found in the imported pedigree: this is not supported at the moment, so a child was added to each childless family');
+    alert(ui('importDialog.childlessFamilies'));
   }
 
   PedigreeImport.validateBaseGraph(newG);

@@ -167,7 +167,9 @@
     "cancel": "Cancel",
     "dataFormat": "Data format:",
     "options": "Options:",
-    "saveUnconfirmed": "Could not confirm that the latest changes were saved. Please try again before closing."
+    "saveUnconfirmed": "Could not confirm that the latest changes were saved. Please try again before closing.",
+    "readOnlyBrowser": "Your browser does not support all editor features. The pedigree is displayed in read-only mode and may appear incorrectly.",
+    "unsupportedBrowser": "Your browser cannot display pedigrees. Please use a modern browser such as Chrome, Firefox, Safari or Edge."
   },
   "draft": {
     "untitled": "Untitled pedigree",
@@ -282,7 +284,11 @@
     "addAncestry": "Add ancestry…",
     "sister": "Sister",
     "brother": "Brother",
-    "sibling": "Sibling"
+    "sibling": "Sibling",
+    "duplicateDisorder": "This person already has the specified disorder",
+    "missingDisorder": "This person doesn't have the specified disorder",
+    "duplicatePhenotype": "This person already has the specified phenotype",
+    "missingPhenotype": "This person doesn't have the specified HPO term"
   },
   "clinical": {
     "title": "Genetic tests and diagnosis details",
@@ -653,7 +659,9 @@
     "readError": "Error reading file \"{file}\".",
     "emptyFile": "The file is empty.",
     "graphError": "Error loading the graph",
-    "error": "Error importing pedigree: "
+    "error": "Error importing pedigree: ",
+    "gedcomVersion": "Unsupported GEDCOM version [{version}]. Import will continue, but the result may be incorrect. Supported versions are 5.5 and 5.5.1.",
+    "childlessFamilies": "Families without children are currently unsupported. A child was added to each such family in the imported pedigree."
   },
   "exportDialog": {
     "pedIds": "Which of the following fields should be used to generate person IDs?",
@@ -1374,5 +1382,105 @@
     "hiddenBranch": "hidden branch",
     "consultand": "consultand",
     "twinZygosity": "twin zygosity"
+  },
+  "labels": {
+    "identifier": "Identifier",
+    "identifierHint": "Display the external identifier (e.g. [ID-123]) under each person.",
+    "disorders": "Diagnoses",
+    "disordersHint": "Display clinical diagnoses (e.g. Fabry disease, Down syndrome) on affected individuals.",
+    "hpo": "Phenotypes (HPO)",
+    "hpoHint": "Display Human Phenotype Ontology terms (e.g. Microcephaly, Seizures) on individuals.",
+    "tests": "Genetic tests",
+    "testsHint": "Display each test result (e.g. BRCA1 c.68_69del P, MSH2 −) on tested individuals.",
+    "summarizeTests": "Summarize normal/negative tests",
+    "summarizeTestsHint": "Combine multiple normal or negative results into one line. Full results remain in the clinical test editor.",
+    "comments": "Comments",
+    "commentsHint": "Display free-text clinical notes or testing status (e.g. untested) on individuals.",
+    "ancestry": "Ancestry",
+    "ancestryHint": "Display the recorded ancestry (e.g. Ashkenazi Jewish, East Asian) under each person.",
+    "genes": "Candidate genes (old files)",
+    "genesHint": "Display candidate genes recorded by earlier versions, before structured test results.",
+    "prefixes": "Category symbols",
+    "prefixesHint": "Prefix entries with compact visual indicators (⬢ Diagnosis, ◈ Phenotype, ⧓ Gene, 🗎︎ Comment) for clarity.",
+    "groupCancersLegend": "Group cancers in legend",
+    "groupCancersLegendHint": "Show cancer conditions in a separate \"Cancers\" section in the legend (and in SVG/PNG/PDF exports).",
+    "colorGene": "Colour by gene",
+    "colorGeneHint": "Fill the symbol of people with a positive test (and candidate genes from older files) with the gene colour, and show the gene legend.",
+    "numbering": "Numbering (I-1, II-3)",
+    "numberingHint": "Number generations with Roman numerals and individuals from left to right, as in clinical pedigree notation.",
+    "inbreeding": "Inbreeding coefficient (F)",
+    "inbreedingHint": "Write Wright's inbreeding coefficient of the children (e.g. F = 1/16 for first cousins) above the line of each consanguineous couple.",
+    "nameHint": "Choose how much of each individual's name to display on the pedigree chart.",
+    "variantsHint": "Choose whether coding variants on the chart use standard HGVS (c.1205G>A) or short 1-letter protein notation (W402X) when a protein change is recorded.",
+    "diagnosisColorsHint": "Choose which diagnoses colour the symbols and appear in the legend.",
+    "fullName": "Full Name",
+    "firstLast": "First & Last Name",
+    "firstName": "First Name Only",
+    "hideNames": "Hide Names",
+    "hgvs": "HGVS (c.1205G>A)",
+    "shortProtein": "Short protein (W402X)",
+    "allDiagnoses": "All diagnoses",
+    "cancersOnly": "Cancers only",
+    "hide": "Hide",
+    "name": "Name",
+    "variants": "Variants",
+    "underPerson": "Show under each person",
+    "chart": "Chart",
+    "done": "Done",
+    "title": "Label Display Options"
+  },
+  "templates": {
+    "title": "Please select a pedigree template",
+    "list": "Loading list of templates...",
+    "loading": "Loading..."
+  },
+  "templateDescription": {
+    "proband": "Proband",
+    "parents": "Proband with parents",
+    "ancestors": "Proband with two generations of ancestors",
+    "cousins": "Consanguineous marriage - cousins"
+  },
+  "viewControls": {
+    "pan": "Pan",
+    "zoom": "Zoom",
+    "drag": "Drag to zoom",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "up": "Pan up",
+    "right": "Pan right",
+    "down": "Pan down",
+    "left": "Pan left",
+    "home": "Center on proband"
+  },
+  "sharedChildren": {
+    "individual": "Individual",
+    "parent": "Parent",
+    "intro": "has multiple children. Please select which children are shared with this partner:",
+    "selectAll": "Select All",
+    "deselectAll": "Deselect All",
+    "confirm": "Confirm",
+    "title": "Choose Common Children",
+    "count_one": "{{count}} child",
+    "count_other": "{{count}} children"
+  },
+  "driveError": {
+    "noDocument": "Browser document is unavailable to load Google scripts.",
+    "scriptLoad": "Failed to load Google script. Check your internet connection.",
+    "gapi": "Google API loader (gapi) is unavailable.",
+    "pickerLoad": "Failed to load Google Picker library.",
+    "identity": "Google Identity Services could not be initialized.",
+    "picker": "Google Picker could not be initialized.",
+    "configuration": "Google Drive is not configured yet. Open Configure Google Drive to enter your Client ID and API Key.",
+    "expired": "Your Google Drive session has expired. Click Save to Google Drive to sign in again.",
+    "cancelled": "Google sign-in was cancelled.",
+    "authorization": "Google authorization failed.",
+    "token": "Google authorization did not return an access token.",
+    "permission": "To open or save files, allow OPX to access the Google Drive files you select.",
+    "popup": "The Google sign-in popup was blocked by the browser. Allow popups for this site and try again.",
+    "signIn": "Google sign-in failed.",
+    "deployment": "Google Apps Script environment not detected.\n\nTo use this functionality, deploy it as a showModelessDialog in Google Apps Script.",
+    "environment": "Google Apps Script environment not detected.",
+    "save": "Drive did not confirm the save.",
+    "rename": "Not in Apps Script environment. Cannot rename Drive files."
   }
 }

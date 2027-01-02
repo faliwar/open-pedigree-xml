@@ -1,4 +1,4 @@
-import { t as ui, alertLocalized, importError } from 'pedigree/i18n';
+import { t as ui, importError } from 'pedigree/i18n';
 import TemplateSelector from 'pedigree/view/templateSelector';
 import PedigreeTemplates from 'pedigree/view/templates';
 import { infoFromInvitaeXML, cascadeStateFromInvitaeXML } from 'pedigree/model/pedigreeInfo';
@@ -31,7 +31,7 @@ function getSelectorFromXML(responseXML, selectorName, attributeName, attributeV
       return responseXML.selectSingleNode(query);
     } catch (e) {
       // Firefox v3.0-
-      alert('your browser is unsupported');
+      alert(ui('common.unsupportedBrowser'));
       window.stop && window.stop();
       throw 'Unsupported browser';
     }
@@ -186,7 +186,7 @@ var SaveLoadEngine = Class.create( {
       var changeSet = editor.getGraph().fromJSON(JSONString);
     } catch(err) {
       console.log('ERROR loading the graph: ', err);
-      alertLocalized(ui('importDialog.graphError'));
+      window.alert(ui('importDialog.graphError'));
       // Loading external JSON can fail after changing part of the graph.
       if (backup) this.createGraphFromSerializedData(backup, true);
       else document.fire('pedigree:graph:clear');
@@ -242,7 +242,7 @@ var SaveLoadEngine = Class.create( {
         editor.getPedigreeInfo().load(importType === 'invitae' ? infoFromInvitaeXML(importString) : null);
       }
     } catch(err) {
-      alertLocalized(ui('importDialog.error') + importError(String(err)));
+      window.alert(ui('importDialog.error') + importError(String(err)));
       document.fire('pedigree:load:finish');
       return false;
     }

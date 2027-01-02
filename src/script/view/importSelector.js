@@ -4,7 +4,7 @@
  * @class ImportSelector
  */
 
-import { t as ui, alertLocalized } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 import LLM_INSTRUCTIONS from 'pedigree/llmInstructionsContent';
 import InvitaeConverter from 'pedigree/InvitaeConverter';
 import { extractPedigreeXmlFromPdf } from 'pedigree/model/pdfEmbed';
@@ -84,7 +84,7 @@ var ImportSelector = Class.create( {
         document.execCommand('copy');
         if (cb) cb();
       } catch (err) {
-        alertLocalized(ui('importDialog.copyFailed'));
+        window.alert(ui('importDialog.copyFailed'));
       }
       document.body.removeChild(ta);
     };
@@ -259,7 +259,7 @@ var ImportSelector = Class.create( {
               $$('input[type=radio][name="select-type"][value="invitae"]')[0].checked = true;
               _this.disableEnableOptions();
             } else {
-              alertLocalized(ui('importDialog.pdfNoData'));
+              window.alert(ui('importDialog.pdfNoData'));
             }
           });
         };
@@ -346,7 +346,7 @@ var ImportSelector = Class.create( {
     this.hide();
 
     if (!importValue || importValue == '') {
-      alertLocalized(ui('importDialog.empty'));
+      window.alert(ui('importDialog.empty'));
       return;
     }
 

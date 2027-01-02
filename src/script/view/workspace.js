@@ -825,10 +825,10 @@ var Workspace = Class.create({
    */
   generateViewControls : function() {
     var _this = this;
-    this.__controls = new Element('div', {'class' : 'view-controls'});
+    this.__controls = new Element('div', {'class' : 'view-controls', 'data-no-translate': '1'});
 
     // Pan controls
-    this.__pan = new Element('div', {'class' : 'view-controls-pan', title : 'Pan'});
+    this.__pan = new Element('div', {'class' : 'view-controls-pan', title : t('viewControls.pan')});
     this.__controls.insert(this.__pan);
 
     var triggerPanAction = function(direction, evt) {
@@ -854,7 +854,7 @@ var Workspace = Class.create({
       var faIconClass = (direction == 'home') ? 'fa-user' : 'fa-arrow-' + direction;
       _this.__pan[direction] = new Element('span', {
         'class' : 'view-control-pan pan-' + direction,
-        'title' : (direction == 'home' ? 'Center on proband' : 'Pan ' + direction)
+        'title' : t('viewControls.' + direction)
       });
       _this.__pan[direction].insert(new Element('i', {'class' : 'fa fa-fw ' + faIconClass}));
       _this.__pan.insert(_this.__pan[direction]);
@@ -938,13 +938,13 @@ var Workspace = Class.create({
 
     // Zoom controls
     var trackLength = 200;
-    this.__zoom = new Element('div', {'class' : 'view-controls-zoom', title : 'Zoom'});
+    this.__zoom = new Element('div', {'class' : 'view-controls-zoom', title : t('viewControls.zoom')});
     this.__controls.insert(this.__zoom);
     this.__zoom.track  = new Element('div', {'class' : 'zoom-track'});
-    this.__zoom.handle = new Element('div', {'class' : 'zoom-handle', title : 'Drag to zoom'});
-    this.__zoom['in']  = new Element('div', {'class' : 'zoom-button zoom-in', title : 'Zoom in'});
+    this.__zoom.handle = new Element('div', {'class' : 'zoom-handle', title : t('viewControls.drag')});
+    this.__zoom['in']  = new Element('div', {'class' : 'zoom-button zoom-in', title : t('viewControls.zoomIn')});
     this.__zoom['in'].insert(new Element('i', {'class' : 'fa fa-fw fa-search-plus'}));
-    this.__zoom['out'] = new Element('div', {'class' : 'zoom-button zoom-out', title : 'Zoom out'});
+    this.__zoom['out'] = new Element('div', {'class' : 'zoom-button zoom-out', title : t('viewControls.zoomOut')});
     this.__zoom['out'].insert(new Element('i', {'class' : 'fa fa-fw fa-search-minus'}));
     this.__zoom.label  = new Element('div', {'class' : 'zoom-crt-value'});
 

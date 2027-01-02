@@ -167,7 +167,9 @@
     "cancel": "Cancelar",
     "dataFormat": "Formato dos dados:",
     "options": "Opções:",
-    "saveUnconfirmed": "Não foi possível confirmar o salvamento das últimas alterações. Tente novamente antes de fechar."
+    "saveUnconfirmed": "Não foi possível confirmar o salvamento das últimas alterações. Tente novamente antes de fechar.",
+    "readOnlyBrowser": "Seu navegador não é compatível com todos os recursos do editor. O heredograma está em modo somente leitura e pode apresentar problemas de exibição.",
+    "unsupportedBrowser": "Seu navegador não permite exibir heredogramas. Use um navegador atualizado, como Chrome, Firefox, Safari ou Edge."
   },
   "draft": {
     "untitled": "Heredograma sem título",
@@ -282,7 +284,11 @@
     "addAncestry": "Adicionar ancestralidade…",
     "sister": "Irmã",
     "brother": "Irmão",
-    "sibling": "Irmão(ã)"
+    "sibling": "Irmão(ã)",
+    "duplicateDisorder": "Esta pessoa já tem a condição especificada",
+    "missingDisorder": "Esta pessoa não tem a condição especificada",
+    "duplicatePhenotype": "Esta pessoa já tem o fenótipo especificado",
+    "missingPhenotype": "Esta pessoa não tem o termo HPO especificado"
   },
   "clinical": {
     "title": "Testes genéticos e detalhes do diagnóstico",
@@ -653,7 +659,9 @@
     "readError": "Erro ao ler o arquivo \"{file}\".",
     "emptyFile": "O arquivo está vazio.",
     "graphError": "Erro ao carregar o heredograma",
-    "error": "Erro ao importar o heredograma: "
+    "error": "Erro ao importar o heredograma: ",
+    "gedcomVersion": "Versão do GEDCOM incompatível [{version}]. A importação continuará, mas o resultado pode estar incorreto. As versões compatíveis são 5.5 e 5.5.1.",
+    "childlessFamilies": "O editor ainda não aceita famílias sem filhos. Foi adicionado um filho a cada uma dessas famílias no heredograma importado."
   },
   "exportDialog": {
     "pedIds": "Qual dos campos a seguir deve ser usado para gerar os IDs das pessoas?",
@@ -1374,5 +1382,105 @@
     "hiddenBranch": "ramo oculto",
     "consultand": "consulente",
     "twinZygosity": "zigosidade dos gêmeos"
+  },
+  "labels": {
+    "identifier": "Identificador",
+    "identifierHint": "Exibir o identificador externo (por exemplo, [ID-123]) abaixo de cada pessoa.",
+    "disorders": "Diagnósticos",
+    "disordersHint": "Exibir diagnósticos clínicos (por exemplo, doença de Fabry, síndrome de Down) nas pessoas afetadas.",
+    "hpo": "Fenótipos (HPO)",
+    "hpoHint": "Exibir termos da Ontologia do Fenótipo Humano (por exemplo, microcefalia, convulsões) nas pessoas.",
+    "tests": "Testes genéticos",
+    "testsHint": "Exibe cada resultado de teste (ex.: BRCA1 c.68_69del P, MSH2 −) nas pessoas testadas.",
+    "summarizeTests": "Resumir testes normais/negativos",
+    "summarizeTestsHint": "Agrupa resultados normais ou negativos em uma linha. Os resultados completos ficam no editor de testes clínicos.",
+    "comments": "Comentários",
+    "commentsHint": "Exibir anotações clínicas em texto livre ou estado dos exames (por exemplo, não testado) nas pessoas.",
+    "ancestry": "Ancestralidade",
+    "ancestryHint": "Exibe a ancestralidade registrada (ex.: judaica asquenaze, leste-asiática) abaixo de cada pessoa.",
+    "genes": "Genes candidatos (arquivos antigos)",
+    "genesHint": "Exibe genes candidatos registrados por versões anteriores, antes dos resultados de teste estruturados.",
+    "prefixes": "Símbolos de categoria",
+    "prefixesHint": "Adicionar indicadores visuais compactos (⬢ diagnóstico, ◈ fenótipo, ⧓ gene, 🗎 comentário) para facilitar a leitura.",
+    "groupCancersLegend": "Agrupar cânceres na legenda",
+    "groupCancersLegendHint": "Exibir condições oncológicas em uma seção separada \"Cânceres\" na legenda (e nas exportações SVG/PNG/PDF).",
+    "colorGene": "Colorir por gene",
+    "colorGeneHint": "Preenche o símbolo de quem tem teste positivo (e genes candidatos de arquivos antigos) com a cor do gene e mostra a legenda de genes.",
+    "numbering": "Numeração (I-1, II-3)",
+    "numberingHint": "Numera as gerações em algarismos romanos e as pessoas da esquerda para a direita, como na notação clínica de heredogramas.",
+    "inbreeding": "Coeficiente de endogamia (F)",
+    "inbreedingHint": "Mostra o coeficiente de endogamia de Wright dos filhos (ex.: F = 1/16 para primos de primeiro grau) acima da linha de cada casal consanguíneo.",
+    "nameHint": "Escolha quanto do nome de cada pessoa será exibido no heredograma.",
+    "variantsHint": "Escolha se as variantes codificadoras no heredograma usam HGVS padrão (c.1205G>A) ou notação curta de proteína com 1 letra (W402X) quando a proteína estiver preenchida.",
+    "diagnosisColorsHint": "Escolha quais diagnósticos colorem os símbolos e aparecem na legenda.",
+    "fullName": "Nome completo",
+    "firstLast": "Nome e sobrenome",
+    "firstName": "Somente o primeiro nome",
+    "hideNames": "Ocultar nomes",
+    "hgvs": "HGVS (c.1205G>A)",
+    "shortProtein": "Proteína curta (W402X)",
+    "allDiagnoses": "Todos os diagnósticos",
+    "cancersOnly": "Apenas cânceres",
+    "hide": "Ocultar",
+    "name": "Nome",
+    "variants": "Variantes",
+    "underPerson": "Mostrar abaixo de cada pessoa",
+    "chart": "Heredograma",
+    "done": "Concluído",
+    "title": "Opções de exibição dos rótulos"
+  },
+  "templates": {
+    "title": "Selecione um modelo de heredograma",
+    "list": "Carregando lista de modelos...",
+    "loading": "Carregando..."
+  },
+  "templateDescription": {
+    "proband": "Probando",
+    "parents": "Probando com os pais",
+    "ancestors": "Probando com duas gerações de antepassados",
+    "cousins": "União consanguínea entre primos"
+  },
+  "viewControls": {
+    "pan": "Mover",
+    "zoom": "Zoom",
+    "drag": "Arraste para ajustar o zoom",
+    "zoomIn": "Aumentar zoom",
+    "zoomOut": "Diminuir zoom",
+    "up": "Mover para cima",
+    "right": "Mover para a direita",
+    "down": "Mover para baixo",
+    "left": "Mover para a esquerda",
+    "home": "Centralizar no probando"
+  },
+  "sharedChildren": {
+    "individual": "Indivíduo",
+    "parent": "Genitor",
+    "intro": "tem vários filhos. Selecione os filhos em comum com este parceiro.",
+    "selectAll": "Selecionar tudo",
+    "deselectAll": "Desmarcar tudo",
+    "confirm": "Confirmar",
+    "title": "Escolher filhos em comum",
+    "count_one": "{{count}} filho",
+    "count_other": "{{count}} filhos"
+  },
+  "driveError": {
+    "noDocument": "Não há um documento do navegador disponível para carregar os scripts do Google.",
+    "scriptLoad": "Não foi possível carregar o script do Google. Verifique sua conexão com a internet.",
+    "gapi": "O carregador de APIs do Google (gapi) está indisponível.",
+    "pickerLoad": "Não foi possível carregar a biblioteca do Google Picker.",
+    "identity": "Não foi possível inicializar o Google Identity Services.",
+    "picker": "Não foi possível inicializar o Google Picker.",
+    "configuration": "O Google Drive ainda não está configurado. Abra Configurar Google Drive para informar seu Client ID e API Key.",
+    "expired": "Sua sessão do Google Drive expirou. Clique em Salvar no Google Drive para autenticar novamente.",
+    "cancelled": "O login no Google foi cancelado.",
+    "authorization": "Falha na autorização do Google.",
+    "token": "A autorização do Google não retornou um token de acesso.",
+    "permission": "Para abrir ou salvar arquivos, permita que o OPX acesse os arquivos que você selecionar no Google Drive.",
+    "popup": "O pop-up de login do Google foi bloqueado pelo navegador. Permita pop-ups para este site e tente novamente.",
+    "signIn": "Falha no login do Google.",
+    "deployment": "Ambiente do Google Apps Script não detectado.\n\nPara usar este recurso, abra o editor com showModelessDialog no Google Apps Script.",
+    "environment": "Ambiente do Google Apps Script não detectado.",
+    "save": "O Drive não confirmou o salvamento.",
+    "rename": "Não é possível renomear arquivos do Drive fora do ambiente do Apps Script."
   }
 }

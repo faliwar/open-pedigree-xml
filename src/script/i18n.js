@@ -116,34 +116,16 @@ function translateNode(node) {
 export function observeTranslations(root) {
   if (!root || getLanguage() !== 'pt-BR' || typeof MutationObserver === 'undefined') return;
   translateNode(root);
+  // A menu can be rebuilt before the observer runs. Detached items have lost
+  // their data-no-translate ancestor and may still carry patient data.
+  function translateAttached(node) {
+    if (root.contains(node)) translateNode(node);
+  }
   var observer = new MutationObserver(function (records) {
     records.forEach(function (record) {
-      if (record.type === 'childList') Array.prototype.slice.call(record.addedNodes).forEach(translateNode);
-      else if (record.type === 'characterData') translateNode(record.target);
-      else if (record.type === 'attributes') translateNode(record.target);
+      if (record.type === 'childList') Array.prototype.forEach.call(record.addedNodes, translateAttached);
+      else translateAttached(record.target);
     });
   });
   observer.observe(root, { childList: true, characterData: true, attributes: true, subtree: true, attributeFilter: ['title', 'aria-label', 'placeholder', 'value'] });
-}
-
-// Already-localized dialogs may contain literal file names. Skip the legacy
-// fragment matcher so that those names are displayed exactly as supplied.
-let originalAlert, originalConfirm;
-
-export function alertLocalized(message) {
-  return (originalAlert || window.alert).call(window, message);
-}
-
-export function confirmLocalized(message) {
-  return (originalConfirm || window.confirm).call(window, message);
-}
-
-export function installNativeDialogTranslations() {
-  if (getLanguage() !== 'pt-BR' || originalAlert) return;
-  originalAlert = window.alert;
-  originalConfirm = window.confirm;
-  var originalPrompt = window.prompt;
-  window.alert = function (message) { return originalAlert.call(window, translate(String(message))); };
-  window.confirm = function (message) { return originalConfirm.call(window, translate(String(message))); };
-  window.prompt = function (message, defaultValue) { return originalPrompt.call(window, translate(String(message)), defaultValue); };
 }

@@ -1017,7 +1017,7 @@ var Person = Class.create(AbstractPerson, {
       this.getDisorders().push(disorder.getDisorderID());
       this.getGraphics().updateDisordersLabel && this.getGraphics().updateDisordersLabel();
     } else {
-      alert('This person already has the specified disorder');
+      alert(ui('person.duplicateDisorder'));
     }
 
     // if any "real" disorder has been added
@@ -1040,7 +1040,7 @@ var Person = Class.create(AbstractPerson, {
       this.getGraphics().updateDisordersLabel && this.getGraphics().updateDisordersLabel();
     } else {
       if (disorderID != 'affected') {
-        alert('This person doesn\'t have the specified disorder');
+        alert(ui('person.missingDisorder'));
       }
     }
   },
@@ -1106,7 +1106,7 @@ var Person = Class.create(AbstractPerson, {
       this.getHPO().push(hpo.getID());
       this.getGraphics().updateHPOLabel && this.getGraphics().updateHPOLabel();
     } else {
-      alert('This person already has the specified phenotype');
+      alert(ui('person.duplicatePhenotype'));
     }
   },
 
@@ -1122,7 +1122,7 @@ var Person = Class.create(AbstractPerson, {
       this._hpo = this.getHPO().without(hpoID);
       this.getGraphics().updateHPOLabel && this.getGraphics().updateHPOLabel();
     } else {
-      alert('This person doesn\'t have the specified HPO term');
+      alert(ui('person.missingPhenotype'));
     }
   },
 

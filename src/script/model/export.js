@@ -7,7 +7,7 @@ import InvitaeConverter from 'pedigree/InvitaeConverter';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { formatInfoDate } from 'pedigree/model/pedigreeInfo';
-import { getLanguage, t as ui, alertLocalized, presetLabels } from 'pedigree/i18n';
+import { getLanguage, t as ui, presetLabels } from 'pedigree/i18n';
 import { PEDIGREE_FILE_NAME, toBase64Utf8 } from 'pedigree/model/pdfEmbed';
 import { collectUsedPedigreeSymbols, measureSymbolLegend, drawSymbolLegend } from 'pedigree/model/pdfSymbolLegend';
 
@@ -1178,7 +1178,7 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
     }
   }).catch(function (err) {
     console.error('Could not create the PDF:', err);
-    alertLocalized(ui('exportDialog.pdfFailed'));
+    window.alert(ui('exportDialog.pdfFailed'));
   });
 
   let headingCount = legend.length;

@@ -1,4 +1,5 @@
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
+import { t as ui } from 'pedigree/i18n';
 
 /**
  * LabelOptionsSelector allows configuring which information (diagnoses, phenotypes, genes)
@@ -141,7 +142,7 @@ var LabelOptionsSelector = Class.create({
   show: function () {
     var _this = this;
 
-    var mainDiv = new Element('div', { 'class': 'label-options-dialog-content' });
+    var mainDiv = new Element('div', { 'class': 'label-options-dialog-content', 'data-no-translate': '1' });
 
     // Compact layout: short labels in two columns; the longer explanations are tooltips
     var optionsList = new Element('div', { 'class': 'label-options-list label-options-compact' });
@@ -159,74 +160,74 @@ var LabelOptionsSelector = Class.create({
       return { row: row, input: cb };
     };
 
-    var identifierOpt = createOptionRow('cb-show-identifier', 'Identifier',
-      'Display the external identifier (e.g. [ID-123]) under each person.',
+    var identifierOpt = createOptionRow('cb-show-identifier', ui('labels.identifier'),
+      ui('labels.identifierHint'),
       PedigreeEditorParameters.attributes.showIdentifierInLabel !== false);
 
-    var disordersOpt = createOptionRow('cb-show-disorders', 'Diagnoses',
-      'Display clinical diagnoses (e.g. Fabry disease, Down syndrome) on affected individuals.',
+    var disordersOpt = createOptionRow('cb-show-disorders', ui('labels.disorders'),
+      ui('labels.disordersHint'),
       PedigreeEditorParameters.attributes.showDisordersInLabel === true);
 
-    var hpoOpt = createOptionRow('cb-show-hpo', 'Phenotypes (HPO)',
-      'Display Human Phenotype Ontology terms (e.g. Microcephaly, Seizures) on individuals.',
+    var hpoOpt = createOptionRow('cb-show-hpo', ui('labels.hpo'),
+      ui('labels.hpoHint'),
       PedigreeEditorParameters.attributes.showHPOInLabel);
 
-    var testsOpt = createOptionRow('cb-show-tests', 'Genetic tests',
-      'Display each test result (e.g. BRCA1 c.68_69del P, MSH2 −) on tested individuals.',
+    var testsOpt = createOptionRow('cb-show-tests', ui('labels.tests'),
+      ui('labels.testsHint'),
       PedigreeEditorParameters.attributes.showTestsInLabel !== false);
 
-    var summarizeTestsOpt = createOptionRow('cb-summarize-negative-tests', 'Summarize normal/negative tests',
-      'Combine multiple normal or negative results into one line. Full results remain in the clinical test editor.',
+    var summarizeTestsOpt = createOptionRow('cb-summarize-negative-tests', ui('labels.summarizeTests'),
+      ui('labels.summarizeTestsHint'),
       PedigreeEditorParameters.attributes.summarizeNegativeTestsInLabel);
 
-    var commentsOpt = createOptionRow('cb-show-comments', 'Comments',
-      'Display free-text clinical notes or testing status (e.g. untested) on individuals.',
+    var commentsOpt = createOptionRow('cb-show-comments', ui('labels.comments'),
+      ui('labels.commentsHint'),
       PedigreeEditorParameters.attributes.showCommentsInLabel !== false);
 
-    var ancestryOpt = createOptionRow('cb-show-ancestry', 'Ancestry',
-      'Display the recorded ancestry (e.g. Ashkenazi Jewish, East Asian) under each person.',
+    var ancestryOpt = createOptionRow('cb-show-ancestry', ui('labels.ancestry'),
+      ui('labels.ancestryHint'),
       PedigreeEditorParameters.attributes.showAncestryInLabel === true);
 
-    var genesOpt = createOptionRow('cb-show-genes', 'Candidate genes (old files)',
-      'Display candidate genes recorded by earlier versions, before structured test results.',
+    var genesOpt = createOptionRow('cb-show-genes', ui('labels.genes'),
+      ui('labels.genesHint'),
       PedigreeEditorParameters.attributes.showGenesInLabel);
 
-    var prefixesOpt = createOptionRow('cb-show-prefixes', 'Category symbols',
-      'Prefix entries with compact visual indicators (⬢ Diagnosis, ◈ Phenotype, ⧓ Gene, 🗎︎ Comment) for clarity.',
+    var prefixesOpt = createOptionRow('cb-show-prefixes', ui('labels.prefixes'),
+      ui('labels.prefixesHint'),
       PedigreeEditorParameters.attributes.showLabelPrefixes);
 
-    var groupCancersLegendOpt = createOptionRow('cb-group-cancers-legend', 'Group cancers in legend',
-      'Show cancer conditions in a separate "Cancers" section in the legend (and in SVG/PNG/PDF exports).',
+    var groupCancersLegendOpt = createOptionRow('cb-group-cancers-legend', ui('labels.groupCancersLegend'),
+      ui('labels.groupCancersLegendHint'),
       PedigreeEditorParameters.attributes.groupCancersInLegend === true);
 
-    var colorGeneOpt = createOptionRow('cb-color-by-gene', 'Colour by gene',
-      'Fill the symbol of people with a positive test (and candidate genes from older files) with the gene colour, and show the gene legend.',
+    var colorGeneOpt = createOptionRow('cb-color-by-gene', ui('labels.colorGene'),
+      ui('labels.colorGeneHint'),
       PedigreeEditorParameters.attributes.colorByGene !== false);
 
     var overlay = editor.getOverlay ? editor.getOverlay() : null;
-    var numberingOpt = createOptionRow('cb-show-numbering', 'Numbering (I-1, II-3)',
-      'Number generations with Roman numerals and individuals from left to right, as in clinical pedigree notation.',
+    var numberingOpt = createOptionRow('cb-show-numbering', ui('labels.numbering'),
+      ui('labels.numberingHint'),
       !!(overlay && overlay.isNumberingVisible()));
 
-    var inbreedingOpt = createOptionRow('cb-show-inbreeding', 'Inbreeding coefficient (F)',
-      "Write Wright's inbreeding coefficient of the children (e.g. F = 1/16 for first cousins) above the line of each consanguineous couple.",
+    var inbreedingOpt = createOptionRow('cb-show-inbreeding', ui('labels.inbreeding'),
+      ui('labels.inbreedingHint'),
       !!(overlay && overlay.isInbreedingVisible()));
 
     var nameCard = new Element('label', {
       'class': 'label-option-name-row', 'for': 'select-name-format',
-      'title': "Choose how much of each individual's name to display on the pedigree chart."
+      'title': ui('labels.nameHint')
     });
-    var nameTitle = new Element('span', { 'class': 'label-option-section' }).update('Name');
+    var nameTitle = new Element('span', { 'class': 'label-option-section' }).update(ui('labels.name'));
 
     var nameSelect = new Element('select', {
       'id': 'select-name-format',
       'class': 'label-option-select'
     });
     var nameOptions = [
-      { value: 'full', text: 'Full Name' },
-      { value: 'first_last', text: 'First & Last Name' },
-      { value: 'first', text: 'First Name Only' },
-      { value: 'none', text: 'Hide Names' }
+      { value: 'full', text: ui('labels.fullName') },
+      { value: 'first_last', text: ui('labels.firstLast') },
+      { value: 'first', text: ui('labels.firstName') },
+      { value: 'none', text: ui('labels.hideNames') }
     ];
     var currentFormat = PedigreeEditorParameters.attributes.nameDisplayFormat || 'full';
     nameOptions.forEach(function (opt) {
@@ -242,16 +243,16 @@ var LabelOptionsSelector = Class.create({
 
     var variantCard = new Element('label', {
       'class': 'label-option-name-row', 'for': 'select-variant-format',
-      'title': 'Choose whether coding variants on the chart use standard HGVS (c.1205G>A) or short 1-letter protein notation (W402X) when a protein change is recorded.'
+      'title': ui('labels.variantsHint')
     });
-    var variantTitle = new Element('span', { 'class': 'label-option-section' }).update('Variants');
+    var variantTitle = new Element('span', { 'class': 'label-option-section' }).update(ui('labels.variants'));
     var variantSelect = new Element('select', {
       'id': 'select-variant-format',
       'class': 'label-option-select'
     });
     var variantOptions = [
-      { value: 'hgvs', text: 'HGVS (c.1205G>A)' },
-      { value: 'short_protein', text: 'Short protein (W402X)' }
+      { value: 'hgvs', text: ui('labels.hgvs') },
+      { value: 'short_protein', text: ui('labels.shortProtein') }
     ];
     var currentVarFormat = PedigreeEditorParameters.attributes.shortVariantLabels ? 'short_protein' : 'hgvs';
     variantOptions.forEach(function (opt) {
@@ -266,17 +267,17 @@ var LabelOptionsSelector = Class.create({
 
     var chartDiagnosesCard = new Element('label', {
       'class': 'label-option-name-row', 'for': 'select-chart-diagnoses',
-      'title': 'Choose which diagnoses colour the symbols and appear in the legend.'
+      'title': ui('labels.diagnosisColorsHint')
     });
-    var chartDiagnosesTitle = new Element('span', { 'class': 'label-option-section' }).update('Diagnoses');
+    var chartDiagnosesTitle = new Element('span', { 'class': 'label-option-section' }).update(ui('labels.disorders'));
     var chartDiagnosesSelect = new Element('select', {
       'id': 'select-chart-diagnoses',
       'class': 'label-option-select'
     });
     var chartDiagnosesOptions = [
-      { value: 'all', text: 'All diagnoses' },
-      { value: 'cancers_only', text: 'Cancers only' },
-      { value: 'none', text: 'Hide' }
+      { value: 'all', text: ui('labels.allDiagnoses') },
+      { value: 'cancers_only', text: ui('labels.cancersOnly') },
+      { value: 'none', text: ui('labels.hide') }
     ];
     var currentChartDiagMode = PedigreeEditorParameters.attributes.disorderChartMode ||
       (PedigreeEditorParameters.attributes.colorByDisorder === false ? 'none' : 'all');
@@ -313,8 +314,8 @@ var LabelOptionsSelector = Class.create({
 
     optionsList.insert(nameCard);
     optionsList.insert(variantCard);
-    optionsList.insert(section('Show under each person', [identifierOpt, disordersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
-    optionsList.insert(section('Chart', [groupCancersLegendOpt, colorGeneOpt, numberingOpt, inbreedingOpt], chartDiagnosesCard));
+    optionsList.insert(section(ui('labels.underPerson'), [identifierOpt, disordersOpt, hpoOpt, testsOpt, ancestryOpt, commentsOpt, prefixesOpt, genesOpt, summarizeTestsOpt]));
+    optionsList.insert(section(ui('labels.chart'), [groupCancersLegendOpt, colorGeneOpt, numberingOpt, inbreedingOpt], chartDiagnosesCard));
     mainDiv.insert(optionsList);
 
     numberingOpt.input.observe('change', function () {
@@ -365,7 +366,7 @@ var LabelOptionsSelector = Class.create({
     var buttons = new Element('div', { 'class': 'buttons label-options-buttons' });
     var closeBtn = new Element('input', {
       'type': 'button',
-      'value': 'Done',
+      'value': ui('labels.done'),
       'class': 'button label-options-done-btn'
     });
     buttons.insert(new Element('span', { 'class': 'buttonwrapper' }).insert(closeBtn));
@@ -391,7 +392,7 @@ var LabelOptionsSelector = Class.create({
       },
       {
         extraClassName: 'label-options-modal-box',
-        title: 'Label Display Options',
+        title: ui('labels.title'),
         displayCloseButton: true,
         removeOnClose: true
       }

@@ -14,6 +14,7 @@ async function openEditor(browser, query, { hostLanguage = 'en', appsScriptLangu
   page.on('pageerror', err => errors.push(err.message));
   if (appsScriptLanguage) {
     await page.addInitScript(lang => {
+      window.hostDialogs = [window.alert, window.confirm, window.prompt];
       window.google = { script: {
         run: {},
         url: { getLocation: callback => setTimeout(() => callback({ parameter: { lang } }), 0) }
@@ -62,16 +63,43 @@ test('language links respect the host default without a supported override', asy
   }
 });
 
-test('Apps Script uses the parent URL language before installing native dialogs', async t => {
+test('Apps Script localizes OPX dialogs without replacing the host browser dialogs', async t => {
   const browser = await launch(t);
   const { page, errors } = await openEditor(browser, '', { appsScriptLanguage: 'pt-BR' });
   assert.equal(await page.locator('html').getAttribute('lang'), 'pt-BR');
+  assert.ok(await page.evaluate(() => [window.alert, window.confirm, window.prompt]
+    .every((fn, i) => fn === window.hostDialogs[i])));
+
   const dialog = page.waitForEvent('dialog');
-  const alert = page.evaluate(() => window.alert('Save'));
-  const prompt = await dialog;
-  await prompt.dismiss();
-  await alert;
-  assert.equal(prompt.message(), 'Salvar');
+  const action = page.evaluate(() => document.getElementById('action-expand-all').click());
+  const alert = await dialog;
+  await alert.dismiss();
+  await action;
+  assert.equal(alert.message(), 'Nenhum ramo está oculto.');
+  assert.deepEqual(errors, []);
+});
+
+test('Drive translates OPX diagnostics and keeps external error details verbatim', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openEditor(browser, '', { appsScriptLanguage: 'pt-BR' });
+  for (const [message, expected] of [
+    ['Google sign-in was cancelled.', 'O login no Google foi cancelado.'],
+    ['File not found: Positive test · Consultand $&', 'File not found: Positive test · Consultand $&']
+  ]) {
+    const dialog = page.waitForEvent('dialog');
+    const action = page.evaluate(message => {
+      google.script.run = {
+        withSuccessHandler() { return this; },
+        withFailureHandler(handler) { this.fail = handler; return this; },
+        loadXmlFile() { this.fail({ message }); }
+      };
+      editor.getDriveFileSelector().openFile('test-id', 'Consultand.xml');
+    }, message);
+    const alert = await dialog;
+    await alert.dismiss();
+    await action;
+    assert.equal(alert.message(), 'Erro ao carregar arquivo do Drive: ' + expected);
+  }
   assert.deepEqual(errors, []);
 });
 
@@ -104,15 +132,18 @@ test('legacy translation observes UI changes without modifying form data or nest
     const initial = [em.title, em.textContent];
     em.title = 'Name';
     em.firstChild.nodeValue = 'Positive test';
+    // A rebuilt menu may detach an item before the mutation is processed.
+    const removed = data.appendChild(em.cloneNode(true));
+    removed.remove();
     await new Promise(requestAnimationFrame);
     const [choice, implicit] = ui.querySelectorAll('option');
     const [radio, button] = ui.querySelectorAll('input');
     const notes = ui.querySelector('textarea');
     return [choice.value, choice.text, implicit.value, radio.value, radio.title, notes.value,
-      notes.placeholder, button.value, ui.lastChild.textContent, initial, em.title, em.textContent];
+      notes.placeholder, button.value, ui.lastChild.textContent, initial, em.title, em.textContent, removed.title, removed.textContent];
   });
   assert.deepEqual(result, ['Left', 'Esquerda', 'Left', 'Positive test', 'Positivo', 'Consultand',
-    'Nome', 'Salvar', 'Consultando ClinVar e MyVariant.info…', ['Left', 'Consultand'], 'Name', 'Positive test']);
+    'Nome', 'Salvar', 'Consultando ClinVar e MyVariant.info…', ['Left', 'Consultand'], 'Name', 'Positive test', 'Name', 'Positive test']);
   assert.deepEqual(errors, []);
 });
 
@@ -752,4 +783,97 @@ test('family summaries, history and relative controls keep clinical data separat
     assert.deepEqual(errors, []);
     await page.close();
   }
+});
+
+test('label options and template descriptions localize without changing settings or template data', async t => {
+  const browser = await launch(t);
+  const records = [];
+  for (const lang of ['en', 'pt-BR']) {
+    const { page, errors } = await openTrio(browser, lang);
+    const pt = lang === 'pt-BR';
+    assert.equal(await page.locator('.pan-home').getAttribute('title'), pt ? 'Centralizar no probando' : 'Center on proband');
+    assert.equal(await page.locator('.zoom-in').getAttribute('title'), pt ? 'Aumentar zoom' : 'Zoom in');
+    await page.evaluate(() => editor.getLabelOptionsSelector().show());
+    const labels = page.locator('.label-options-dialog-content');
+    await labels.locator('#select-name-format').selectOption('first_last');
+    await labels.locator('#select-variant-format').selectOption('short_protein');
+    await labels.locator('#select-chart-diagnoses').selectOption('cancers_only');
+    assert.deepEqual(await labels.locator('option:checked').allTextContents(), pt
+      ? ['Nome e sobrenome', 'Proteína curta (W402X)', 'Apenas cânceres']
+      : ['First & Last Name', 'Short protein (W402X)', 'Cancers only']);
+    await labels.locator('.label-options-done-btn').click();
+    const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('openpedigree_label_options_v2')));
+    assert.equal(settings.nameDisplayFormat, 'first_last');
+    assert.equal(settings.shortVariantLabels, true);
+    assert.equal(settings.disorderChartMode, 'cancers_only');
+    await page.evaluate(() => editor.getTemplateSelector().show());
+    const templates = page.locator('.template-picture-container .picture-box');
+    assert.equal(await templates.nth(1).getAttribute('title'), pt ? 'Probando com os pais' : 'Proband with parents');
+    records.push({ settings, templates: await templates.evaluateAll(items => items.map(item => item.pedigreeData)) });
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  assert.deepEqual(records[0], records[1]);
+});
+
+test('shared children dialog preserves literal names and returns numeric IDs in both languages', async t => {
+  const browser = await launch(t);
+  for (const lang of ['en', 'pt-BR']) {
+    const { page, errors } = await openTrio(browser, lang);
+    const pt = lang === 'pt-BR';
+    const ids = await page.evaluate(() => {
+      const gedcom = [
+        '0 HEAD', '0 @I1@ INDI', '1 SEX F', '0 @I2@ INDI', '1 SEX M',
+        '0 @I3@ INDI', '1 SEX F', '0 @I4@ INDI', '1 SEX M',
+        '0 @F1@ FAM', '1 WIFE @I1@', '1 HUSB @I2@', '1 CHIL @I3@', '1 CHIL @I4@', '0 TRLR'
+      ].join('\n');
+      editor.getSaveLoadEngine().createGraphFromImportData(gedcom, 'gedcom', {}, false, true);
+      const parentID = 0;
+      const childrenIDs = editor.getGraph().getAllChildren(parentID);
+      editor.getNode(parentID).setFirstName('Consultand <b>Left</b>');
+      editor.getNode(childrenIDs[0]).setFirstName('Positive test <i>Left</i>');
+      editor.getSharedChildrenDialog().show({
+        parentID, childrenIDs,
+        onConfirm: ids => { window.selectedChildren = ids; }
+      });
+      return childrenIDs;
+    });
+    const form = page.locator('.shared-children-dialog-content');
+    assert.equal(await form.locator('.shared-children-intro strong').textContent(), 'Consultand <b>Left</b>');
+    assert.equal(await form.locator('.shared-child-name').first().textContent(), 'Positive test <i>Left</i> (ID: ' + ids[0] + ')');
+    assert.equal(await form.locator('.shared-children-count').textContent(), pt ? '2 filhos' : '2 children');
+    await form.getByText(pt ? 'Desmarcar tudo' : 'Deselect All', { exact: true }).click();
+    await form.locator('.shared-child-row').first().click();
+    await form.locator('.shared-children-confirm-btn').click();
+    assert.deepEqual(await page.evaluate(() => window.selectedChildren), [ids[0]]);
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});
+
+test('GEDCOM warnings preserve the reported version and allow the import to continue', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openTrio(browser, 'pt-BR');
+  const messages = [];
+  page.on('dialog', async dialog => {
+    messages.push(dialog.message());
+    await dialog.accept();
+  });
+  for (const version of ['5.5', '5.5.1', '7.0 Consultand $&']) {
+    const imported = await page.evaluate(version => {
+      const gedcom = [
+        '0 HEAD', '1 GEDC', '2 VERS ' + version,
+        '0 @I1@ INDI', '1 SEX F', '0 @I2@ INDI', '1 SEX M',
+        '0 @F1@ FAM', '1 WIFE @I1@', '1 HUSB @I2@', '0 TRLR'
+      ].join('\n');
+      return editor.getSaveLoadEngine().createGraphFromImportData(gedcom, 'gedcom', {}, false, true);
+    }, version);
+    assert.equal(imported, true);
+    if (version.startsWith('7')) {
+      assert.match(messages.shift(), /^Versão do GEDCOM incompatível \[7\.0 Consultand \$&\]/);
+    }
+    assert.match(messages.shift(), /^O editor ainda não aceita famílias sem filhos/);
+    assert.deepEqual(messages, []);
+  }
+  assert.deepEqual(errors, []);
 });

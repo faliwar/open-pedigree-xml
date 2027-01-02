@@ -1,6 +1,6 @@
 import PedigreeEditor from './script/pedigree';
 import DriveBackend from './script/DriveBackend';
-import { getLanguage, installNativeDialogTranslations, observeTranslations } from './script/i18n';
+import { getLanguage, observeTranslations } from './script/i18n';
 
 import '@fortawesome/fontawesome-free/js/fontawesome'
 import '@fortawesome/fontawesome-free/js/solid'
@@ -20,7 +20,6 @@ document.observe('dom:loaded',function() {
   function initializeEditor(patientDataUrl, requestedLanguage) {
     // Resolve the language before translating dialogs or rendering the editor.
     document.documentElement.setAttribute('lang', getLanguage(requestedLanguage));
-    installNativeDialogTranslations();
     observeTranslations(document.body);
 
     var driveIdMatch = patientDataUrl ? patientDataUrl.match(/[-\w]{25,}/) : null;

@@ -1,7 +1,7 @@
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import { romanize } from 'pedigree/model/helpers';
-import { getLanguage, confirmLocalized, t as ui } from 'pedigree/i18n';
+import { getLanguage, t as ui } from 'pedigree/i18n';
 import { makeInbreeding, formatInbreeding, coupleIsConsanguineous } from 'pedigree/model/kinship';
 import { moveTextFast } from 'pedigree/view/graphicHelpers';
 import Controller from 'pedigree/controller';
@@ -540,7 +540,7 @@ var PedigreeOverlay = Class.create({
     });
     hit.click(function() {
       line.attr(normal);
-      if (confirmLocalized(ui('overlay.confirmRemove'))) {
+      if (window.confirm(ui('overlay.confirmRemove'))) {
         document.fire('pedigree:person:removeartlink', { 'personID': childID, 'key': key });
       }
     });

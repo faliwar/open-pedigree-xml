@@ -1,6 +1,6 @@
 import { cloneObject, Timer } from 'pedigree/model/helpers';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
-import { t as ui, alertLocalized, confirmLocalized } from 'pedigree/i18n';
+import { t as ui } from 'pedigree/i18n';
 import { sexOf, sexOfProperties, canShareSex, sharedSex, sexAtBirthFor } from 'pedigree/model/twinSex';
 
 /**
@@ -47,7 +47,7 @@ var Controller = Class.create({
     }
     var parents = graph.DG.GG.getParents(childID).filter(function(p) { return !graph.isVirtualParent(p); });
     if (parents.length === 0) {
-      alertLocalized(ui('chartTools.parentsFirst'));
+      window.alert(ui('chartTools.parentsFirst'));
       return;
     }
     // beside the woman who carries the pregnancy when there is one, as in the standard figures
@@ -213,7 +213,7 @@ var Controller = Class.create({
     };
 
     // ...and display a OK/Cancel dialogue, calling "removeSelected()" on OK and "unhighlightSelected" on Cancel
-    if (confirmLocalized(ui('chartTools.confirmRemoval'))) {
+    if (window.confirm(ui('chartTools.confirmRemoval'))) {
       removeSelected();
     } else {
       unhighlightSelected();
