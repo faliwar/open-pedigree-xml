@@ -21,6 +21,18 @@ export function t(key, { count } = {}) {
   return ui.t(key, options);
 }
 
+// Models expose English labels alongside stored codes. Only match a
+// complete preset within its own group. Never use a record value as an i18next key.
+export function presetLabels(group) {
+  const keys = new Map(Object.entries(en[group]).map(([key, label]) => [label, group + '.' + key]));
+  return value => keys.has(value) ? t(keys.get(value)) : value;
+}
+
+// Insert file names literally after translation, including any '$' replacement patterns.
+export function fileMessage(key, name) {
+  return t(key).replace('{file}', () => name);
+}
+
 // Keep legacy message fragments in catalogue order. Exclude self-matches such as
 // "Consultand" in "Consultando(a)" so an observer pass cannot expand them forever.
 const fragments = Object.keys(translations).filter(key =>

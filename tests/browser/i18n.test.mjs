@@ -430,3 +430,87 @@ test('mobile export starts fresh after cancellation and uses the suggested name 
   assert.equal(download.suggestedFilename(), suggested + '.xml');
   assert.deepEqual(errors, []);
 });
+
+test('import and export translate labels without changing PED identifiers, CanRisk names or PDF settings', async t => {
+  const browser = await launch(t);
+  const ped = 'FAM Consultand Left Right 2 2\nFAM Left 0 0 1 1\nFAM Right 0 0 2 1';
+  const instructions = (await readFile(new URL('LLMInstructions.md', root), 'utf8')).replace(/\r\n/g, '\n');
+  const copies = [];
+  for (const lang of ['en', 'pt-BR']) {
+    const pt = lang === 'pt-BR';
+    const { page, errors } = await openTrio(browser, lang);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        async writeText(text) { window.copiedText = text; }
+      } });
+      editor.getImportSelector().show();
+    });
+    const input = page.getByLabel(pt ? 'Importar dados:' : 'Import data:', { exact: true });
+    await input.fill(ped);
+    await page.locator('.llm-btn-copy').click();
+    assert.equal(await page.evaluate(() => window.copiedText), instructions);
+    assert.equal((await page.locator('.llm-btn-copy').textContent()).trim(), pt ? 'Copiado!' : 'Copied!');
+    await page.locator('[name="select-type"][value="ped"]').check();
+    assert.equal(await input.inputValue(), ped);
+    assert.equal(await page.locator('#import_button').inputValue(), pt ? 'Importar' : 'Import');
+    await page.locator('#import_button').click();
+    await page.evaluate(() => editor.getExportSelector().show());
+    await page.locator('[name="export-type"][value="ped"]').check();
+    assert.equal(await page.locator('[name="ped-options"]:checked').inputValue(), 'external');
+    await page.locator('#copy_button').click();
+    const copied = await page.evaluate(() => window.copiedText);
+    assert.match(copied, /\bConsultand\s+Left\s+Right\b/);
+    copies.push(copied);
+
+    const name = 'Consultand - Positive test';
+    await page.evaluate(name => {
+      editor.getNode(editor.getGraph().getProbandId()).setName(name);
+      editor.getExportSelector().show();
+    }, name);
+    await page.locator('[name="export-type"][value="canrisk"]').check();
+    assert.ok((await page.locator('#canrisk-target').textContent()).includes(name));
+    assert.ok((await page.locator('#canrisk-checklist').textContent()).includes(
+      pt ? 'Informe a idade atual' : 'Add current age'));
+    await page.locator('[name="export-type"][value="pdf"]').check();
+    for (const [select, value, expected] of [
+      ['pdf-page-size', 'LETTER', pt ? 'Carta' : 'Letter'],
+      ['pdf-page-orientation', 'portrait', pt ? 'Retrato' : 'Portrait'],
+      ['pdf-legend-pos', 'BottomLeft', pt ? 'Inferior esquerdo' : 'Bottom Left']
+    ]) {
+      const control = page.locator('select[name="' + select + '"]');
+      await control.selectOption(value);
+      assert.equal(await control.inputValue(), value);
+      assert.equal(await control.locator('option:checked').textContent(), expected);
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  assert.equal(copies[0], copies[1]);
+});
+
+test('Portuguese import prompts preserve the literal file name and malformed input', async t => {
+  const browser = await launch(t);
+  const { page, errors } = await openTrio(browser, 'pt-BR');
+  const fileName = 'Consultand $& {file}.xml';
+  const confirm = page.waitForEvent('dialog');
+  const drop = page.evaluate(name => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['<tree/>'], name));
+    document.querySelector('#work-area').dispatchEvent(new DragEvent('drop', { dataTransfer: transfer }));
+  }, fileName);
+  const question = await confirm;
+  await question.dismiss();
+  await drop;
+  assert.equal(question.message(), 'Importar o heredograma de "' + fileName + '"?\n\nIsso substituirá o heredograma atual.');
+
+  await page.evaluate(() => editor.getImportSelector().show());
+  await page.locator('[name="select-type"][value="ped"]').check();
+  await page.locator('#import').fill('Consultand Positive test');
+  const alert = page.waitForEvent('dialog');
+  const submit = page.locator('#import_button').click();
+  const error = await alert;
+  await error.dismiss();
+  await submit;
+  assert.equal(error.message(), 'Erro ao importar o heredograma: A linha não tem colunas suficientes: [Consultand Positive test]');
+  assert.deepEqual(errors, []);
+});

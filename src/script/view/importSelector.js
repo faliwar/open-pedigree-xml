@@ -4,6 +4,7 @@
  * @class ImportSelector
  */
 
+import { t as ui, alertLocalized } from 'pedigree/i18n';
 import LLM_INSTRUCTIONS from 'pedigree/llmInstructionsContent';
 import InvitaeConverter from 'pedigree/InvitaeConverter';
 import { extractPedigreeXmlFromPdf } from 'pedigree/model/pdfEmbed';
@@ -17,10 +18,10 @@ var ImportSelector = Class.create( {
 
     var _this = this;
 
-    var mainDiv = new Element('div', {'class': 'import-selector'});
+    var mainDiv = new Element('div', {'class': 'import-selector', 'data-no-translate': '1'});
     this.mainDiv = mainDiv;
 
-    var promptImport = new Element('div', {'class': 'import-section'}).update('Import data:');
+    var promptImport = new Element('label', {'class': 'import-section', 'for': 'import'}).update(ui('importDialog.data'));
     this.importValue = new Element('textarea', {'id': 'import', 'value': '', 'class': 'import-textarea'});
     mainDiv.insert(promptImport).insert(this.importValue);
 
@@ -36,7 +37,7 @@ var ImportSelector = Class.create( {
           // some older browsers do not allow setting value of a file input element and may generate a security error
         }
       });
-      var uploadLink = new Element('div', {'class': 'import-upload'}).update('(<a>Select a local file to be imported</a>)');
+      var uploadLink = new Element('div', {'class': 'import-upload'}).update('(<a>' + ui('importDialog.selectFile').escapeHTML() + '</a>)');
       uploadLink.observe('click', function(event) {
         var fileElem = document.getElementById('pedigreeInputFile');
         fileElem.click();
@@ -48,17 +49,17 @@ var ImportSelector = Class.create( {
     var aiHelperSection = new Element('div', {
       'id': 'import-llm-helper',
       'class': 'import-llm-helper highlight-invitae',
-      'title': 'Copy instructions and run them with your clinical notes in your institution\'s HIPAA/GDPR-compliant AI (or ensure data is de-identified), then paste the generated XML above.'
+      'title': ui('importDialog.aiHint')
     });
     this.aiHelperSection = aiHelperSection;
 
     var aiHeader = new Element('div', {'class': 'import-llm-header'});
-    var aiBadge = new Element('span', {'class': 'import-llm-badge'}).update('<i class="fas fa-robot"></i> AI / LLM Assistant');
-    var aiDesc = new Element('span', {'class': 'import-llm-desc'}).update('Generate pedigree XML from clinical notes');
+    var aiBadge = new Element('span', {'class': 'import-llm-badge'}).update('<i class="fas fa-robot"></i> ' + ui('importDialog.aiTitle').escapeHTML());
+    var aiDesc = new Element('span', {'class': 'import-llm-desc'}).update(ui('importDialog.aiDescription'));
     aiHeader.insert(aiBadge).insert(aiDesc);
 
     var aiTip = new Element('div', {'class': 'import-llm-tip'}).update(
-      'Use these instructions with de-identified notes in an institution-approved AI, then paste the XML above.'
+      ui('importDialog.aiTip')
     );
 
     var aiActions = new Element('div', {'class': 'import-llm-actions'});
@@ -67,8 +68,8 @@ var ImportSelector = Class.create( {
     var copyBtn = new Element('button', {
       'type': 'button',
       'class': 'llm-btn llm-btn-copy',
-      'title': 'Copy instructions to clipboard'
-    }).update('<i class="fas fa-copy"></i> Copy LLM Instructions (.md)');
+      'title': ui('importDialog.copyHint')
+    }).update('<i class="fas fa-copy"></i> ' + ui('importDialog.copyInstructions').escapeHTML());
 
     var fallbackCopy = function(text, cb) {
       var ta = document.createElement('textarea');
@@ -83,7 +84,7 @@ var ImportSelector = Class.create( {
         document.execCommand('copy');
         if (cb) cb();
       } catch (err) {
-        alert('Could not copy automatically. Please use the Download button instead.');
+        alertLocalized(ui('importDialog.copyFailed'));
       }
       document.body.removeChild(ta);
     };
@@ -95,10 +96,10 @@ var ImportSelector = Class.create( {
       var textToCopy = LLM_INSTRUCTIONS;
       var onCopied = function() {
         copyBtn.addClassName('copied');
-        copyBtn.update('<i class="fas fa-check"></i> Copied!');
+        copyBtn.update('<i class="fas fa-check"></i> ' + ui('importDialog.copied').escapeHTML());
         setTimeout(function() {
           copyBtn.removeClassName('copied');
-          copyBtn.update('<i class="fas fa-copy"></i> Copy LLM Instructions (.md)');
+          copyBtn.update('<i class="fas fa-copy"></i> ' + ui('importDialog.copyInstructions').escapeHTML());
         }, 2000);
       };
 
@@ -115,8 +116,8 @@ var ImportSelector = Class.create( {
     var downloadBtn = new Element('button', {
       'type': 'button',
       'class': 'llm-btn',
-      'title': 'Download LLMInstructions.md to attach to your AI chat'
-    }).update('<i class="fas fa-download"></i> Download LLMInstructions.md');
+      'title': ui('importDialog.downloadHint')
+    }).update('<i class="fas fa-download"></i> ' + ui('importDialog.downloadInstructions').escapeHTML());
 
     downloadBtn.observe('click', function(ev) {
       if (ev) {
@@ -157,13 +158,13 @@ var ImportSelector = Class.create( {
       return optionWrapper;
     };
     var typeListElement = new Element('table');
-    typeListElement.insert(_addTypeOption(false,  'PED or LINKAGE (pre- or post- makeped)', 'ped'));
+    typeListElement.insert(_addTypeOption(false,  ui('importDialog.ped'), 'ped'));
     typeListElement.insert(_addTypeOption(false, 'GEDCOM', 'gedcom'));
     typeListElement.insert(_addTypeOption(false, 'BOADICEA', 'BOADICEA'));
-    typeListElement.insert(_addTypeOption(false, 'GA4GH FHIR(JSON)', 'GA4GH'));
+    typeListElement.insert(_addTypeOption(false, ui('importDialog.fhir'), 'GA4GH'));
     typeListElement.insert(_addTypeOption(true, 'Invitae/Progeny (XML)', 'invitae'));
 
-    var promptType = new Element('div', {'class': 'import-section'}).update('Data format:');
+    var promptType = new Element('div', {'class': 'import-section'}).update(ui('common.dataFormat'));
     var dataSection2 = new Element('div', {'class': 'import-block'});
     dataSection2.insert(promptType).insert(typeListElement);
     mainDiv.insert(dataSection2);
@@ -179,19 +180,19 @@ var ImportSelector = Class.create( {
       return optionWrapper;
     };
     var configListElement = new Element('table', {id : 'import-type'});
-    configListElement.insert(_addConfigOption(true,  'Treat non-standard phenotype values as new disorders', 'accept'));
+    configListElement.insert(_addConfigOption(true,  ui('importDialog.unknownPhenotypes'), 'accept'));
     // Disable since XML is default
     configListElement.select('input[type="radio"]').invoke('disable');
 
     var markEvaluated = new Element('input', {'type' : 'checkbox', 'value': '1', 'name': 'mark-evaluated', 'disabled': 'disabled'});
-    var markLabel1     = new Element('label', {'class': 'import-mark-label1'}).insert(markEvaluated).insert('Mark all patients with known disorder status with \'documented evaluation\' mark').wrap('td').wrap('tr');
+    var markLabel1     = new Element('label', {'class': 'import-mark-label1'}).insert(markEvaluated).insert(ui('importDialog.evaluated')).wrap('td').wrap('tr');
     configListElement.insert(markLabel1);
     var markExternal = new Element('input', {'type' : 'checkbox', 'value': '1', 'name': 'mark-external'});
     markExternal.checked = true;
-    var markLabel2   = new Element('label', {'class': 'import-mark-label2'}).insert(markExternal).insert('Save individual IDs as given in the input data as \'external ID\'').wrap('td').wrap('tr');
+    var markLabel2   = new Element('label', {'class': 'import-mark-label2'}).insert(markExternal).insert(ui('importDialog.externalIds')).wrap('td').wrap('tr');
     configListElement.insert(markLabel2);
 
-    var promptConfig = new Element('div', {'class': 'import-section'}).update('Options:');
+    var promptConfig = new Element('div', {'class': 'import-section'}).update(ui('common.options'));
     var dataSection3 = new Element('div', {'class': 'import-block'});
     dataSection3.insert(promptConfig).insert(configListElement);
     mainDiv.insert(dataSection3);
@@ -199,8 +200,8 @@ var ImportSelector = Class.create( {
     //TODO: [x] auto-combine multiple unaffected children when the number of children is greater than [5]
 
     var buttons = new Element('div', {'class' : 'buttons import-block-bottom'});
-    buttons.insert(new Element('input', {type: 'button', name : 'import', 'value': 'Import', 'class' : 'button', 'id': 'import_button'}).wrap('span', {'class' : 'buttonwrapper'}));
-    buttons.insert(new Element('input', {type: 'button', name : 'cancel', 'value': 'Cancel', 'class' : 'button secondary'}).wrap('span', {'class' : 'buttonwrapper'}));
+    buttons.insert(new Element('input', {type: 'button', name : 'import', 'value': ui('menu.import'), 'class' : 'button', 'id': 'import_button'}).wrap('span', {'class' : 'buttonwrapper'}));
+    buttons.insert(new Element('input', {type: 'button', name : 'cancel', 'value': ui('common.cancel'), 'class' : 'button secondary'}).wrap('span', {'class' : 'buttonwrapper'}));
     mainDiv.insert(buttons);
 
     var cancelButton = buttons.down('input[name="cancel"]');
@@ -236,7 +237,7 @@ var ImportSelector = Class.create( {
       }
     });
 
-    this.dialog = new PhenoTips.widgets.ModalPopup(mainDiv, {close: {method : this.hide.bind(this), keys : closeShortcut}}, {extraClassName: 'pedigree-import-chooser', title: 'Pedigree import', displayCloseButton: true});
+    this.dialog = new PhenoTips.widgets.ModalPopup(mainDiv, {close: {method : this.hide.bind(this), keys : closeShortcut}}, {extraClassName: 'pedigree-import-chooser', title: ui('importDialog.title'), displayCloseButton: true});
   },
 
   /*
@@ -258,7 +259,7 @@ var ImportSelector = Class.create( {
               $$('input[type=radio][name="select-type"][value="invitae"]')[0].checked = true;
               _this.disableEnableOptions();
             } else {
-              alert('This PDF does not contain embedded Pedigree data.');
+              alertLocalized(ui('importDialog.pdfNoData'));
             }
           });
         };
@@ -345,7 +346,7 @@ var ImportSelector = Class.create( {
     this.hide();
 
     if (!importValue || importValue == '') {
-      alert('Nothing to import!');
+      alertLocalized(ui('importDialog.empty'));
       return;
     }
 

@@ -1,7 +1,7 @@
 import PedigreeExport from 'pedigree/model/export';
 import { exportAsCanRisk, checkCanRiskReadiness } from 'pedigree/model/canRiskExport';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
-import { t as ui, translate } from 'pedigree/i18n';
+import { t as ui, alertLocalized } from 'pedigree/i18n';
 import { todayISO } from 'pedigree/model/pedigreeInfo';
 import { exportBaseName, exportExtensions } from 'pedigree/model/exportFileName';
 
@@ -41,7 +41,7 @@ var ExportSelector = Class.create({
   initialize: function () {
     var _this = this;
 
-    var mainDiv = new Element('div', { 'class': 'import-selector' });
+    var mainDiv = new Element('div', { 'class': 'import-selector', 'data-no-translate': '1' });
 
     var _addTypeOption = function (checked, labelText, value) {
       var optionWrapper = new Element('tr');
@@ -66,7 +66,7 @@ var ExportSelector = Class.create({
     var fileDownload = new Element('a', { 'id': 'downloadLink', 'style': 'display:none' });
     mainDiv.insert(fileDownload);
 
-    var promptType = new Element('div', { 'class': 'import-section' }).update('Data format:');
+    var promptType = new Element('div', { 'class': 'import-section' }).update(ui('common.dataFormat'));
     var dataSection2 = new Element('div', { 'class': 'import-block' });
     dataSection2.insert(promptType).insert(typeListElement);
     mainDiv.insert(dataSection2);
@@ -82,18 +82,18 @@ var ExportSelector = Class.create({
       return optionWrapper;
     };
     var configListElementPED = new Element('table', { 'id': 'pedOptions', 'style': 'display:none' });
-    var label = new Element('label', { 'class': 'export-config-header' }).insert('Which of the following fields should be used to generate person IDs?');
+    var label = new Element('label', { 'class': 'export-config-header' }).insert(ui('exportDialog.pedIds'));
     configListElementPED.insert(label.wrap('td').wrap('tr'));
-    configListElementPED.insert(_addConfigOption(true, 'ped-options', 'export-subconfig-label', 'External ID', 'external'));
-    configListElementPED.insert(_addConfigOption(false, 'ped-options', 'export-subconfig-label', 'Name', 'name'));
-    configListElementPED.insert(_addConfigOption(false, 'ped-options', 'export-subconfig-label', 'None, generate new numeric ID for everyone', 'newid'));
+    configListElementPED.insert(_addConfigOption(true, 'ped-options', 'export-subconfig-label', ui('exportDialog.externalId'), 'external'));
+    configListElementPED.insert(_addConfigOption(false, 'ped-options', 'export-subconfig-label', ui('person.name'), 'name'));
+    configListElementPED.insert(_addConfigOption(false, 'ped-options', 'export-subconfig-label', ui('exportDialog.generateIds'), 'newid'));
 
     var configListElementPrivacy = new Element('table', { 'id': 'privacyOptions' });
-    var privLabel = new Element('label', { 'class': 'export-config-header' }).insert('Privacy export options:');
+    var privLabel = new Element('label', { 'class': 'export-config-header' }).insert(ui('exportDialog.privacy'));
     configListElementPrivacy.insert(privLabel.wrap('td').wrap('tr'));
-    configListElementPrivacy.insert(_addConfigOption(true, 'privacy-options', 'export-subconfig-label', 'All data', 'all'));
-    configListElementPrivacy.insert(_addConfigOption(false, 'privacy-options', 'export-subconfig-label', 'Remove personal information (name, age, and identifier)', 'nopersonal'));
-    configListElementPrivacy.insert(_addConfigOption(false, 'privacy-options', 'export-subconfig-label', 'Remove personal information and free-form comments', 'minimal'));
+    configListElementPrivacy.insert(_addConfigOption(true, 'privacy-options', 'export-subconfig-label', ui('exportDialog.all'), 'all'));
+    configListElementPrivacy.insert(_addConfigOption(false, 'privacy-options', 'export-subconfig-label', ui('exportDialog.noPersonal'), 'nopersonal'));
+    configListElementPrivacy.insert(_addConfigOption(false, 'privacy-options', 'export-subconfig-label', ui('exportDialog.minimal'), 'minimal'));
 
     var _addSelectOption = function (name, cssClass, labelText, options) {
       var optionWrapper = new Element('tr');
@@ -107,66 +107,66 @@ var ExportSelector = Class.create({
     };
 
     var configListElementPDF = new Element('table', { 'id': 'pdfOptions', 'style': 'display:none' });
-    var pdfLabel = new Element('label', { 'class': 'export-config-header' }).insert('PDF export options:');
+    var pdfLabel = new Element('label', { 'class': 'export-config-header' }).insert(ui('exportDialog.pdfOptions'));
     configListElementPDF.insert(pdfLabel.wrap('td').wrap('tr'));
-    configListElementPDF.insert(_addSelectOption('pdf-page-size', 'export-subconfig-label', 'Page Size ',
+    configListElementPDF.insert(_addSelectOption('pdf-page-size', 'export-subconfig-label', ui('exportDialog.pageSize'),
       [
         { label: 'A3', options: { value: 'A3' } },
         { label: 'A4', options: { value: 'A4', selected: true } },
         { label: 'A5', options: { value: 'A5' } },
-        { label: 'Executive', options: { value: 'EXECUTIVE' } },
-        { label: 'Legal', options: { value: 'LEGAL' } },
-        { label: 'Letter', options: { value: 'LETTER' } },
-        { label: 'Tabloid', options: { value: 'TABLOID' } }
+        { label: ui('exportDialog.executive'), options: { value: 'EXECUTIVE' } },
+        { label: ui('exportDialog.legal'), options: { value: 'LEGAL' } },
+        { label: ui('exportDialog.letter'), options: { value: 'LETTER' } },
+        { label: ui('exportDialog.tabloid'), options: { value: 'TABLOID' } }
       ]));
-    configListElementPDF.insert(_addSelectOption('pdf-page-orientation', 'export-subconfig-label', 'Page Orientation ',
+    configListElementPDF.insert(_addSelectOption('pdf-page-orientation', 'export-subconfig-label', ui('exportDialog.orientation'),
       [
-        { label: 'Landscape', options: { value: 'landscape', selected: true } },
-        { label: 'Portrait', options: { value: 'portrait' } }
+        { label: ui('exportDialog.landscape'), options: { value: 'landscape', selected: true } },
+        { label: ui('exportDialog.portrait'), options: { value: 'portrait' } }
       ]));
-    configListElementPDF.insert(_addSelectOption('pdf-legend-pos', 'export-subconfig-label', 'Legend Position ',
+    configListElementPDF.insert(_addSelectOption('pdf-legend-pos', 'export-subconfig-label', ui('exportDialog.legendPosition'),
       [
-        { label: 'Top Left', options: { value: 'TopLeft' } },
-        { label: 'Top Right', options: { value: 'TopRight', selected: true } },
-        { label: 'Bottom Left', options: { value: 'BottomLeft' } },
-        { label: 'Bottom Right', options: { value: 'BottomRight' } }
+        { label: ui('exportDialog.topLeft'), options: { value: 'TopLeft' } },
+        { label: ui('exportDialog.topRight'), options: { value: 'TopRight', selected: true } },
+        { label: ui('exportDialog.bottomLeft'), options: { value: 'BottomLeft' } },
+        { label: ui('exportDialog.bottomRight'), options: { value: 'BottomRight' } }
       ]));
 
     var embedXmlRow = new Element('tr');
     var embedXmlInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'pdf-embed-xml', 'checked': 'checked' });
-    var embedXmlLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(embedXmlInput).insert('Embed XML data in PDF (allows updating)');
+    var embedXmlLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(embedXmlInput).insert(ui('exportDialog.embedXml'));
     embedXmlRow.insert(embedXmlLabel.wrap('td'));
     configListElementPDF.insert(embedXmlRow);
 
     var showNumbersRow = new Element('tr');
     var showNumbersInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'pdf-show-numbers' });
-    var showNumbersLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(showNumbersInput).insert('Show generation (I, II, III...) and individual (1, 2, 3...) numbers');
+    var showNumbersLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(showNumbersInput).insert(ui('exportDialog.numbering'));
     showNumbersRow.insert(showNumbersLabel.wrap('td'));
     configListElementPDF.insert(showNumbersRow);
 
     var headerRow = new Element('tr');
     var headerInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'pdf-include-header', 'checked': 'checked' });
-    var headerLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(headerInput).insert('Include header and footer (title, family, date, author, notes)');
+    var headerLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(headerInput).insert(ui('exportDialog.header'));
     headerRow.insert(headerLabel.wrap('td'));
     configListElementPDF.insert(headerRow);
 
     var bwRow = new Element('tr');
     var bwInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'pdf-black-white' });
-    var bwLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(bwInput).insert('Black and white (conditions drawn with fill patterns)');
+    var bwLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(bwInput).insert(ui('exportDialog.blackWhite'));
     bwRow.insert(bwLabel.wrap('td'));
     configListElementPDF.insert(bwRow);
 
     var symLegendRow = new Element('tr');
     var symLegendInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'pdf-symbol-legend' });
-    var symLegendLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(symLegendInput).insert('Include symbol legend (key of symbols used in this pedigree)');
+    var symLegendLabel = new Element('label', { 'class': 'export-subconfig-label' }).insert(symLegendInput).insert(ui('exportDialog.symbolLegend'));
     symLegendRow.insert(symLegendLabel.wrap('td'));
     configListElementPDF.insert(symLegendRow);
 
     // SVG: legend (beside the pedigree) and black and white, like the PDF
     var configListElementSVG = new Element('table', { 'id': 'svgOptions', 'style': 'display:none' });
-    configListElementSVG.insert(new Element('label', { 'class': 'export-config-header' }).insert('Image options:').wrap('td').wrap('tr'));
+    configListElementSVG.insert(new Element('label', { 'class': 'export-config-header' }).insert(ui('exportDialog.imageOptions')).wrap('td').wrap('tr'));
     // PNG only: resolution and background
-    var pngRow = _addSelectOption('png-dpi', 'export-subconfig-label png-only', 'Resolution ',
+    var pngRow = _addSelectOption('png-dpi', 'export-subconfig-label png-only', ui('exportDialog.resolution'),
       [
         { label: '150 DPI', options: { value: '150' } },
         { label: '300 DPI', options: { value: '300', selected: true } },
@@ -175,18 +175,18 @@ var ExportSelector = Class.create({
     configListElementSVG.insert(pngRow.addClassName('png-only'));
     var pngBgRow = new Element('tr', { 'class': 'png-only' });
     var pngBgInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'png-transparent', 'checked': 'checked' });
-    pngBgRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert(pngBgInput).insert('Transparent background').wrap('td'));
+    pngBgRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert(pngBgInput).insert(ui('exportDialog.transparent')).wrap('td'));
     configListElementSVG.insert(pngBgRow);
     var svgLegendRow = new Element('tr');
     var svgLegendInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'svg-include-legend', 'checked': 'checked' });
-    svgLegendRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert(svgLegendInput).insert('Include legend').wrap('td'));
+    svgLegendRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert(svgLegendInput).insert(ui('exportDialog.legend')).wrap('td'));
     configListElementSVG.insert(svgLegendRow);
-    var svgLegendPosRow = _addSelectOption('svg-legend-pos', 'export-subconfig-label', 'Legend Position ',
+    var svgLegendPosRow = _addSelectOption('svg-legend-pos', 'export-subconfig-label', ui('exportDialog.legendPosition'),
       [
-        { label: 'Top Left', options: { value: 'TopLeft' } },
-        { label: 'Top Right', options: { value: 'TopRight', selected: true } },
-        { label: 'Bottom Left', options: { value: 'BottomLeft' } },
-        { label: 'Bottom Right', options: { value: 'BottomRight' } }
+        { label: ui('exportDialog.topLeft'), options: { value: 'TopLeft' } },
+        { label: ui('exportDialog.topRight'), options: { value: 'TopRight', selected: true } },
+        { label: ui('exportDialog.bottomLeft'), options: { value: 'BottomLeft' } },
+        { label: ui('exportDialog.bottomRight'), options: { value: 'BottomRight' } }
       ]);
     configListElementSVG.insert(svgLegendPosRow);
     svgLegendInput.observe('change', function() {
@@ -194,33 +194,33 @@ var ExportSelector = Class.create({
     });
     var svgBwRow = new Element('tr');
     var svgBwInput = new Element('input', { 'type': 'checkbox', 'value': '1', 'name': 'svg-black-white' });
-    svgBwRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert(svgBwInput).insert('Black and white (conditions drawn with fill patterns)').wrap('td'));
+    svgBwRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert(svgBwInput).insert(ui('exportDialog.blackWhite')).wrap('td'));
     configListElementSVG.insert(svgBwRow);
 
     // CanRisk: who the risk is calculated for; names are always replaced by I-1, II-3...
     var configListElementCanRisk = new Element('table', { 'id': 'canriskOptions', 'style': 'display:none' });
-    var crLabel = new Element('label', { 'class': 'export-config-header' }).insert('CanRisk export options:');
+    var crLabel = new Element('label', { 'class': 'export-config-header' }).insert(ui('canRisk.options'));
     configListElementCanRisk.insert(crLabel.wrap('td').wrap('tr'));
     var targetRow = new Element('tr');
     var targetSelect = new Element('select', { 'name': 'canrisk-target', 'id': 'canrisk-target' });
     targetSelect.observe('change', function() {
       ExportSelector.updateCanRiskChecklist();
     });
-    targetRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert('Calculate risk for ').insert(targetSelect).wrap('td'));
+    targetRow.insert(new Element('label', { 'class': 'export-subconfig-label' }).insert(ui('canRisk.target')).insert(targetSelect).wrap('td'));
     configListElementCanRisk.insert(targetRow);
     var canRiskChecklist = new Element('div', { 'id': 'canrisk-checklist', 'class': 'canrisk-checklist' });
     canRiskChecklist.hide();
     configListElementCanRisk.insert(canRiskChecklist.wrap('td').wrap('tr'));
     configListElementCanRisk.insert(new Element('label', { 'class': 'export-subconfig-label canrisk-note' })
-      .insert('Names are replaced by generation identifiers (I-1, II-3) and dates by age and year of birth, because the file is uploaded to canrisk.org.')
+      .insert(ui('canRisk.privacy'))
       .wrap('td').wrap('tr'));
 
-    var promptConfig = new Element('div', { 'class': 'import-section' }).update('Options:');
+    var promptConfig = new Element('div', { 'class': 'import-section' }).update(ui('common.options'));
     var dataSection3 = new Element('div', { 'class': 'import-block' });
     dataSection3.insert(promptConfig).insert(configListElementPED).insert(configListElementPrivacy).insert(configListElementCanRisk).insert(configListElementSVG).insert(configListElementPDF);
     mainDiv.insert(dataSection3);
 
-    var fileField = new Element('div', { 'class': 'export-file-field', 'data-no-translate': '1' });
+    var fileField = new Element('div', { 'class': 'export-file-field' });
     fileField.insert(new Element('label', { 'for': 'export-file-name' }).update(ui('common.fileName')));
     this.fileInput = new Element('input', {
       type: 'text', id: 'export-file-name', autocomplete: 'off', spellcheck: 'false',
@@ -231,9 +231,9 @@ var ExportSelector = Class.create({
     mainDiv.insert(fileField);
 
     var buttons = new Element('div', { 'class': 'buttons import-block-bottom' });
-    buttons.insert(new Element('input', { type: 'button', name: 'export', 'value': 'Export', 'class': 'button', 'id': 'export_button' }).wrap('span', { 'class': 'buttonwrapper' }));
-    buttons.insert(new Element('input', { type: 'button', name: 'copy', 'value': 'Copy to clipboard', 'class': 'button', 'id': 'copy_button' }).wrap('span', { 'class': 'buttonwrapper' }));
-    buttons.insert(new Element('input', { type: 'button', name: 'cancel', 'value': 'Cancel', 'class': 'button secondary' }).wrap('span', { 'class': 'buttonwrapper' }));
+    buttons.insert(new Element('input', { type: 'button', name: 'export', 'value': ui('menu.export'), 'class': 'button', 'id': 'export_button' }).wrap('span', { 'class': 'buttonwrapper' }));
+    buttons.insert(new Element('input', { type: 'button', name: 'copy', 'value': ui('exportDialog.copy'), 'class': 'button', 'id': 'copy_button' }).wrap('span', { 'class': 'buttonwrapper' }));
+    buttons.insert(new Element('input', { type: 'button', name: 'cancel', 'value': ui('common.cancel'), 'class': 'button secondary' }).wrap('span', { 'class': 'buttonwrapper' }));
     mainDiv.insert(buttons);
 
     var cancelButton = buttons.down('input[name="cancel"]');
@@ -273,7 +273,7 @@ var ExportSelector = Class.create({
     copyButton.observe('touchend', onCopy);
 
     var closeShortcut = ['Esc'];
-    this.dialog = new PhenoTips.widgets.ModalPopup(mainDiv, { close: { method: this.hide.bind(this), keys: closeShortcut } }, { extraClassName: 'pedigree-import-chooser', title: 'Pedigree export', displayCloseButton: true });
+    this.dialog = new PhenoTips.widgets.ModalPopup(mainDiv, { close: { method: this.hide.bind(this), keys: closeShortcut } }, { extraClassName: 'pedigree-import-chooser', title: ui('exportDialog.title'), displayCloseButton: true });
   },
 
   /*
@@ -343,7 +343,7 @@ var ExportSelector = Class.create({
             downloadTextFile(exportString, fileName);
           }
         } catch (err) {
-          window.alert("GA4GH Export Error: " + err.message + "\n" + err.stack);
+          alertLocalized(ui('exportDialog.fhirError') + err.message + "\n" + err.stack);
           console.error("GA4GH Export Error", err);
         }
       } else if (exportType == 'canrisk') {
@@ -351,9 +351,9 @@ var ExportSelector = Class.create({
         var targetId = targetSel && targetSel.value !== '' ? parseInt(targetSel.value, 10) : null;
         var result;
         try {
-          result = exportAsCanRisk({ targetId: targetId });
+          result = exportAsCanRisk({ targetId: targetId, message: key => ui('canRiskWarning.' + key) });
         } catch (err) {
-          window.alert(translate('CanRisk export failed: ') + translate(String(err)));
+          alertLocalized(ui('canRisk.failed') + String(err));
           return;
         }
         if (isCopy) {
@@ -362,8 +362,8 @@ var ExportSelector = Class.create({
           downloadTextFile(result.text, fileName);
         }
         if (result.warnings.length) {
-          window.alert(translate('CanRisk file created with the following notes:') + '\n\n• ' +
-            result.warnings.map(function(w) { return translate(w); }).join('\n• '));
+          alertLocalized(ui('canRisk.notes') + '\n\n• ' +
+            result.warnings.join('\n• '));
         }
       } else if (exportType == 'invitae') {
         var exportString = PedigreeExport.exportAsInvitae(editor.getGraph().DG, privacySetting);
@@ -510,13 +510,13 @@ ExportSelector.updateCanRiskChecklist = function() {
     box.addClassName('is-ready');
   }
   var title = new Element('div', { 'class': 'canrisk-checklist-title' }).update(
-    translate(hasActionable ? 'Before exporting to CanRisk, check these items:' : 'Ready for CanRisk export').escapeHTML()
+    (hasActionable ? ui('canRisk.review') : ui('canRisk.ready')).escapeHTML()
   );
   box.insert(title);
   var list = new Element('ul');
   report.items.forEach(function(it) {
     var li = new Element('li', { 'class': 'canrisk-item-' + it.severity });
-    var html = translate(it.text).escapeHTML();
+    var html = ui('canRiskCheck.' + it.key).escapeHTML();
     if (it.detail) {
       html += ': <span class="canrisk-item-detail">' + String(it.detail).escapeHTML() + '</span>';
     }
@@ -533,7 +533,7 @@ ExportSelector.notify = function(message) {
   if (shortcuts && shortcuts.toast) {
     shortcuts.toast(message);
   } else {
-    window.alert(message);
+    alertLocalized(message);
   }
 };
 
@@ -544,15 +544,15 @@ ExportSelector.notify = function(message) {
 ExportSelector.exportPNG = function(privacySetting, options, isCopy, fileName) {
   var pedigree = editor.getGraph().DG;
   var sizeNote = function(r) {
-    return r.width + ' × ' + r.height + ' px, ' + r.dpi + ' DPI' + (r.reduced ? ' — ' + translate('reduced to fit the browser limit') : '');
+    return r.width + ' × ' + r.height + ' px, ' + r.dpi + ' DPI' + (r.reduced ? ' — ' + ui('exportDialog.reduced') : '');
   };
   if (isCopy) {
     // smaller limit for the clipboard: very large images paste slowly
     var copyOptions = Object.assign({}, options, { maxDimension: Math.min(options.maxDimension || 16000, 8000) });
     PedigreeExport.copyAsPNG(pedigree, privacySetting, copyOptions).then(function(r) {
-      ExportSelector.notify(translate('Image copied to the clipboard') + ' (' + sizeNote(r) + ')');
+      ExportSelector.notify(ui('exportDialog.copied') + ' (' + sizeNote(r) + ')');
     }, function(err) {
-      window.alert(translate('Could not copy the image:') + ' ' + translate(err && err.message ? err.message : String(err)));
+      alertLocalized(ui('exportDialog.copyFailed') + ' ' + (err && err.message ? err.message : String(err)));
     });
     return;
   }
@@ -569,9 +569,9 @@ ExportSelector.exportPNG = function(privacySetting, options, isCopy, fileName) {
       document.body.removeChild(a);
       setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
     }
-    ExportSelector.notify(translate('PNG saved') + ' (' + sizeNote(r) + ')');
+    ExportSelector.notify(ui('exportDialog.saved') + ' (' + sizeNote(r) + ')');
   }, function(err) {
-    window.alert(translate('Could not create the image:') + ' ' + translate(err && err.message ? err.message : String(err)));
+    alertLocalized(ui('exportDialog.imageFailed') + ' ' + (err && err.message ? err.message : String(err)));
   });
 };
 

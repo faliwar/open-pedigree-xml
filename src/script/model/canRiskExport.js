@@ -1,3 +1,4 @@
+import en from '../locales/ui/en.json' with { type: 'json' };
 import Disorder from 'pedigree/disorder';
 import { mondoId } from 'pedigree/model/conditionIds';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
@@ -33,7 +34,7 @@ var ashkenaziFlag = function(node) {
   return node && node.getAshkenazi && node.getAshkenazi() ? '1' : '0';
 };
 
-var EXCLUDED_STATES = { miscarriage: 'miscarriage', aborted: 'termination of pregnancy', unborn: 'pregnancy', stillborn: 'stillbirth' };
+const EXCLUDED_STATES = new Set(['miscarriage', 'aborted', 'unborn', 'stillborn']);
 
 // CanRisk cancer columns, recognised from the condition name (English or Portuguese)
 var CANCER_TYPES = [
@@ -77,6 +78,7 @@ var receptor = function(value) {
 
 /**
  * @param {Object} [options] { targetId: node id of the person the risk is calculated for (default: proband) }
+ * @param {Function} [options.message] Resolves a warning template by key, defaulting to English.
  * @return {Object} { text, warnings: [String], count }
  */
 var exportAsCanRisk = function(options) {
@@ -84,6 +86,12 @@ var exportAsCanRisk = function(options) {
   var graph = editor.getGraph();
   var numbering = computeStandardNumbering(editor);
   var warnings = [];
+  // Resolve the template first. Names, diagnoses and codes are inserted literally,
+  // with no second translation pass and no changes to the CanRisk rows.
+  const message = options.message || (key => en.canRiskWarning[key]);
+  const warn = (key, fields) => {
+    warnings.push(message(key).replace(/\{(\w+)\}/g, (_, field) => fields[field]));
+  };
   var targetId = (options.targetId !== undefined && options.targetId !== null) ? options.targetId : graph.getProbandId();
 
   var labelOf = function(id) {
@@ -102,12 +110,12 @@ var exportAsCanRisk = function(options) {
     var node = editor.getNode(id);
     if (!node) continue;
     if (props.numPersons && props.numPersons > 1) {
-      warnings.push(labelOf(id) + ': group of people (' + props.numPersons + ') left out.');
+      warn('group', { person: labelOf(id), size: props.numPersons });
       continue;
     }
     var state = node.getLifeStatus ? node.getLifeStatus() : 'alive';
-    if (EXCLUDED_STATES[state]) {
-      if (!graph.isVirtualParent(id)) warnings.push(labelOf(id) + ': ' + EXCLUDED_STATES[state] + ' left out.');
+    if (EXCLUDED_STATES.has(state)) {
+      if (!graph.isVirtualParent(id)) warn(state, { person: labelOf(id) });
       continue;
     }
     included[id] = true;
@@ -134,15 +142,15 @@ var exportAsCanRisk = function(options) {
     var inferred = roleSex[pid] || (partnerSex ? (partnerSex === 'M' ? 'F' : 'M') : null);
     if (inferred) {
       sexOf[pid] = inferred;
-      if (!graph.isVirtualParent(pid)) warnings.push(labelOf(pid) + ': sex unknown, exported as ' + inferred + '.');
+      if (!graph.isVirtualParent(pid)) warn('inferred', { person: labelOf(pid), sex: inferred });
     } else {
       delete included[pid];
-      warnings.push(labelOf(pid) + ': sex unknown, left out (CanRisk needs M or F).');
+      warn('unknown', { person: labelOf(pid) });
     }
   });
 
   if (!included[targetId]) {
-    throw 'The person chosen for the risk calculation cannot be exported (unknown sex, pregnancy or group).';
+    throw message('invalidTarget');
   }
 
   // ------------------------------------------------------------------ IDs, parents, twins
@@ -179,13 +187,13 @@ var exportAsCanRisk = function(options) {
     var slots = getParentSlots(graph, pid);
     if (props.isAdopted || (node.isAdopted && node.isAdopted())) {
       slots = { f: null, m: null };
-      if (graph.DG.GG.getParents(pid).length) warnings.push(labelOf(pid) + ': adopted, exported without parents (not a blood relative).');
+      if (graph.DG.GG.getParents(pid).length) warn('adopted', { person: labelOf(pid) });
     }
     var bioParents = graph.DG.GG.getParents(pid);
     if (slots.f !== null || slots.m !== null) {
       bioParents.forEach(function(p) {
         if (p !== slots.f && p !== slots.m && !graph.isVirtualParent(p)) {
-          warnings.push(labelOf(pid) + ': same-sex parents; ' + labelOf(p) + ' was left out as a parent (CanRisk needs a biological father and mother).');
+          warn('sameSex', { person: labelOf(pid), parent: labelOf(p) });
         }
       });
     }
@@ -240,11 +248,11 @@ var exportAsCanRisk = function(options) {
         return;
       }
       if (IN_SITU.test(name)) {
-        warnings.push(labelOf(pid) + ': ' + name + ' is in situ and was not counted.');
+        warn('inSitu', { person: labelOf(pid), diagnosis: name });
         return;
       }
       if ((type.column === 'OC' && sex === 'M') || (type.column === 'PRO' && sex === 'F')) {
-        warnings.push(labelOf(pid) + ': ' + name + ' does not match the sex and was not counted.');
+        warn('sexMismatch', { person: labelOf(pid), diagnosis: name });
         return;
       }
       var dxAge = detail ? (parseAge(detail.atdiag) !== null ? parseAge(detail.atdiag) : parseAge(detail.onset)) : null;
@@ -258,7 +266,7 @@ var exportAsCanRisk = function(options) {
         breastDetail = detail;
       }
       if (dxAge !== null && age && dxAge > age) {
-        warnings.push(labelOf(pid) + ': age at diagnosis of ' + name + ' (' + dxAge + ') is above the age (' + age + ').');
+        warn('diagnosisAge', { person: labelOf(pid), diagnosis: name, dxAge, age });
       }
     });
     if (breastDetail) {
@@ -320,10 +328,10 @@ var exportAsCanRisk = function(options) {
       .concat(GENES.map(function() { return '0:0'; }), ['0:0', '0:0:0:0:0']));
   });
   if (dummies.length) {
-    warnings.push(dummies.length + ' unrecorded parent(s) added as "dummy" (CanRisk needs both parents or none).');
+    warn('missingParents', { total: dummies.length });
   }
   Object.keys(unrecognised).forEach(function(name) {
-    warnings.push(name + ': not one of the cancers used by CanRisk (breast, ovarian, prostate, pancreatic); not exported.');
+    warn('otherCancer', { diagnosis: name });
   });
 
   var lines = ['##CanRisk 4.0', '##' + COLUMNS.join('\t')].concat(rows.map(function(r) { return r.join('\t'); }));
@@ -366,7 +374,7 @@ var checkCanRiskReadiness = function(options) {
     if (!node) continue;
     if (props.numPersons && props.numPersons > 1) continue;
     var state = node.getLifeStatus ? node.getLifeStatus() : 'alive';
-    if (EXCLUDED_STATES[state]) continue;
+    if (EXCLUDED_STATES.has(state)) continue;
     included[id] = true;
   }
 
@@ -397,7 +405,7 @@ var checkCanRiskReadiness = function(options) {
     items.push({
       severity: 'error',
       key: 'target_unexportable',
-      text: 'The selected target person cannot be exported (unknown sex, pregnancy, or group of people).'
+      text: en.canRiskCheck.target_unexportable
     });
     return { targetLabel: targetLabel, items: items };
   }
@@ -486,7 +494,7 @@ var checkCanRiskReadiness = function(options) {
     items.push({
       severity: 'error',
       key: 'target_missing_age',
-      text: 'Add current age / birth date for the target person',
+      text: en.canRiskCheck.target_missing_age,
       detail: targetLabel
     });
   }
@@ -494,7 +502,7 @@ var checkCanRiskReadiness = function(options) {
     items.push({
       severity: 'warn',
       key: 'missing_cancer_age',
-      text: 'Add age at diagnosis for breast, ovarian, prostate or pancreatic cancer',
+      text: en.canRiskCheck.missing_cancer_age,
       detail: formatPeople(missingCancerAges),
       people: missingCancerAges
     });
@@ -503,7 +511,7 @@ var checkCanRiskReadiness = function(options) {
     items.push({
       severity: 'warn',
       key: 'missing_breast_receptors',
-      text: 'Add breast tumor receptors (ER, PR, HER2) in Clinical details',
+      text: en.canRiskCheck.missing_breast_receptors,
       detail: formatPeople(missingBreastReceptors),
       people: missingBreastReceptors
     });
@@ -512,7 +520,7 @@ var checkCanRiskReadiness = function(options) {
     items.push({
       severity: 'warn',
       key: 'missing_relative_ages',
-      text: 'Add birth date / age (or age at death) for relatives',
+      text: en.canRiskCheck.missing_relative_ages,
       detail: formatPeople(missingRelativeAges),
       people: missingRelativeAges
     });
@@ -521,7 +529,7 @@ var checkCanRiskReadiness = function(options) {
     items.push({
       severity: 'warn',
       key: 'unknown_sex',
-      text: 'Assign sex (M/F) or these individuals will be omitted',
+      text: en.canRiskCheck.unknown_sex,
       detail: formatPeople(unknownSexPeople),
       people: unknownSexPeople
     });
@@ -541,7 +549,7 @@ var checkCanRiskReadiness = function(options) {
       items.push({
         severity: 'warn',
         key: 'target_ashkenazi_ancestor',
-        text: 'The selected person will export as Ashkn=0. Review Ashkenazi Jewish ancestry recorded in biological ancestors',
+        text: en.canRiskCheck.target_ashkenazi_ancestor,
         detail: formatPeople(sources),
         people: sources
       });
@@ -549,7 +557,7 @@ var checkCanRiskReadiness = function(options) {
       items.push({
         severity: 'info',
         key: 'target_ashkenazi_unrecorded',
-        text: 'Ashkenazi Jewish ancestry is not recorded for the selected person. The export will use Ashkn=0.'
+        text: en.canRiskCheck.target_ashkenazi_unrecorded
       });
     }
   }
@@ -558,13 +566,13 @@ var checkCanRiskReadiness = function(options) {
     items.push({
       severity: 'info',
       key: 'genetic_tests_reminder',
-      text: 'Consider recording genetic test results (BRCA1/2, PALB2, ATM, CHEK2, etc.) before exporting.'
+      text: en.canRiskCheck.genetic_tests_reminder
     });
   }
   items.push({
     severity: 'info',
     key: 'canrisk_site_reminder',
-    text: 'Lifestyle and reproductive risk factors (menarche, BMI, mammographic density, PRS) can be completed after upload on canrisk.org.'
+    text: en.canRiskCheck.canrisk_site_reminder
   });
 
   return { targetLabel: targetLabel, items: items };

@@ -191,3 +191,14 @@ test('measureSymbolLegend and drawSymbolLegend render all catalog symbols in PDF
     assert.ok(rawPdf.includes(hexOf('Símbolos:')), 'renders accented Portuguese title in WinAnsi hex');
   }
 });
+
+test('the PDF symbol catalogue matches the i18next labels and preserves unknown values', async t => {
+  const { presetLabels } = await import('../src/script/i18n.js');
+  const label = presetLabels('pdfSymbol');
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  for (const symbol of SYMBOL_CATALOG) {
+    assert.equal(label(symbol.label), toPortuguese(symbol.label), symbol.id);
+  }
+  assert.equal(label('Symbols'), 'Símbolos');
+  assert.equal(label('Consultand - AMAB'), 'Consultand - AMAB');
+});

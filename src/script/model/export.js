@@ -7,7 +7,7 @@ import InvitaeConverter from 'pedigree/InvitaeConverter';
 import { computeStandardNumbering } from 'pedigree/model/nomenclature';
 import PedigreeEditorParameters from 'pedigree/pedigreeEditorParameters';
 import { formatInfoDate } from 'pedigree/model/pedigreeInfo';
-import { getLanguage, translate } from 'pedigree/i18n';
+import { getLanguage, t as ui, alertLocalized, presetLabels } from 'pedigree/i18n';
 import { PEDIGREE_FILE_NAME, toBase64Utf8 } from 'pedigree/model/pdfEmbed';
 import { collectUsedPedigreeSymbols, measureSymbolLegend, drawSymbolLegend } from 'pedigree/model/pdfSymbolLegend';
 
@@ -1109,7 +1109,7 @@ PedigreeExport.exportAsPNG = function (pedigree, privacySetting = 'all', options
         ctx.drawImage(img, 0, 0, cw, ch);
         URL.revokeObjectURL(url);
         canvas.toBlob(function (blob) {
-          if (!blob) return reject(new Error('The image is too large to draw.'));
+          if (!blob) return reject(new Error(ui('exportDialog.tooLarge')));
           blob.arrayBuffer().then(function (buf) {
             var bytes = withDpi(new Uint8Array(buf), dpi);
             resolve({ blob: new Blob([bytes], { type: 'image/png' }), width: cw, height: ch, dpi: dpi, reduced: reduced });
@@ -1122,7 +1122,7 @@ PedigreeExport.exportAsPNG = function (pedigree, privacySetting = 'all', options
     };
     img.onerror = function () {
       URL.revokeObjectURL(url);
-      reject(new Error('The drawing could not be converted to an image.'));
+      reject(new Error(ui('exportDialog.conversionFailed')));
     };
     img.src = url;
   });
@@ -1135,7 +1135,7 @@ PedigreeExport.exportAsPNG = function (pedigree, privacySetting = 'all', options
  */
 PedigreeExport.copyAsPNG = function (pedigree, privacySetting = 'all', options = {}) {
   if (!(navigator.clipboard && navigator.clipboard.write && typeof window.ClipboardItem === 'function')) {
-    return Promise.reject(new Error('This browser cannot copy images to the clipboard.'));
+    return Promise.reject(new Error(ui('exportDialog.copyUnsupported')));
   }
   var png = PedigreeExport.exportAsPNG(pedigree, privacySetting, options);
   var item = new window.ClipboardItem({ 'image/png': png.then(function (r) { return r.blob; }) });
@@ -1143,6 +1143,7 @@ PedigreeExport.copyAsPNG = function (pedigree, privacySetting = 'all', options =
 };
 
 registerPdfStandardFonts(registerStdFonts);
+const pdfSymbolLabel = presetLabels('pdfSymbol');
 
 PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSize = 'A4', layout = 'landscape', legendPos = 'TopRight', embedXML = false, showNumbers = false, includeHeader = true, blackAndWhite = false, includeSymbolLegend = false, fileName = 'OPX.pdf') {
   var pedigreeImage = PedigreeExport.exportAsSVG(pedigree, privacySetting);
@@ -1177,7 +1178,7 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
     }
   }).catch(function (err) {
     console.error('Could not create the PDF:', err);
-    window.alert(translate('Could not create the PDF.'));
+    alertLocalized(ui('exportDialog.pdfFailed'));
   });
 
   let headingCount = legend.length;
@@ -1217,9 +1218,9 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
   let headerSub = '';
   if (info) {
     let parts = [];
-    if (info.family) parts.push(translate('Family') + ': ' + info.family);
-    if (info.date) parts.push(translate('Date') + ': ' + formatInfoDate(info.date, getLanguage()));
-    if (info.author) parts.push(translate('Author') + ': ' + info.author);
+    if (info.family) parts.push(ui('pdf.family') + ': ' + info.family);
+    if (info.date) parts.push(ui('pdf.date') + ': ' + formatInfoDate(info.date, getLanguage()));
+    if (info.author) parts.push(ui('pdf.author') + ': ' + info.author);
     headerSub = parts.join('    ');
   }
   let footerNotes = info ? info.notes : '';
@@ -1260,7 +1261,7 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
       }
     });
     if (symbolItems.length > 0) {
-      symbolLegendLayout = measureSymbolLegend(doc, symbolItems, contentWidth, translate);
+      symbolLegendLayout = measureSymbolLegend(doc, symbolItems, contentWidth, pdfSymbolLabel);
       symbolLegendHeight = symbolLegendLayout.height;
     }
   }
@@ -1369,12 +1370,12 @@ PedigreeExport.exportAsPDF = function (pedigree, privacySetting = 'all', pageSiz
   {
     let now = new Date();
     let pad = (n) => String(n).padStart(2, '0');
-    let stamp = 'Last updated: ' + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+    let stamp = ui('pdf.updated') + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
       ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
     doc.save();
     doc.font('Helvetica').fontSize(footerTextSize).fillColor('#666666');
     if (embedXML) {
-      doc.text(translate('To edit: upload PDF to OPX.'), pageMargin, footerTextY, { width: contentWidth, align: 'left', lineBreak: false });
+      doc.text(ui('pdf.edit'), pageMargin, footerTextY, { width: contentWidth, align: 'left', lineBreak: false });
     }
     doc.text(stamp, pageMargin, footerTextY, { width: contentWidth, align: 'right', lineBreak: false });
     doc.restore();

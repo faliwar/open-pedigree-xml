@@ -1,12 +1,4 @@
-import { t } from 'pedigree/i18n';
-import en from '../locales/ui/en.json' with { type: 'json' };
-
-// Clinical models expose English labels alongside stored codes. Only match a
-// complete preset within its own group. Never use a record value as an i18next key.
-function presetLabels(group) {
-  const keys = new Map(Object.entries(en[group]).map(([key, label]) => [label, group + '.' + key]));
-  return value => keys.has(value) ? t(keys.get(value)) : value;
-}
+import { t, presetLabels } from 'pedigree/i18n';
 
 export const ancestryLabel = presetLabels('ancestryOption');
 export const ancestrySource = presetLabels('ancestrySource');

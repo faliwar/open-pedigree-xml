@@ -206,3 +206,22 @@ test('CanRisk warns about a biological ancestor without changing the selected ta
   assert.ok(!checkCanRiskReadiness({ targetId }).items.some(item => item.key.startsWith('target_ashkenazi')));
   assert.equal(targetFlag(targetId), '1');
 });
+
+test('CanRisk localizes only the warnings and preserves literal diagnoses and file data', async t => {
+  const { t: ui } = await import('../src/script/i18n.js');
+  const diagnosis = 'Consultand cancer $& {person} {{count}}';
+  const { idOf } = setupMockEditor(['FAM prob dad mom 2 1', 'FAM dad 0 0 1 1', 'FAM mom 0 0 2 2'], {
+    mom: { disorders: [diagnosis, 'Breast cancer in situ'] }
+  });
+  const targetId = idOf('prob');
+  const english = exportAsCanRisk({ targetId });
+  t.mock.method(document.documentElement, 'getAttribute', () => 'pt-BR');
+  const localize = key => ui('canRiskWarning.' + key);
+  const portuguese = exportAsCanRisk({ targetId, message: localize });
+  assert.equal(portuguese.text, english.text);
+  assert.equal(portuguese.count, english.count);
+  assert.ok(english.warnings.some(w => w.startsWith(diagnosis + ': not one of the cancers')));
+  assert.ok(portuguese.warnings.some(w => w.startsWith(diagnosis + ': não é um dos cânceres')));
+  assert.ok(portuguese.warnings.some(w => w.endsWith('Breast cancer in situ é in situ e não foi contabilizado.')));
+  assert.throws(() => exportAsCanRisk({ targetId: -1, message: localize }), /A pessoa escolhida/);
+});

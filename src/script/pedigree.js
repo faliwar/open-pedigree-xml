@@ -1,6 +1,6 @@
 import LabelOptionsSelector from 'pedigree/view/labelOptionsSelector';
 import Controller from 'pedigree/controller';
-import { t as ui, translate } from 'pedigree/i18n';
+import { t as ui, translate, alertLocalized, confirmLocalized, fileMessage } from 'pedigree/i18n';
 import SaveLoadEngine from 'pedigree/saveLoadEngine';
 import View from 'pedigree/view';
 import DynamicPositionedGraph from 'pedigree/model/dynamicGraph';
@@ -360,7 +360,7 @@ var PedigreeEditor = Class.create({
     }
 
     // Create the visual drop zone overlay
-    var dropOverlay = new Element('div', { 'id': 'drop-overlay' });
+    var dropOverlay = new Element('div', { 'id': 'drop-overlay', 'data-no-translate': '1' });
     dropOverlay.setStyle({
       position: 'fixed',
       top: '0',
@@ -388,7 +388,7 @@ var PedigreeEditor = Class.create({
       textAlign: 'center',
       lineHeight: '1.5'
     });
-    dropLabel.update('📂 Drop pedigree file here to import<br><span style="font-size: 13px; font-weight: 400; color: #6b7280;">.xml · .json · .ped · .gedcom · .boadicea · .txt · .pdf</span>');
+    dropLabel.update('📂 ' + ui('importDialog.drop').escapeHTML() + '<br><span style="font-size: 13px; font-weight: 400; color: #6b7280;">.xml · .json · .ped · .gedcom · .boadicea · .txt · .pdf</span>');
     dropOverlay.insert(dropLabel);
     document.body.appendChild(dropOverlay);
 
@@ -438,19 +438,19 @@ var PedigreeEditor = Class.create({
       // Check for compatible file extensions
       var compatibleExtensions = ['.xml', '.json', '.ped', '.gedcom', '.ged', '.boadicea', '.txt', '.pdf'];
       if (compatibleExtensions.indexOf(ext) === -1) {
-        alert('Unsupported file type: ' + ext + '\n\nCompatible formats: ' + compatibleExtensions.join(', '));
+        alertLocalized(ui('importDialog.unsupported') + ext + ui('importDialog.compatible') + compatibleExtensions.join(', '));
         return;
       }
 
       // Confirm before replacing current pedigree
-      if (!confirm('Import pedigree from "' + file.name + '"?\n\nThis will replace the current pedigree.')) {
+      if (!confirmLocalized(fileMessage('importDialog.replace', file.name))) {
         return;
       }
 
       var fr = new FileReader();
       var handleContent = function (content) {
         if (!content || !content.trim()) {
-          alert('The file is empty.');
+          alertLocalized(ui('importDialog.emptyFile'));
           return;
         }
 
@@ -487,12 +487,12 @@ var PedigreeEditor = Class.create({
           );
         } catch (err) {
           console.error('[DRAG-DROP] Error importing file:', err);
-          alert('Error importing file "' + file.name + '":\n\n' + err);
+          alertLocalized(fileMessage('importDialog.fileError', file.name) + err);
         }
       };
 
       fr.onerror = function () {
-        alert('Error reading file "' + file.name + '".');
+        alertLocalized(fileMessage('importDialog.readError', file.name));
       };
 
       if (ext === '.pdf') {
@@ -500,7 +500,7 @@ var PedigreeEditor = Class.create({
         fr.onload = function (event) {
           extractPedigreeXmlFromPdf(event.target.result).then(function (xml) {
             if (!xml) {
-              alert('This PDF does not contain embedded Pedigree data.');
+              alertLocalized(ui('importDialog.pdfNoData'));
               return;
             }
             ext = '.xml';

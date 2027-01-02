@@ -1,7 +1,7 @@
 import DriveBackend from 'pedigree/DriveBackend';
 import PedigreeExport from 'pedigree/model/export';
 import { extractPedigreeXmlFromPdf } from 'pedigree/model/pdfEmbed';
-import { t as ui, alertLocalized, confirmLocalized } from 'pedigree/i18n';
+import { t as ui, alertLocalized, confirmLocalized, fileMessage } from 'pedigree/i18n';
 
 /**
  * DriveFileSelector manages Google Drive file selection, loading, saving,
@@ -24,11 +24,6 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-// Insert file names literally after translation, including any '$' replacement patterns.
-function fileMessage(key, name) {
-  return ui(key).replace('{file}', () => name);
 }
 
 function toXmlFileName(name) {
@@ -236,7 +231,7 @@ var DriveFileSelector = Class.create({
       extractPedigreeXmlFromPdf(buffer).then(function (xml) {
         if (_this._fileRequest !== request) return;
         if (!xml || !xml.trim()) {
-          alert(ui('drive.pdfNoData'));
+          alert(ui('importDialog.pdfNoData'));
           return;
         }
         _this.clearCurrentFile();

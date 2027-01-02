@@ -1,7 +1,19 @@
+import { t as ui, alertLocalized, presetLabels } from 'pedigree/i18n';
 import TemplateSelector from 'pedigree/view/templateSelector';
 import PedigreeTemplates from 'pedigree/view/templates';
 import { infoFromInvitaeXML, cascadeStateFromInvitaeXML } from 'pedigree/model/pedigreeInfo';
 import InvitaeConverter from 'pedigree/InvitaeConverter';
+import en from './locales/ui/en.json' with { type: 'json' };
+
+const knownImportError = presetLabels('importError');
+
+// Preserve the parser's original input line, identifier or XML diagnostics verbatim.
+function importError(detail) {
+  for (const [key, prefix] of Object.entries(en.importPrefix)) {
+    if (detail.startsWith(prefix)) return ui('importPrefix.' + key) + detail.slice(prefix.length);
+  }
+  return knownImportError(detail);
+}
 
 /**
  * SaveLoadEngine is responsible for automatic and manual save and load operations.
@@ -185,7 +197,7 @@ var SaveLoadEngine = Class.create( {
       var changeSet = editor.getGraph().fromJSON(JSONString);
     } catch(err) {
       console.log('ERROR loading the graph: ', err);
-      alert('Error loading the graph');
+      alertLocalized(ui('importDialog.graphError'));
       // Loading external JSON can fail after changing part of the graph.
       if (backup) this.createGraphFromSerializedData(backup, true);
       else document.fire('pedigree:graph:clear');
@@ -241,7 +253,7 @@ var SaveLoadEngine = Class.create( {
         editor.getPedigreeInfo().load(importType === 'invitae' ? infoFromInvitaeXML(importString) : null);
       }
     } catch(err) {
-      alert('Error importing pedigree: ' + err);
+      alertLocalized(ui('importDialog.error') + importError(String(err)));
       document.fire('pedigree:load:finish');
       return false;
     }
